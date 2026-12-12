@@ -67,23 +67,22 @@ struct AccountCard<Extra: View>: View {
     var body: some View {
         Tile {
             VStack(alignment: .leading, spacing: 14) {
-                // Words and button side by side; when they don't fit (a long address, a large text size) the button drops below.
+                // Words and button side by side. When they don't fit (a long address, a narrow phone, a large text size) the
+                // button goes under the words, lined up with them.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) {
+                    HStack(spacing: 0) {
                         glyphBox
-                        words(oneLine: true)
+                        words(oneLine: true).padding(.leading, 14)
                         Spacer(minLength: 8)
                         action
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
-                            glyphBox
+                    HStack(alignment: .top, spacing: 14) {
+                        glyphBox
+                        VStack(alignment: .leading, spacing: 12) {
                             words(oneLine: false)
-                            Spacer(minLength: 0)
+                            action
                         }
-                        if showsAction {
-                            HStack { Spacer(minLength: 0); action }
-                        }
+                        Spacer(minLength: 0)
                     }
                 }
                 Text(why).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)

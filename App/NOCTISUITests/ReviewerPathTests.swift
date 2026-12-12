@@ -39,6 +39,17 @@ final class ReviewerPathTests: XCTestCase {
         }
         XCTAssertTrue(app.descendants(matching: .any)["NOCTIS: Online"].waitForExistence(timeout: 10), "The sample NOCTIS should be online")
 
+        // The sample-data strip must not sit on top of the way to the profile: that is where the privacy notice, the
+        // sharing switch and account deletion are.
+        let profile = app.buttons["Profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5) && profile.isHittable, "The avatar, the way to the profile, is covered")
+        profile.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Sample data. Nothing here is sent or saved."].waitForExistence(timeout: 10),
+                      "The profile doesn't say it belongs to the preview")
+        keep("reviewer-3-profile")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(profile.waitForExistence(timeout: 10) && profile.isHittable, "Closing the profile should land back on the tabs")
+
         let leave = app.buttons["Leave preview"]
         XCTAssertTrue(leave.exists)
         leave.tap()

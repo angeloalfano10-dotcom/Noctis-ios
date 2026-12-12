@@ -20,20 +20,3 @@ struct TopScrim: View {
         .accessibilityHidden(true)
     }
 }
-
-/// A fade from the sheet's own colour to nothing, for the top of a sheet: text scrolling up goes under the grabber and the
-/// close button without colliding with them.
-struct SheetTopFade: View {
-    var height: CGFloat = 64
-
-    var body: some View {
-        LinearGradient(stops: [
-            .init(color: Ink.night, location: 0),
-            .init(color: Ink.night.opacity(0.94), location: 0.55),
-            .init(color: Ink.night.opacity(0), location: 1),
-        ], startPoint: .top, endPoint: .bottom)
-        .frame(height: height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}

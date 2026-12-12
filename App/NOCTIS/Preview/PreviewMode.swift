@@ -72,6 +72,25 @@ struct PreviewBanner: View {
     }
 }
 
+/// Whichever strip says "this is not real": the preview's, or in a debug build the demo's. The pages of a tab carry it inside their
+/// own pinned header, because a TabView's pages don't make room for a strip placed around the TabView (it covered the avatar
+/// and so the way to the profile). Every other screen gets it from the root.
+struct SampleBanner: View {
+    @Environment(\.preview) private var preview
+
+    var body: some View {
+        #if DEBUG
+        if preview.isOn {
+            PreviewBanner()
+        } else if Demo.scenario != nil && !Demo.hidesBanner {
+            DemoBanner()
+        }
+        #else
+        if preview.isOn { PreviewBanner() }
+        #endif
+    }
+}
+
 /// Where a screen with no NOCTIS to show offers the preview.
 struct LookAround: View {
     @Environment(\.preview) private var preview

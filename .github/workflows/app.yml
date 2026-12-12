@@ -45,6 +45,16 @@ jobs:
           status=${PIPESTATUS[0]}
           echo "swiftc exit status: $status"
           exit $status
+      - name: Check them again as a release build sees them (no debug demo code)
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          FILES=$(find App/NOCTIS -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
+          set +e
+          swiftc -typecheck -wmo -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 \
+            -module-name NOCTIS -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck-release.log
+          status=${PIPESTATUS[0]}
+          echo "swiftc exit status: $status"
+          exit $status
 
   build:
     name: Build, test and screenshots
@@ -128,6 +138,22 @@ jobs:
             -derivedDataPath "$DERIVED" -clonedSourcePackagesDirPath SourcePackages \
             -resultBundlePath build/build.xcresult \
             -quiet 2>&1 | tee build/build.log
+
+      - name: What the app is built from (to check the Licences screen against)
+        continue-on-error: true
+        run: |
+          echo "== Packages fetched =="
+          ls SourcePackages/checkouts
+          echo "== Their licence files =="
+          for d in SourcePackages/checkouts/*/; do
+            f=$(ls "$d" | grep -i -E '^(LICENSE|LICENCE|COPYING)' | head -1)
+            first=""
+            [ -n "$f" ] && first=$(sed -n '1,4p' "$d$f" | tr '\n' ' ' | cut -c1-80)
+            echo "$(basename "$d") | ${f:-no licence file} | $first"
+          done
+          echo "== Linked into the app =="
+          find "$DERIVED/Build/Intermediates.noindex" -name 'NOCTIS.LinkFileList' -path '*Debug-iphonesimulator*' -exec cat {} \; \
+            | sed 's#.*/Build/#Build/#' | sort | uniq | head -200
 
       - name: Unit tests
         run: |

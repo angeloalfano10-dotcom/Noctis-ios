@@ -44,22 +44,26 @@ struct TabPage<Content: View>: View {
         }
     }
 
+    /// The strip that says "sample data" (when one applies), then the wordmark and the avatar.
     private var header: some View {
-        HStack {
-            OffhoursMark()
-            Spacer()
-            Button(action: actions.profile) {
-                Avatar(initial: model.person?.name.isEmpty == false ? model.person?.name ?? "" : model.name, size: 38)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+        VStack(spacing: 0) {
+            SampleBanner()
+            HStack {
+                OffhoursMark()
+                Spacer()
+                Button(action: actions.profile) {
+                    Avatar(initial: model.person?.name.isEmpty == false ? model.person?.name ?? "" : model.name, size: 38)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Profile")
+                .accessibilityHint("Your account and the app’s settings")
             }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Profile")
-            .accessibilityHint("Your account and the app’s settings")
+            .padding(.leading, Metric.margin)
+            .padding(.trailing, Metric.margin - 6)
+            .frame(height: 56)
         }
-        .padding(.leading, Metric.margin)
-        .padding(.trailing, Metric.margin - 6)
-        .frame(height: 56)
     }
 }
 

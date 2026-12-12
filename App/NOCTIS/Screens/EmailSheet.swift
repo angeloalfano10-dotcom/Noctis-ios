@@ -66,7 +66,7 @@ struct EmailSheet: View {
             PillButton(title: creating ? "Create account" : "Sign in", busy: busy) { submit() }
                 .padding(.horizontal, Metric.margin)
                 .padding(.vertical, 12)
-                .background(Ink.night.opacity(0.94))
+                .background(Ink.night.overlay(alignment: .top) { Hairline() })
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: mode)
         .onChange(of: mode) { _, _ in notice = nil }

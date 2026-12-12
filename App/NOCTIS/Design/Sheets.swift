@@ -22,6 +22,18 @@ struct SheetPage<Header: View, Content: View, Bar: View>: View {
         self.bar = bar()
     }
 
+    /// Where the heading starts when the sheet opens. It is below the soft edge, so at rest nothing is dimmed.
+    private static var restingTop: CGFloat { 30 }
+
+    /// What scrolls up under the grabber and the close button fades out over this much, instead of running into them. The
+    /// edge only touches content that has moved up into it: the heading at rest starts below it.
+    private static var topEdge: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 26)
+            Rectangle()
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Ink.night.ignoresSafeArea()
@@ -38,12 +50,12 @@ struct SheetPage<Header: View, Content: View, Bar: View>: View {
                     content
                 }
                 .padding(.horizontal, Metric.margin)
-                .padding(.top, 28)
+                .padding(.top, Self.restingTop)
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
-            SheetTopFade()
+            .mask(alignment: .top) { Self.topEdge }
             HStack {
                 Spacer()
                 CloseButton(action: onClose)
@@ -80,7 +92,7 @@ struct SheetBar<Content: View>: View {
             .padding(.horizontal, Metric.margin)
             .padding(.vertical, 12)
             .background {
-                Ink.night.opacity(0.94).overlay(alignment: .top) { Hairline() }.ignoresSafeArea(edges: .bottom)
+                Ink.night.overlay(alignment: .top) { Hairline() }.ignoresSafeArea(edges: .bottom)       // solid: nothing shows through the buttons
             }
     }
 }

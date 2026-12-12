@@ -5,7 +5,6 @@ import NoctisCore
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.preview) private var preview
 
     var body: some View {
         ZStack {
@@ -14,7 +13,7 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.45), value: model.gate)
         .animation(.easeInOut(duration: 0.3), value: model.loaded)
-        .safeAreaInset(edge: .top, spacing: 0) { banner }
+        .safeAreaInset(edge: .top, spacing: 0) { if model.gate != .main { SampleBanner() } }
         .toasts()
         .task { model.start() }
         .onChange(of: scenePhase) { _, phase in
@@ -42,17 +41,6 @@ struct RootView: View {
         case .welcome: WelcomeView().transition(.opacity)
         case .setup: SetupView().transition(.opacity)
         case .main: MainView().transition(.opacity)
-        }
-    }
-
-    /// Said on every screen while sample data is showing, so it can't be mistaken for the real thing.
-    @ViewBuilder private var banner: some View {
-        if preview.isOn {
-            PreviewBanner()
-        } else {
-            #if DEBUG
-            if Demo.scenario != nil && !Demo.hidesBanner { DemoBanner() }
-            #endif
         }
     }
 
