@@ -66,11 +66,11 @@ jobs:
             if strings -a "$APP/NOCTIS" | grep -q -F "$w"; then echo "present: $w"; else echo "MISSING: $w"; fi
           done
           du -sh "$APP"
-          echo "== Third-party files inside the packages (for the Licences screen) =="
-          find SourcePackages/checkouts -path '*third_party*' -type f | sed 's#SourcePackages/checkouts/##' | head -30
-          for f in $(find SourcePackages/checkouts -path '*third_party*' \( -iname 'LICENSE*' -o -name 'GULAppEnvironmentUtil.m' -o -name 'IsAppEncrypted.h' \) -type f | head -6); do
-            echo "-- $f"
-            head -40 "$f" | cut -c1-120
+          echo "== The third-party helper inside Google Utilities (for the Licences screen) =="
+          G=SourcePackages/checkouts/GoogleUtilities/GoogleUtilities/Environment/third_party
+          ls "$G" 2>/dev/null
+          for f in "$G"/LICENSE* "$G"/GULAppEnvironmentUtil.m; do
+            [ -f "$f" ] && { echo "-- $f"; head -45 "$f" | cut -c1-130; }
           done
           echo "== Simulators on this Mac =="
           xcrun simctl list runtimes

@@ -18,10 +18,6 @@ on:
         description: "Simulator for the screenshots. iPhone 17 Pro Max gives the size the App Store asks for."
         type: string
         default: "iPhone 17 Pro"
-      old_ios:
-        description: "Also take a dozen screenshots on an older iOS (18 or 17), if this Mac has one. About 5 more minutes"
-        type: boolean
-        default: false
 
 concurrency:
   group: app-${{ github.ref }}
@@ -178,48 +174,6 @@ jobs:
             -derivedDataPath "$DERIVED" -only-testing:NOCTISUITests -parallel-testing-enabled NO \
             -resultBundlePath build/ui.xcresult 2>&1 | tee build/ui.log | grep -E "Test Case|Executed|error:|failed" | tail -80
 
-      - name: A dozen screens on an older iOS
-        if: ${{ inputs.old_ios }}
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          xcrun simctl list runtimes
-          python3 - <<'PY' > build/old-sim.txt
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          prefer = ["iPhone 16 Pro", "iPhone 15 Pro", "iPhone 16", "iPhone 15", "iPhone 14 Pro", "iPhone 14"]
-          best = None
-          for runtime, devices in data["devices"].items():
-              if "iOS-" not in runtime:
-                  continue
-              version = tuple(int(x) for x in runtime.split("iOS-")[-1].split("-"))
-              if version[0] >= 26 or version[0] < 17:
-                  continue
-              for d in devices:
-                  if d["name"] in prefer:
-                      key = (version, -prefer.index(d["name"]))
-                      if best is None or key > best[0]:
-                          best = (key, d["udid"], d["name"], runtime)
-          if best:
-              print("|".join([best[1], best[2], best[3]]))
-          PY
-          IFS='|' read -r UDID NAME RUNTIME < build/old-sim.txt || true
-          if [ -z "${UDID:-}" ]; then echo "No iPhone simulator with iOS 17 or 18 on this Mac."; exit 0; fi
-          echo "Older simulator: $NAME on $RUNTIME"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
-            --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4
-          ONLY=""
-          for t in testWelcome testSetupLink testTonight testAssistant testConnections testDevice testDeviceUnlinked testProfile testPlace testConsent testEmail testPeople; do
-            ONLY="$ONLY -only-testing:NOCTISUITests/ScreenshotTests/$t"
-          done
-          xcodebuild test-without-building \
-            -project NOCTIS.xcodeproj -scheme NOCTIS \
-            -destination "id=$UDID" \
-            -derivedDataPath "$DERIVED" $ONLY -parallel-testing-enabled NO \
-            -resultBundlePath build/old.xcresult 2>&1 | tee build/old.log | grep -E "Test Case|Executed|error:|failed" | tail -40
-
       - name: Collect the screenshots
         if: always()
         run: |
@@ -228,7 +182,7 @@ jobs:
           import json, os, re, shutil, subprocess
           # Only real pictures: a failed test also attaches recordings and element trees, which don't belong on the branch.
           PNG = b"\x89PNG\r\n\x1a\n"
-          for bundle, prefix in (("build/ui.xcresult", ""), ("build/old.xcresult", "old-ios-")):
+          for bundle, prefix in (("build/ui.xcresult", ""),):
               if not os.path.isdir(bundle):
                   continue
               src = "build/attachments-" + (prefix or "main").strip("-")

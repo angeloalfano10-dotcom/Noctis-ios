@@ -23,6 +23,7 @@ These are not code. Until they are done the App Store will turn the app away, or
 | 8 | A **short video of the device** doing what it does (30 to 60 seconds) | Guideline 2.1(a): when an app needs hardware, give the reviewer a way to see it work | Link it in the review notes |
 | 9 | **Support page**: https://offhours.tech with a contact way (hello@offhours.tech is in the app) | Guideline 1.5 | |
 | 10 | Check the name **NOCTIS** isn't someone else's trademark in the stores you sell in | Guideline 5.2 | A trademark search for your country and the EU |
+| 11 | **Say whether you are a trader** (EU Digital Services Act) and give a contact the public may see | Apple asks every developer, even for a free app, and has taken apps off the EU App Store whose trader details were missing. A trader's address, phone number and email are shown on the app's page in the EU, and Apple asks you to confirm the phone and email and to upload a document that proves the business name and address | App Store Connect > Business > Agreements > Compliance > Digital Services Act. The status is your own call (does the app belong to selling something, here the NOCTIS device; do you work in a professional capacity?): ask your Junior Achievement adviser, and use contact details you are happy to show |
 
 One more, for NOCTIS's cloud and not the app: when you sign off this list, the cloud service needs an `erase` request that also
 clears the short list of notes it sent for you, and the reply-size limit noted in the README. See "What NOCTIS's cloud needs".
@@ -146,7 +147,10 @@ The app was built to the phone's side of the bridge as it exists. Two things the
 
 ## 7. What was not checked
 
-- Nothing was run on a real iPhone. The app was built and its tests and screenshots run on a Mac in the cloud, in a simulator.
+- Nothing was run on a real iPhone. The app was built and its tests and screenshots run on a Mac in the cloud, in an iPhone 17 Pro
+  simulator with iOS 26. The Release build was made there too and looked inside.
+- iOS 17 and 18 were not looked at (the cloud Mac has no such simulator), nor other screen sizes, nor VoiceOver or the largest
+  text size. They are built for, not tested.
 - Sign in with Apple, Google sign-in and Firebase were not run: they need the paid programme and the Firebase file.
 - Linking to a real NOCTIS was tested against the protocol (test vectors, and a conversation with the real bridge's phone side
   on a local copy), not with the device.

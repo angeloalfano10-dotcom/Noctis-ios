@@ -55,7 +55,7 @@ You have a PC and no Mac. The app is built on a Mac in the cloud (GitHub Actions
 
 ### The free route (an Apple ID, no payment)
 
-1. In the repository click **Actions > Phone file > Run workflow**. Wait about ten minutes for the green tick. Open the run, scroll
+1. In the repository click **Actions > Phone file > Run workflow**. Wait about five minutes for the green tick. Open the run, scroll
    to **Artifacts** at the bottom, click **NOCTIS-ipa**. A zip downloads; unzip it to get `NOCTIS.ipa`.
 2. Install **Sideloadly** for Windows from https://sideloadly.io. Sideloadly needs Apple's *own* iTunes and iCloud, from
    apple.com, not the Microsoft Store versions (uninstall those first; Sideloadly's page links the right ones).
@@ -110,18 +110,21 @@ Authentication > Sign-in method, enable **Apple**. In this repository, open `Con
 ## The Mac in the cloud, and what it costs
 
 A private repository on GitHub's free plan has 2,000 minutes a month, and a Mac minute counts as **10**: about 200 Mac minutes.
-Used so far on this project: about 40 Mac minutes. The workflows are made to stay cheap:
+**About 150 of them went on building and testing this app on the first day** (the full builds with every screen test take about
+24 minutes each). About 50 are left this month: enough for a dozen **Phone file** builds, not for full builds. Your GitHub billing
+page shows the exact figure and the day it starts again. The workflows are made to stay cheap:
 
 | Workflow | When | Mac time |
 | --- | --- | --- |
 | **NoctisCore** | Only when `Packages/` changes: the protocol and app-model tests | 1 to 2 minutes |
-| **App** (every push) | The app's Swift code against the iOS SDK. No Firebase, no tests | 2 minutes |
-| **App** > Run workflow | The full build with Firebase, unit tests, UI tests and screenshots, pushed to the branch `ci-screenshots` | about 13 minutes |
-| **Phone file** | The `.ipa` for Sideloadly | about 10 minutes |
-| **TestFlight** | Build and upload | about 10 minutes |
+| **App** (every push that changes the app) | The app's Swift code against the iOS SDK. No Firebase, no tests | 2 minutes |
+| **App** > Run workflow | The full build with Firebase, unit tests, all screen tests and screenshots, pushed to the branch `ci-screenshots` | about 24 minutes |
+| **Phone file** | The `.ipa` for Sideloadly | about 4 minutes |
+| **TestFlight** | Build and upload (never run) | about 10 minutes, a guess |
 | **Store check** | What the App Store would stop, in plain words | seconds, on Linux |
 
-A **public** repository's minutes are free. I did not make it public; that is yours to decide (the code has no secrets in it).
+A **public** repository's minutes are free. I did not make it public; that is yours to decide (the code has no secrets in it,
+but it would be there for anyone to read).
 
 ## How it is built
 
@@ -182,12 +185,22 @@ for ntfy.sh.
 
 Said plainly, because it matters more than anything above.
 
-- **Ran, and passed:** 155 tests of the protocol, the app model and the formatting, on Linux and on a Mac (GitHub Actions); the
-  protocol against the bridge's test vectors; a whole conversation against the real bridge's phone side on a local copy, with
-  a stand-in relay; the app's own design tests (fonts, contrast) and the screenshot and reviewer-path tests in an iPhone 17 Pro
-  simulator.
-- **Looked at:** the screenshots from that simulator, on the branch `ci-screenshots`. They are why the header, headings and
-  buttons were adjusted.
-- **Compiled but never run:** Firebase sign-in and Google sign-in (they need the Firebase file), Sign in with Apple (needs the paid
-  programme), the TestFlight workflow, the Sideloadly route.
+- **Ran, and passed**, on GitHub's Mac in an iPhone 17 Pro simulator with iOS 26: 155 tests of the protocol, the app model and
+  the formatting (also on Linux); 7 tests of the app's fonts and colours; and 30 screen tests that open the app and tap through
+  it. Those cover every screen, the first start with no demo switch (open, Look around, leave), a swipe that begins on the
+  device still scrolling the page, the agreement coming before anything is sent, turning sharing off and being asked again
+  when linking, the code boxes being tappable, and the five App Store pictures.
+- **Ran against the real bridge's phone side:** the protocol against the bridge's test vectors, byte for byte, and a whole
+  conversation on a local copy with a stand-in relay.
+- **Built as it would ship:** the Release build for iPhone was made on the Mac and looked inside. It has the right bundle id,
+  iOS 17 as the lowest, no microphone, camera or location text, a privacy manifest in the app and in each Google and Firebase
+  part, the licences, and none of the demo text.
+- **Looked at:** every screen, in the simulator pictures on the branch `ci-screenshots`. They are why the header, the sheets,
+  the scrolling from the device and the code boxes were changed.
+- **Compiled but never run:** Firebase sign-in and Google sign-in (they need the Firebase file), Sign in with Apple (needs the
+  paid programme), the TestFlight workflow, and installing the `.ipa` with Sideloadly (the file builds; installing it needs your
+  phone and your PC).
+- **Never looked at:** iOS 17 and 18 (the cloud Mac only has iOS 26 simulators, so the blurred header and surfaces used there
+  were written but never seen), screen sizes other than the iPhone 17 Pro's, and the app with VoiceOver on or the largest text
+  size. It is built for them (labels, scaling fonts, wrapping layouts) but not tested.
 - **Never run on a real iPhone**, and never against a real NOCTIS.
