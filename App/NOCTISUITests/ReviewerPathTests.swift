@@ -130,8 +130,12 @@ final class ReviewerPathTests: XCTestCase {
 
         let code = app.textFields["Code from NOCTIS"]
         XCTAssertTrue(code.waitForExistence(timeout: 15), "After turning sharing off the phone is unlinked and asks for a code")
-        if !code.isHittable { app.swipeUp() }
-        code.tap()
+        Thread.sleep(forTimeInterval: 1.0)
+        XCTAssertTrue(code.isHittable, "The six boxes for the code are covered when the tab opens")
+        keep("reviewer-4-code-boxes")
+        // The real field is a thin line across the middle of the boxes. A tap on the upper part of a box has to open the
+        // keyboard as well: that is where a thumb lands.
+        code.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: -0.5)).tap()
         code.typeText("123456")
         let agree = app.buttons["Agree and continue"]
         XCTAssertTrue(agree.waitForExistence(timeout: 15), "Nothing asked before the phone was linked again")

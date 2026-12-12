@@ -34,6 +34,9 @@ struct CodeInput: View {
         .frame(maxWidth: 380)
         .frame(maxWidth: .infinity)
         .modifier(Shake(progress: shake))
+        // The real field is a thin line across the middle of the boxes, so a tap anywhere on them opens the keyboard too.
+        .contentShape(Rectangle())
+        .onTapGesture { focus.wrappedValue = true }
         .overlay {
             TextField("", text: $code)
                 .keyboardType(.numberPad)

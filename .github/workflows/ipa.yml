@@ -66,12 +66,14 @@ jobs:
             if strings -a "$APP/NOCTIS" | grep -q -F "$w"; then echo "present: $w"; else echo "MISSING: $w"; fi
           done
           du -sh "$APP"
-          echo "== Third-party notices inside Firebase (for the Licences screen) =="
-          T=SourcePackages/checkouts/firebase-ios-sdk/third_party
-          ls "$T" 2>/dev/null | head -20
-          for f in "$T"/IsAppEncrypted/*; do
-            [ -f "$f" ] && { echo "-- $f"; head -25 "$f" | cut -c1-120; }
-          done 2>/dev/null | head -90
+          echo "== Third-party files inside the packages (for the Licences screen) =="
+          find SourcePackages/checkouts -path '*third_party*' -type f | sed 's#SourcePackages/checkouts/##' | head -30
+          for f in $(find SourcePackages/checkouts -path '*third_party*' \( -iname 'LICENSE*' -o -name 'GULAppEnvironmentUtil.m' -o -name 'IsAppEncrypted.h' \) -type f | head -6); do
+            echo "-- $f"
+            head -40 "$f" | cut -c1-120
+          done
+          echo "== Simulators on this Mac =="
+          xcrun simctl list runtimes
 
       - name: Pack the .ipa
         run: |

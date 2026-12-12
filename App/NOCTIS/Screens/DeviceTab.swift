@@ -16,12 +16,13 @@ struct DeviceTab: View {
 
     var body: some View {
         TabPage {
-            SunHeadline(before: "", sun: model.boardName, spec: .title)
-            // Smaller while there is nothing linked, so the six boxes for the code clear the tab bar without scrolling.
+            // While linking, "Link your NOCTIS." is the heading, and the device is smaller, so the six boxes for the code
+            // end above the tab bar and can be tapped without scrolling.
+            if !isLinking { SunHeadline(before: "", sun: model.boardName, spec: .title) }
             DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop)
                 .frame(maxWidth: isLinking ? 214 : 300)
                 .frame(maxWidth: .infinity)
-                .padding(.top, -12)
+                .padding(.top, isLinking ? 0 : -12)
                 .animation(.easeInOut(duration: 0.35), value: isLinking)
             if isLinking {
                 VStack(alignment: .leading, spacing: 18) {
