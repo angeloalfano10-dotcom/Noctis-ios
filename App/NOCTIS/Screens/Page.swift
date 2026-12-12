@@ -53,7 +53,7 @@ struct TabPage<Content: View>: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("Profile")
-            .accessibilityHint("Your account and the app's settings")
+            .accessibilityHint("Your account and the app’s settings")
         }
         .padding(.leading, Metric.margin)
         .padding(.trailing, Metric.margin - 6)

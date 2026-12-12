@@ -1,7 +1,6 @@
 #if DEBUG
 import Foundation
 import NoctisCore
-import SwiftUI
 
 /// Demo mode, for development and for the screenshots CI takes. It is compiled into debug builds only and is started with
 /// the launch argument `-NOCTIS_DEMO <scenario>`. It never talks to NOCTIS, Firebase or the weather service, and every
@@ -243,19 +242,5 @@ final class DemoBridge: BridgeAPI, @unchecked Sendable {
     }
 
     func unlink() async throws { try await gate() }
-}
-
-/// Said on every demo screen, so sample data can't be mistaken for the real thing.
-struct DemoBanner: View {
-    var body: some View {
-        Text("Demo, sample data")
-            .noctis(.small, .amber)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 24)
-            .background(Capsule().fill(Ink.amber.opacity(0.14)))
-            .overlay(Capsule().strokeBorder(Ink.amber.opacity(0.4), lineWidth: 1))
-            .allowsHitTesting(false)
-            .accessibilityLabel("Demo mode. Sample data.")
-    }
 }
 #endif

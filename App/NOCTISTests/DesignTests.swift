@@ -41,7 +41,15 @@ final class DesignTests: XCTestCase {
 
     func testLicenceAndPrivacyManifestShipInTheApp() {
         XCTAssertNotNil(Bundle.main.url(forResource: "OFL-Manrope", withExtension: "txt"), "The Manrope licence must ship in the app.")
+        XCTAssertNotNil(Bundle.main.url(forResource: "Apache-2.0", withExtension: "txt"), "The Apache licence text must ship in the app.")
         XCTAssertNotNil(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"), "The privacy manifest must ship in the app.")
+    }
+
+    func testLicenceTextsReadOnAPhone() {
+        XCTAssertFalse(Licences.ofl.isEmpty)
+        XCTAssertTrue(Licences.apache.contains("Apache License"))
+        XCTAssertFalse(Licences.apache.contains("\n    "), "Hard line breaks and indents inside paragraphs are taken out.")
+        XCTAssertEqual(Licences.reflow("one\ntwo\n\nthree   four\n"), "one two\n\nthree four")
     }
 
     func testAppNeverAsksForTheMicrophoneOrLocation() {
