@@ -80,14 +80,15 @@ enum Demo {
             signedIn = true; linked = true; local.onboarded = true
         }
 
+        let fixedClock = clock
         let model = AppModel(
             account: DemoAccount(person: signedIn ? person : nil),
             store: DemoStore(local),
             secrets: DemoSecrets(link: linked ? DemoBridges.link : nil),
             weather: DemoWeather(),
-            bridges: DemoBridges(mode: mode, now: clock),
+            bridges: DemoBridges(mode: mode, now: fixedClock),
             appleSignInEnabled: false,
-            now: { clock },
+            now: { fixedClock },
             timeZoneIdentifier: { "Europe/Nicosia" },
             toastSeconds: 2.6,
             refreshInterval: 15)

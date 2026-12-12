@@ -48,7 +48,7 @@ struct EmailSheet: View {
                     }
                     if let notice { Notice(text: notice.text, kind: notice.kind) }
                     if !creating {
-                        PillButton(title: "Forgot your password?", kind: .quiet, fills: false, busy: sendingReset) { sendReset() }
+                        PillButton(title: "Forgot your password?", kind: .quiet, busy: sendingReset, fills: false) { sendReset() }
                     } else {
                         Text("We’ll send a link to confirm your email. Your account only identifies you: your settings stay on this phone and your NOCTIS.")
                             .noctis(.small, .muted)
