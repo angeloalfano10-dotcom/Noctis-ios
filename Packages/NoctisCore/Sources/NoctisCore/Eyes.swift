@@ -43,6 +43,22 @@ public struct Dome: Equatable, Sendable {
     public var topRadiusX: Double
     public var topRadiusY: Double
     public var bottomRadius: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double, topRadiusX: Double, topRadiusY: Double, bottomRadius: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.topRadiusX = topRadiusX
+        self.topRadiusY = topRadiusY
+        self.bottomRadius = bottomRadius
+    }
+
+    /// A dome in a box: the same curves the eyes have, for shapes that echo them (the code cells).
+    public static func shaped(x: Double, y: Double, width: Double, height: Double) -> Dome {
+        Dome(x: x, y: y, width: width, height: height, topRadiusX: width / 2, topRadiusY: min(width / 2, height * 0.62),
+             bottomRadius: min(width * 0.14, height * 0.3))
+    }
 }
 
 public enum EyesLayout {
@@ -57,8 +73,7 @@ public enum EyesLayout {
             let ew = w * turn * min(max(2 - pose.squash, 0.9), 1.15)
             let eh = baseH * turn * pose.open * pose.squash
             let cx = width / 2 + side * (gap / 2 + w / 2) + pose.lookX * w * 0.42
-            return Dome(x: cx - ew / 2, y: cy - eh / 2, width: ew, height: eh,
-                        topRadiusX: ew / 2, topRadiusY: min(ew / 2, eh * 0.62), bottomRadius: min(ew * 0.14, eh * 0.3))
+            return Dome.shaped(x: cx - ew / 2, y: cy - eh / 2, width: ew, height: eh)
         }
     }
 }
@@ -75,7 +90,8 @@ public final class EyesAnimator {
     public var mood: EyeMood {
         didSet { if mood != oldValue { moodChanged = true } }
     }
-    public let reduceMotion: Bool
+    /// With Reduce Motion on, the eyes stay still and a hop is one soft blink.
+    public var reduceMotion: Bool
 
     private var rng: SplitMix64
     private let wakeUp: Bool
@@ -361,4 +377,22 @@ struct SplitMix64 {
     mutating func next(in range: ClosedRange<Double>) -> Double { range.lowerBound + unit() * (range.upperBound - range.lowerBound) }
 
     mutating func next(below n: Int) -> Int { Int(unit() * Double(n)) }
+}
+
+// MARK: - The case
+
+/// The fine speckle of the recycled-filament case: the same points every time, so the device always looks the same.
+public enum CaseSpeckle {
+    public struct Speck: Equatable, Sendable {
+        /// Where, from 0 to 1 across and down the case.
+        public var x: Double
+        public var y: Double
+        /// 0 to 1: bigger and darker as it goes up.
+        public var k: Double
+    }
+
+    public static func points(count: Int = 170, seed: UInt64 = 7) -> [Speck] {
+        var rng = SplitMix64(seed: seed)
+        return (0..<count).map { _ in Speck(x: rng.unit(), y: rng.unit(), k: rng.unit()) }
+    }
 }

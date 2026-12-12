@@ -21,3 +21,5 @@ GoogleService-Info.plist
 .DS_Store
 __pycache__/
 *.pyc
+Config/Signing.xcconfig
+Config/Generated/

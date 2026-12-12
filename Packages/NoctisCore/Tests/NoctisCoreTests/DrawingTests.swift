@@ -358,3 +358,14 @@ final class AtmosphereTests: XCTestCase {
         XCTAssertEqual(Atmosphere.minuteOfDay(date, calendar: cal), 21 * 60 + 14)
     }
 }
+
+final class CaseSpeckleTests: XCTestCase {
+    func testSpecklesAreTheSameEveryTime() {
+        let a = CaseSpeckle.points(), b = CaseSpeckle.points()
+        XCTAssertEqual(a, b)
+        XCTAssertEqual(a.count, 170)
+        XCTAssertTrue(a.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) && (0...1).contains($0.k) })
+        XCTAssertNotEqual(a, CaseSpeckle.points(seed: 8))
+        XCTAssertGreaterThan(Set(a.map(\.x)).count, 160, "spread out, not repeated")
+    }
+}

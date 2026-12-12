@@ -1,0 +1,9 @@
+// Switches for features that need the paid Apple Developer Program.
+//
+// SIGN_IN_WITH_APPLE: set to YES only after joining the program and turning on "Sign in with Apple" for the app id
+// (README, "Sign in with Apple"). With NO the button never shows and the build needs no special entitlement.
+SIGN_IN_WITH_APPLE = NO
+
+NOCTIS_ENTITLEMENTS_NO =
+NOCTIS_ENTITLEMENTS_YES = Config/NOCTIS-AppleSignIn.entitlements
+CODE_SIGN_ENTITLEMENTS = $(NOCTIS_ENTITLEMENTS_$(SIGN_IN_WITH_APPLE))

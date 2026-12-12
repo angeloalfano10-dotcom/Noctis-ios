@@ -1,0 +1,50 @@
+import SwiftUI
+import NoctisCore
+
+/// A short line that drops in under the top of the screen and leaves by itself: "Saved", "NOCTIS linked".
+struct Island: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .noctis(.label)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .floatingSurface(Capsule())
+            .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+            .padding(.horizontal, Metric.margin)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shows what the model wants said, above everything else on the screen it is applied to. Sheets cover the root of the app,
+/// so each sheet applies it too.
+private struct ToastLayer: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                ZStack {
+                    if let text = model.toast {
+                        Island(text: text)
+                            .id(model.toastCount)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .padding(.top, 6)
+                .animation(.spring(response: 0.45, dampingFraction: 0.82), value: model.toastCount)
+                .animation(.easeOut(duration: 0.25), value: model.toast == nil)
+                .allowsHitTesting(false)
+            }
+            .onChange(of: model.toastCount) { _, _ in
+                if let text = model.toast { AccessibilityNotification.Announcement(text).post() }
+            }
+    }
+}
+
+extension View {
+    func toasts() -> some View { modifier(ToastLayer()) }
+}

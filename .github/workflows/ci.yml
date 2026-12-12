@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+# A newer push replaces a run that is still going: the macOS minutes are the scarce thing here.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: NoctisCore tests
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Show the toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Test NoctisCore
+        run: swift test --package-path Packages/NoctisCore
+
+  project:
+    name: Project and packages
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: Cache Swift packages
+        uses: actions/cache@v5
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+      - name: Fetch Swift packages
+        run: xcodebuild -resolvePackageDependencies -project NOCTIS.xcodeproj -scheme NOCTIS -clonedSourcePackagesDirPath SourcePackages
+      - name: Show the simulators
+        run: xcrun simctl list devices available | head -40
