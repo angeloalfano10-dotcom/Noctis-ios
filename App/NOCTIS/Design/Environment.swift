@@ -11,3 +11,22 @@ extension EnvironmentValues {
         set { self[NoctisNowKey.self] = newValue }
     }
 }
+
+/// What a screen can ask of the app around it: open the profile, the list of people, the weather place, or another tab.
+struct NoctisActions {
+    var profile: () -> Void = {}
+    var people: () -> Void = {}
+    var place: () -> Void = {}
+    var tab: (MainTab) -> Void = { _ in }
+}
+
+private struct NoctisActionsKey: EnvironmentKey {
+    static let defaultValue = NoctisActions()
+}
+
+extension EnvironmentValues {
+    var noctisActions: NoctisActions {
+        get { self[NoctisActionsKey.self] }
+        set { self[NoctisActionsKey.self] = newValue }
+    }
+}

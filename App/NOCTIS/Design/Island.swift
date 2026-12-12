@@ -19,6 +19,12 @@ struct Island: View {
     }
 }
 
+/// Which toast VoiceOver has been told about, so a sheet over the app (which applies the layer too) doesn't say it twice.
+@MainActor
+private enum Announced {
+    static var count = 0
+}
+
 /// Shows what the model wants said, above everything else on the screen it is applied to. Sheets cover the root of the app,
 /// so each sheet applies it too.
 private struct ToastLayer: ViewModifier {
@@ -39,8 +45,10 @@ private struct ToastLayer: ViewModifier {
                 .animation(.easeOut(duration: 0.25), value: model.toast == nil)
                 .allowsHitTesting(false)
             }
-            .onChange(of: model.toastCount) { _, _ in
-                if let text = model.toast { AccessibilityNotification.Announcement(text).post() }
+            .onChange(of: model.toastCount) { _, count in
+                guard Announced.count != count, let text = model.toast else { return }
+                Announced.count = count
+                AccessibilityNotification.Announcement(text).post()
             }
     }
 }

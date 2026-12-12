@@ -113,23 +113,27 @@ struct PillButton: View {
 struct SmallPill: View {
     let title: String
     var tone: InkRole = .cream
+    var prominent = false
     var busy = false
     let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                Text(title).noctis(.label, tone).opacity(busy ? 0 : 1)
-                if busy { EyesLoader(width: 34, color: Ink.cream) }
+                Text(title).noctis(.label, prominent ? .buttonInk : tone).opacity(busy ? 0 : 1)
+                if busy { EyesLoader(width: 34, color: prominent ? Ink.buttonInk : Ink.cream) }
             }
             .padding(.horizontal, 18)
             .frame(minHeight: 44)
-            .background(Capsule().fill(Ink.control))
-            .overlay(Capsule().strokeBorder(Ink.hair, lineWidth: 1))
+            .background(Capsule().fill(prominent ? Ink.button : Ink.control))
+            .overlay(Capsule().strokeBorder(prominent ? Color.clear : Ink.hair, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle(haptic: true))
         .disabled(busy)
+        .opacity(isEnabled ? 1 : 0.4)
         .accessibilityLabel(busy ? "\(title), working" : title)
     }
 }
@@ -182,11 +186,13 @@ struct RowItem<Trailing: View>: View {
     let title: String
     var detail: String?
     var tone: InkRole = .cream
+    var glyphTint: Color = Ink.dawn
     private let trailing: Trailing
 
-    init(glyph: GlyphData.Name? = nil, title: String, detail: String? = nil, tone: InkRole = .cream,
+    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.dawn, title: String, detail: String? = nil, tone: InkRole = .cream,
          @ViewBuilder trailing: () -> Trailing) {
         self.glyph = glyph
+        self.glyphTint = glyphTint
         self.title = title
         self.detail = detail
         self.tone = tone
@@ -196,7 +202,7 @@ struct RowItem<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 14) {
             if let glyph {
-                Glyph(name: glyph, size: 21, color: Ink.dawn)
+                Glyph(name: glyph, size: 21, color: glyphTint)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(Ink.control))
             }
@@ -217,8 +223,8 @@ struct RowItem<Trailing: View>: View {
 }
 
 extension RowItem where Trailing == EmptyView {
-    init(glyph: GlyphData.Name? = nil, title: String, detail: String? = nil, tone: InkRole = .cream) {
-        self.init(glyph: glyph, title: title, detail: detail, tone: tone) { EmptyView() }
+    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.dawn, title: String, detail: String? = nil, tone: InkRole = .cream) {
+        self.init(glyph: glyph, glyphTint: glyphTint, title: title, detail: detail, tone: tone) { EmptyView() }
     }
 }
 
@@ -253,7 +259,7 @@ struct Notice: View {
 
 /// A small dot for how NOCTIS is right now: lit when it answers, breathing while the app looks, a ring when it is out of reach.
 struct StatusDot: View {
-    enum Condition { case online, working, away }
+    enum Condition { case online, resting, working, away }
     let condition: Condition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
@@ -263,6 +269,8 @@ struct StatusDot: View {
             switch condition {
             case .online:
                 Circle().fill(Ink.ok)
+            case .resting:
+                Circle().fill(Ink.amber)
             case .working:
                 Circle().fill(Ink.amber).opacity(pulse ? 0.35 : 1)
             case .away:

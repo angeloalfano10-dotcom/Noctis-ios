@@ -10,7 +10,7 @@ struct WelcomeView: View {
 
     private enum Provider { case google, apple }
 
-    @State private var showEmail = false
+    @State private var showEmail = LaunchState.current.showsEmail
     @State private var busy: Provider?
     @State private var notice: (text: String, kind: Notice.Kind)?
     @State private var arrived = false
@@ -64,7 +64,7 @@ struct WelcomeView: View {
                 }
             }
             SunHeadline(before: "Own your", sun: "off hours.", spec: .display)
-            Text("Set up NOCTIS, choose how it talks, and bring in your calendar.")
+            Text("Set up NOCTIS, choose how it talks to you, and connect your calendar and email. Then put your phone to bed in another room.")
                 .noctis(.body, .muted)
                 .fixedSize(horizontal: false, vertical: true)
         }

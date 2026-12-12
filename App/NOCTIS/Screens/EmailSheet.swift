@@ -25,17 +25,18 @@ struct EmailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(alignment: .top) {
-                        Text(creating ? "Create your account" : "Welcome back")
-                            .noctis(.title)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
+                        if creating {
+                            SunHeadline(before: "Create your", sun: "account.")
+                        } else {
+                            SunHeadline(before: "Sign in with", sun: "email.")
+                        }
                         Spacer(minLength: 12)
                         CloseButton { dismiss() }
                     }
                     Segmented(items: ["Sign in", "Create account"], selection: $mode)
                     VStack(spacing: 16) {
                         if creating {
-                            NoctisField(title: "Your name", text: $name, tag: Tag.name, focus: $focus, prompt: "What should NOCTIS call you",
+                            NoctisField(title: "First name", text: $name, tag: Tag.name, focus: $focus, prompt: "What NOCTIS calls you",
                                         contentType: .name, capitalization: .words)
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
@@ -47,7 +48,11 @@ struct EmailSheet: View {
                     }
                     if let notice { Notice(text: notice.text, kind: notice.kind) }
                     if !creating {
-                        PillButton(title: "Forgot password", kind: .quiet, fills: false, busy: sendingReset) { sendReset() }
+                        PillButton(title: "Forgot your password?", kind: .quiet, fills: false, busy: sendingReset) { sendReset() }
+                    } else {
+                        Text("We’ll send a link to confirm your email. Your account only identifies you: your settings stay on this phone and your NOCTIS.")
+                            .noctis(.small, .muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.horizontal, Metric.margin)
@@ -74,9 +79,9 @@ struct EmailSheet: View {
     private func submit() {
         guard !busy else { return }
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        if creating && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return fail("Tell NOCTIS what to call you.", .name) }
-        if address.isEmpty || !address.contains("@") { return fail(AccountError.invalidEmail.message, .email) }
-        if password.isEmpty { return fail("Type your password.", .password) }
+        if creating && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return fail("Add your first name, so NOCTIS knows what to call you.", .name) }
+        if !Contact.isValidEmail(address) { return fail(AccountError.invalidEmail.message, .email) }
+        if password.isEmpty { return fail("Enter your password.", .password) }
         if creating && password.count < 8 { return fail(AccountError.weakPassword.message, .password) }
         busy = true
         notice = nil
@@ -108,7 +113,7 @@ struct EmailSheet: View {
 
     private func sendReset() {
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, address.contains("@") else { return fail("Type your email first, then ask for the link.", .email) }
+        guard Contact.isValidEmail(address) else { return fail("Type your email above first.", .email) }
         guard !sendingReset else { return }
         sendingReset = true
         notice = nil
@@ -116,7 +121,7 @@ struct EmailSheet: View {
             defer { sendingReset = false }
             do {
                 try await model.account.sendPasswordReset(email: address)
-                notice = ("If there’s an account for \(address), a link to choose a new password is on its way.", .info)
+                notice = ("If there’s an account for \(address), a reset link is on its way.", .info)
             } catch let error as AccountError {
                 guard error != .cancelled else { return }
                 notice = (error.message, error == .notConfigured ? .info : .error)

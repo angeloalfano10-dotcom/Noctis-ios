@@ -1,0 +1,114 @@
+import SwiftUI
+import NoctisCore
+
+/// What is typed while linking, shared by the panel and by the button that sends it.
+@MainActor
+@Observable
+final class LinkFlow {
+    var code = ""
+    var localError: String?
+    /// True for a moment after linking succeeds, while the screen says so.
+    var celebrating = false
+
+    func submit(_ model: AppModel) {
+        guard model.pairing != .working, !model.linked else { return }
+        guard code.count == 6 else {
+            localError = "The code has six digits."
+            Haptics.warning()
+            return
+        }
+        localError = nil
+        model.pair(code: code)
+    }
+}
+
+/// Link this phone to NOCTIS with the code it reads out. Used in setup and on the NOCTIS tab.
+struct LinkPanel: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var flow: LinkFlow
+    var focus: FocusState<Bool>.Binding
+    let onLinked: () -> Void
+
+    private var phase: CodeInput.Phase {
+        if flow.celebrating { return .success }
+        switch model.pairing {
+        case .working: return .working
+        case .failed: return .failed
+        case .idle: return .idle
+        }
+    }
+
+    private var errorText: String? {
+        if let local = flow.localError { return local }
+        if case .failed(let message) = model.pairing { return message }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if model.linked && !flow.celebrating {
+                SunHeadline(before: "Linked to", sun: model.boardName + ".")
+                Text("This phone can change NOCTIS’s settings. You can unlink it any time in the NOCTIS tab.")
+                    .noctis(.body, .muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                if flow.celebrating {
+                    SunHeadline(before: "Linked to", sun: model.boardName + ".")
+                } else {
+                    SunHeadline(before: "Link your", sun: "NOCTIS.")
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    Instruction(number: 1, title: "Say “Hey Willow, link my phone.”", detail: "Or double-tap its face and ask.")
+                    Instruction(number: 2, title: "NOCTIS reads out a six-digit code.", detail: "Type it here. It works for 10 minutes.")
+                }
+                CodeInput(code: $flow.code, phase: phase, focus: focus) { _ in flow.submit(model) }
+                if let errorText { Notice(text: errorText, kind: .error) }
+            }
+        }
+        .onChange(of: model.pairing) { old, new in
+            guard old == .working, new == .idle, model.linked else { return }
+            flow.celebrating = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(1100))
+                flow.celebrating = false
+                onLinked()
+            }
+        }
+        .onChange(of: flow.code) { _, _ in
+            flow.localError = nil
+            model.dismissPairingError()
+        }
+    }
+}
+
+/// The button that sends the code: kept apart so a screen can pin it above the keyboard.
+struct LinkButton: View {
+    @Environment(AppModel.self) private var model
+    let flow: LinkFlow
+
+    var body: some View {
+        PillButton(title: model.linked ? "Linked" : "Link", icon: model.linked ? .glyph(.check) : nil,
+                   busy: model.pairing == .working) { flow.submit(model) }
+    }
+}
+
+private struct Instruction: View {
+    let number: Int
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .noctis(.small, .dawn, tabular: true)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Ink.control))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).noctis(.label).fixedSize(horizontal: false, vertical: true)
+                Text(detail).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

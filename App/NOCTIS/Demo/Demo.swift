@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import NoctisCore
+import SwiftUI
 
 /// Demo mode, for development and for the screenshots CI takes. It is compiled into debug builds only and is started with
 /// the launch argument `-NOCTIS_DEMO <scenario>`. It never talks to NOCTIS, Firebase or the weather service, and every
@@ -198,8 +199,8 @@ final class DemoBridge: BridgeAPI, @unchecked Sendable {
             settings: AiSettings(nickname: "Sam", personality: .calm, voice: .emily, length: .short,
                                  about: "I work early shifts and like a quiet evening. Remind me to stretch."),
             contacts: connected ? [Contact(name: "Maya", email: "maya@example.com"), Contact(name: "Dad", email: "dad@example.com")] : [],
-            notes: connected ? [Note(to: "Maya", subject: "Running ten minutes late", at: "2026-12-11 18:40"),
-                                Note(to: "Dad", subject: "Dinner on Sunday", at: "2026-12-09 20:05")] : [],
+            notes: connected ? [Note(to: "Maya", subject: "Running ten minutes late", at: "11 Dec 18:40"),
+                                Note(to: "Dad", subject: "Dinner on Sunday", at: "09 Dec 20:05")] : [],
             now: "2026-12-12 21:14", voiceConsole: false)
     }
 
@@ -242,5 +243,19 @@ final class DemoBridge: BridgeAPI, @unchecked Sendable {
     }
 
     func unlink() async throws { try await gate() }
+}
+
+/// Said on every demo screen, so sample data can't be mistaken for the real thing.
+struct DemoBanner: View {
+    var body: some View {
+        Text("Demo, sample data")
+            .noctis(.small, .amber)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 24)
+            .background(Capsule().fill(Ink.amber.opacity(0.14)))
+            .overlay(Capsule().strokeBorder(Ink.amber.opacity(0.4), lineWidth: 1))
+            .allowsHitTesting(false)
+            .accessibilityLabel("Demo mode. Sample data.")
+    }
 }
 #endif

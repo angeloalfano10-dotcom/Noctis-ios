@@ -1,0 +1,43 @@
+name: App
+
+# Checks the app's own Swift code against the iOS SDK on every push (a couple of minutes), without building Firebase.
+# The full build, the tests and the screenshots run when asked for: Actions > App > Run workflow.
+on:
+  push:
+    paths-ignore:
+      - "Packages/**"
+      - "README.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also build everything with Firebase and run the tests and screenshots"
+        type: boolean
+        default: true
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: App code against the iOS SDK
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build NoctisCore for the simulator
+        working-directory: Packages/NoctisCore
+        run: |
+          xcodebuild build -scheme NoctisCore -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$GITHUB_WORKSPACE/build" -quiet
+      - name: Check the app's Swift files
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          FILES=$(find App/NOCTIS -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
+          set +e
+          swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -D DEBUG \
+            -module-name NOCTIS -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck.log
+          status=${PIPESTATUS[0]}
+          echo "swiftc exit status: $status"
+          exit $status

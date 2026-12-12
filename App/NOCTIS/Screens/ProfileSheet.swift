@@ -1,0 +1,377 @@
+import SwiftUI
+import NoctisCore
+
+/// The owner: their account, what this app sends, and the small print.
+struct ProfileSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    @State private var confirmSignOut = false
+    @State private var confirmDelete = false
+    @State private var needsRecentSignIn = false
+    @State private var showLicences = false
+    @State private var sendingLink = false
+    @State private var error: String?
+
+    private var person: Person? { model.person }
+
+    var body: some View {
+        SheetPage(onClose: { dismiss() }) {
+            header
+        } content: {
+            LabeledSection("Account") { account }
+            LabeledSection("Privacy") { privacy }
+            LabeledSection("About") { about }
+            footer
+        }
+        .task { await model.reloadPerson() }
+        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { Task { await model.signOut() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("NOCTIS stays linked and keeps your settings.")
+        }
+        .confirmationDialog(person == nil ? "Clear this phone?" : "Delete your account?",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(person == nil ? "Clear this phone" : "Delete account and data", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(person == nil
+                 ? "This removes everything the app keeps on this phone, and unlinks NOCTIS. It can’t be undone."
+                 : "This deletes your offhours account and everything the app keeps on this phone, and unlinks NOCTIS. It can’t be undone.")
+        }
+        .sheet(isPresented: $needsRecentSignIn) {
+            ReauthSheet(provider: person?.provider ?? .password) { delete() }
+        }
+        .sheet(isPresented: $showLicences) { LicencesSheet() }
+    }
+
+    // MARK: Who
+
+    private var header: some View {
+        HStack(spacing: 16) {
+            Avatar(initial: person.map { $0.name.isEmpty ? $0.email : $0.name } ?? "", size: 76)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).noctis(.headline).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        guard let person else { return "Without an account" }
+        return person.name.isEmpty ? person.email : person.name
+    }
+
+    private var subtitle: String {
+        guard let person else { return "Your settings stay on this phone and your NOCTIS." }
+        let how: String
+        switch person.provider {
+        case .google: how = "Google"
+        case .apple: how = "Apple"
+        case .password: how = "Email"
+        }
+        return person.email.isEmpty || person.name.isEmpty ? how : "\(person.email) · \(how)"
+    }
+
+    // MARK: Account
+
+    private var account: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    if let person {
+                        if person.provider == .password && !person.verified {
+                            RowItem(glyph: .mail, title: "Confirm your email", detail: "We’ll send a link to \(person.email).") {
+                                SmallPill(title: "Send link", busy: sendingLink) { sendLink() }
+                            }
+                            divider
+                        }
+                        tapRow(.signOut, "Sign out") { confirmSignOut = true }
+                        divider
+                        tapRow(.trash, "Delete account and data", detail: "Removes your account and everything here, and unlinks NOCTIS.",
+                               tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
+                    } else {
+                        tapRow(.person, "Sign in", detail: "With Google or email. Optional.") { Task { await model.signOut() } }
+                        divider
+                        tapRow(.trash, "Clear data on this phone", detail: "Removes everything here and unlinks NOCTIS.",
+                               tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
+                    }
+                }
+            }
+            if let error { Notice(text: error, kind: .error) }
+        }
+    }
+
+    private func sendLink() {
+        guard !sendingLink else { return }
+        sendingLink = true
+        error = nil
+        Task {
+            defer { sendingLink = false }
+            do {
+                try await model.account.sendVerification()
+                model.say("Link sent to \(person?.email ?? "your email")")
+            } catch let e as AccountError {
+                error = e.message
+            } catch {
+                self.error = AccountError.failed("").message
+            }
+        }
+    }
+
+    private func delete() {
+        error = nil
+        Task {
+            switch await model.deleteEverything() {
+            case .done: break                                   // the app goes back to its start by itself
+            case .needsRecentSignIn: needsRecentSignIn = true
+            case .failed(let text): error = text.isEmpty ? nil : text
+            }
+        }
+    }
+
+    // MARK: Privacy
+
+    private var privacy: some View {
+        Tile(padding: 0) {
+            VStack(spacing: 0) {
+                tapRow(.shield, "Privacy notice", detail: "offhours.tech/privacy", trailing: true) { openURL(Legal.privacy) }
+                divider
+                RowItem(glyph: .lock, title: "What this app sends",
+                        detail: "Settings and the people you add go to your NOCTIS, sealed end to end through a relay. No analytics, no ads, no tracking.")
+            }
+        }
+    }
+
+    // MARK: About
+
+    private var about: some View {
+        Tile(padding: 0) {
+            VStack(spacing: 0) {
+                RowItem(glyph: .moon, title: "NOCTIS by offhours", detail: "Version \(Self.version)")
+                divider
+                tapRow(.link, "offhours.tech", trailing: true) { openURL(Legal.site) }
+                divider
+                tapRow(.mail, "Contact us", detail: "hello@offhours.tech", trailing: true) { openURL(Legal.contact) }
+                divider
+                tapRow(.info, "Licences", detail: "Manrope, and the software NOCTIS is built on", trailing: true) { showLicences = true }
+            }
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            Text("NOCTIS is not a medical device. Sleep and snoring are estimates from room sensing.")
+            Text("© 2026 offhours. Own your off hours.")
+        }
+        .noctis(.small, .ash)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+
+    // MARK: Pieces
+
+    private var divider: some View { Hairline().padding(.leading, Metric.rowPadding + 52) }
+
+    private func tapRow(_ glyph: GlyphData.Name, _ title: String, detail: String? = nil, tone: InkRole = .cream,
+                        tint: Color = Ink.dawn, trailing: Bool = false, busy: Bool = false,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            RowItem(glyph: glyph, glyphTint: tint, title: title, detail: detail, tone: tone) {
+                if busy { EyesLoader(width: 34, color: Ink.error) } else if trailing { Chevron() }
+            }
+        }
+        .buttonStyle(PressStyle(scale: 0.99))
+        .disabled(busy)
+    }
+
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "2.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(short) (\(build))"
+    }
+}
+
+// MARK: - Confirming it is the owner, before deleting
+
+/// Deleting an account asks for a recent sign-in. This asks for it, in the way the owner signs in.
+struct ReauthSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    let provider: Person.Provider
+    let onConfirmed: () -> Void
+
+    private enum Tag: Hashable { case password }
+
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: String?
+    @FocusState private var focus: Tag?
+
+    var body: some View {
+        SheetPage(detail: "For safety, confirm it’s you first. Then your account and everything on this phone is deleted.",
+                  onClose: { dismiss() }) {
+            SunHeadline(before: "Confirm", sun: "it’s you.")
+        } content: {
+            VStack(alignment: .leading, spacing: 16) {
+                switch provider {
+                case .password:
+                    NoctisField(title: "Password", text: $password, tag: Tag.password, focus: $focus, prompt: "Your password",
+                                secure: true, contentType: .password, submitLabel: .go, onSubmit: confirm)
+                case .google:
+                    Text("You’ll sign in with Google once more.").noctis(.body, .muted)
+                case .apple:
+                    Text("You’ll sign in with Apple once more.").noctis(.body, .muted)
+                }
+                if let error { Notice(text: error, kind: .error) }
+            }
+        } bar: {
+            SheetBar {
+                PillButton(title: "Confirm and delete", kind: .destructive, busy: busy) { confirm() }
+                    .disabled(provider == .password && password.isEmpty)
+            }
+        }
+    }
+
+    private func confirm() {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        focus = nil
+        Task {
+            defer { busy = false }
+            do {
+                let method: ReauthMethod
+                switch provider {
+                case .password: method = .password(password)
+                case .google: method = .google
+                case .apple: method = .apple
+                }
+                try await model.account.reauthenticate(method)
+                dismiss()
+                onConfirmed()
+            } catch let e as AccountError {
+                guard e != .cancelled else { return }
+                error = e.message
+                Haptics.warning()
+            } catch {
+                self.error = AccountError.failed("").message
+            }
+        }
+    }
+}
+
+// MARK: - Licences
+
+/// What NOCTIS is built on, and the licences that ask to be shown.
+struct LicencesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var open: Set<String> = []
+
+    private struct Piece: Identifiable {
+        let name: String
+        let by: String
+        let licence: String
+        var id: String { name }
+    }
+
+    private static let software = [
+        Piece(name: "Firebase iOS SDK", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "Google Sign-In for iOS", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "AppAuth for iOS", by: "OpenID Foundation", licence: "Apache License 2.0"),
+        Piece(name: "GTMAppAuth", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "GTM Session Fetcher", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "Google Utilities", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "App Check Core", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "Promises", by: "Google", licence: "Apache License 2.0"),
+    ]
+
+    var body: some View {
+        SheetPage(detail: "NOCTIS is built on open work. Thank you to the people who made it.", onClose: { dismiss() }) {
+            SunHeadline(before: "Made with", sun: "open work.")
+        } content: {
+            LabeledSection("Typeface") {
+                licenceCard(id: "manrope", title: "Manrope", detail: "The Manrope Project Authors. SIL Open Font License 1.1.", text: Licences.ofl)
+            }
+            LabeledSection("Software") {
+                VStack(spacing: 12) {
+                    Tile(padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(Self.software.enumerated()), id: \.element.id) { index, piece in
+                                if index > 0 { Hairline().padding(.leading, Metric.rowPadding) }
+                                RowItem(title: piece.name, detail: "\(piece.by) · \(piece.licence)")
+                            }
+                        }
+                    }
+                    licenceCard(id: "apache", title: "Apache License 2.0", detail: "The full text, for the software above.", text: Licences.apache)
+                }
+            }
+            LabeledSection("Weather") {
+                Tile {
+                    Text("Forecasts and place search: Open-Meteo.com, under the Creative Commons Attribution 4.0 licence. Place names come from GeoNames.")
+                        .noctis(.small, .muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func licenceCard(id: String, title: String, detail: String, text: String) -> some View {
+        let isOpen = open.contains(id)
+        return Tile(padding: 0) {
+            VStack(spacing: 0) {
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                        if isOpen { open.remove(id) } else { open.insert(id) }
+                    }
+                } label: {
+                    RowItem(title: title, detail: detail) {
+                        Chevron().rotationEffect(.degrees(isOpen ? 90 : 0))
+                    }
+                }
+                .buttonStyle(PressStyle(scale: 0.99))
+                .accessibilityHint(isOpen ? "Hides the full text" : "Shows the full text")
+                if isOpen {
+                    Hairline()
+                    Text(text)
+                        .noctis(.small, .muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Metric.rowPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .transition(.opacity)
+                }
+            }
+        }
+    }
+}
+
+/// The licence texts that ship inside the app, set so they read on a phone.
+enum Licences {
+    static let ofl = reflow(bundled("OFL-Manrope"))
+    static let apache = reflow(bundled("Apache-2.0"))
+
+    private static func bundled(_ name: String) -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return "The licence text comes with the app’s source code."
+        }
+        return text
+    }
+
+    /// Paragraphs keep their breaks; the hard line breaks inside them go, so the text fills the width of the phone.
+    static func reflow(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n\n")
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+}
