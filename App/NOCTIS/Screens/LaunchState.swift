@@ -16,7 +16,6 @@ struct LaunchState {
     var showsPlace = false
     var showsDesign = false
 
-    @MainActor
     static var current: LaunchState {
         #if DEBUG
         return Demo.launchState

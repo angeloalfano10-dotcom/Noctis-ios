@@ -13,7 +13,6 @@ enum DemoScenario: String, CaseIterable {
     case design
 }
 
-@MainActor
 enum Demo {
     static let scenario: DemoScenario? = {
         let args = ProcessInfo.processInfo.arguments
@@ -49,6 +48,7 @@ enum Demo {
         return s
     }
 
+    @MainActor
     static func makeModel(_ scenario: DemoScenario) -> AppModel {
         var local = LocalData()
         local.ai = AiSettings(nickname: "Sam", personality: .calm, voice: .emily, length: .short,
