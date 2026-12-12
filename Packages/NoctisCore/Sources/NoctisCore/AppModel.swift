@@ -1,0 +1,615 @@
+import Foundation
+import Observation
+
+public enum Reach: Equatable, Sendable { case unlinked, checking, online, offline }
+public enum Gate: Equatable, Sendable { case welcome, setup, main }
+public enum PairingState: Equatable, Sendable { case idle, working, failed(String) }
+public enum WeatherState: Equatable, Sendable { case loading, ready, noPlace, unavailable }
+public enum DeleteOutcome: Equatable, Sendable { case done, needsRecentSignIn, failed(String) }
+
+/// What the owner is told after a change.
+public enum Say {
+    public static let settingsSaved = "Saved. NOCTIS uses it from the next conversation"
+    public static let savedOnPhone = "Saved on this phone"
+    public static let savedForLater = "Saved. It reaches NOCTIS when it’s back online"
+    public static let peopleUpdated = "People updated"
+    public static let unlinked = "NOCTIS unlinked"
+    public static let unlinkedHere = "Unlinked on this phone"
+    public static let linked = "NOCTIS linked"
+    public static let forgotten = "NOCTIS forgot this phone. Link it again."
+}
+
+/// Everything the screens show and do. Runs on the main actor. The slow work (talking to NOCTIS, the forecast) happens in
+/// tasks the model owns, never in a screen: leaving a screen can't cancel it and strand the app on "Checking".
+@MainActor
+@Observable
+public final class AppModel {
+    // MARK: What the screens read
+
+    public private(set) var loaded = false
+    public private(set) var person: Person?
+    public private(set) var local = LocalData()
+    public private(set) var link: Link?
+    public private(set) var remote: RemoteState?
+    public private(set) var reach: Reach = .unlinked
+    public private(set) var reachNote: String?
+    /// True while the app is asking NOCTIS something it hasn't had an answer to.
+    public private(set) var isRefreshing = false
+    public private(set) var morning: Morning?
+    public private(set) var weatherState: WeatherState = .loading
+    /// The next week from the calendar, nil until NOCTIS has sent it (or when no calendar is connected).
+    public private(set) var events: [CalendarEvent]?
+    public private(set) var pairing: PairingState = .idle
+    public private(set) var isUnlinking = false
+    public private(set) var isDeleting = false
+    /// A short line that fades by itself.
+    public private(set) var toast: String?
+    /// Counts toasts, so a screen can tell a repeat of the same line from the same line still showing.
+    public private(set) var toastCount = 0
+
+    public let appleSignInEnabled: Bool
+    public var signInReady: Bool { account.isConfigured }
+
+    // MARK: Where the work goes
+
+    @ObservationIgnored public let account: any AccountService
+    @ObservationIgnored private let store: any LocalStoring
+    @ObservationIgnored private let secrets: any SecretStoring
+    @ObservationIgnored private let weatherService: any WeatherServing
+    @ObservationIgnored private let bridges: any BridgeProviding
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let timeZoneIdentifier: @Sendable () -> String
+    @ObservationIgnored private let toastSeconds: Double
+    @ObservationIgnored private let refreshInterval: TimeInterval
+
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var lastRefresh: Date?
+    @ObservationIgnored private var pairTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var contactRunning = false
+    @ObservationIgnored private var contactAgain: ContactMode?
+    @ObservationIgnored private var pendingToast: String?
+
+    private enum ContactMode: Int, Comparable {
+        case flush, full
+        static func < (a: ContactMode, b: ContactMode) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    public init(account: any AccountService, store: any LocalStoring, secrets: any SecretStoring,
+                weather: any WeatherServing, bridges: any BridgeProviding,
+                appleSignInEnabled: Bool = false,
+                now: @escaping @Sendable () -> Date = { Date() },
+                timeZoneIdentifier: @escaping @Sendable () -> String = { TimeZone.current.identifier },
+                toastSeconds: Double = 2.6, refreshInterval: TimeInterval = 15) {
+        self.account = account
+        self.store = store
+        self.secrets = secrets
+        self.weatherService = weather
+        self.bridges = bridges
+        self.appleSignInEnabled = appleSignInEnabled
+        self.now = now
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.toastSeconds = toastSeconds
+        self.refreshInterval = refreshInterval
+    }
+
+    // MARK: Derived
+
+    public var gate: Gate {
+        if person == nil && !local.guest { return .welcome }
+        return local.onboarded ? .main : .setup
+    }
+
+    public var linked: Bool { link != nil }
+
+    /// What NOCTIS calls the owner: the name they chose, else their first name.
+    public var name: String {
+        let n = local.ai.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? (person?.firstName ?? "") : n
+    }
+
+    /// The NOCTIS's name for display.
+    public var boardName: String {
+        let b = link?.board.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return b.isEmpty ? "NOCTIS" : b
+    }
+
+    /// Changes made on this phone that NOCTIS hasn't confirmed yet.
+    public var hasPendingChanges: Bool { linked && (local.aiPending || local.contactsPending) }
+
+    // MARK: Starting
+
+    /// Loads what the phone keeps, then looks at NOCTIS and the weather. Safe to call more than once.
+    public func start() {
+        guard !loaded else { return }
+        local = store.load()
+        link = secrets.loadLink()
+        person = account.current
+        if let p = person { defaultNickname(p) }          // a session that outlived a reinstall has no settings yet
+        reach = link == nil ? .unlinked : .checking
+        loaded = true
+        refresh(force: true)
+        if person != nil {
+            Task { [weak self] in
+                guard let self, let fresh = await self.account.reload() else { return }
+                self.person = fresh
+            }
+        }
+    }
+
+    private func mutate(_ change: (inout LocalData) -> Void) {
+        var copy = local
+        change(&copy)
+        guard copy != local else { return }
+        local = copy
+        try? store.save(copy)
+    }
+
+    // MARK: Toasts
+
+    public func say(_ text: String) {
+        toastTask?.cancel()
+        toast = text
+        toastCount += 1
+        toastTask = Task { [weak self, seconds = toastSeconds] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+
+    // MARK: The account
+
+    public func signedIn(_ p: Person) {
+        person = p
+        mutate { $0.guest = false }
+        defaultNickname(p)
+        refresh(force: true)
+    }
+
+    /// What NOCTIS calls the owner starts as their first name. That is a default, not a change to send: NOCTIS is told
+    /// at its next contact if it has no name for them.
+    private func defaultNickname(_ p: Person) {
+        mutate { d in
+            if d.ai.nickname.trimmingCharacters(in: .whitespaces).isEmpty { d.ai.nickname = p.firstName }
+        }
+    }
+
+    @discardableResult
+    public func signInWithGoogle() async throws -> Person {
+        let p = try await account.signInWithGoogle()
+        signedIn(p)
+        return p
+    }
+
+    @discardableResult
+    public func signInWithApple() async throws -> Person {
+        let p = try await account.signInWithApple()
+        signedIn(p)
+        return p
+    }
+
+    @discardableResult
+    public func signIn(email: String, password: String) async throws -> Person {
+        let p = try await account.signIn(email: email, password: password)
+        signedIn(p)
+        return p
+    }
+
+    @discardableResult
+    public func createAccount(name: String, email: String, password: String) async throws -> Person {
+        let p = try await account.createAccount(name: name, email: email, password: password)
+        signedIn(p)
+        return p
+    }
+
+    public func continueAsGuest() {
+        mutate { $0.guest = true }
+    }
+
+    public func reloadPerson() async {
+        if let fresh = await account.reload() { person = fresh }
+    }
+
+    public func rename(_ newName: String) async throws {
+        try await account.rename(newName)
+        if let fresh = await account.reload() { person = fresh }
+    }
+
+    public func signOut() async {
+        await account.signOut()
+        person = nil
+        mutate { $0.guest = false }
+    }
+
+    /// Deletes everything, in this order: NOCTIS forgets this phone, the account is deleted, then the phone is cleared.
+    /// If the account needs a fresh sign-in first, nothing else changes and `needsRecentSignIn` comes back: sign in again
+    /// (`account.reauthenticate`) and call this again. Steps already done are skipped.
+    public func deleteEverything() async -> DeleteOutcome {
+        guard !isDeleting else { return .failed("") }
+        isDeleting = true
+        defer { isDeleting = false }
+
+        if let l = link {                                           // 1. NOCTIS forgets this phone (best effort)
+            refreshTask?.cancel()
+            _ = try? await bridges.bridge(for: l).unlink()
+            clearLink()
+        }
+        if person != nil {                                          // 2. the account
+            do { try await account.deleteAccount() }
+            catch AccountError.needsRecentSignIn { return .needsRecentSignIn }
+            catch let e as AccountError { return .failed(e.message) }
+            catch { return .failed(AccountError.failed("").message) }
+        }
+        wipePhone()                                                 // 3. this phone
+        return .done
+    }
+
+    private func wipePhone() {
+        refreshTask?.cancel()
+        pairTask?.cancel()
+        toastTask?.cancel()
+        store.clear()
+        secrets.clearLink()
+        local = LocalData()
+        person = nil
+        link = nil
+        remote = nil
+        events = nil
+        morning = nil
+        weatherState = .loading
+        reach = .unlinked
+        reachNote = nil
+        pairing = .idle
+        toast = nil
+        lastRefresh = nil
+        pendingToast = nil
+    }
+
+    // MARK: Linking NOCTIS
+
+    /// Links with the six-digit code. The work runs here, not in the screen, so it finishes whatever the screen does.
+    public func pair(code: String) {
+        guard pairing != .working else { return }
+        pairing = .working
+        reachNote = nil
+        pairTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let new = try await self.bridges.pair(code: code)
+                try self.secrets.saveLink(new)
+                self.link = new
+                self.remote = nil
+                self.events = nil
+                // Settings the owner already chose on this phone go to NOCTIS. A phone that never had any takes NOCTIS's.
+                self.mutate { d in
+                    if d.aiRevision > 0 { d.aiRevision += 1 }
+                    if d.contactsRevision > 0 { d.contactsRevision += 1 }
+                }
+                self.reach = .checking
+                self.pairing = .idle
+                self.say(Say.linked)
+                self.runContact(.full)
+            } catch is CancellationError {
+                self.pairing = .idle
+            } catch let e as BridgeError {
+                self.pairing = .failed(e.message)
+            } catch {
+                self.pairing = .failed("Couldn’t save the link on this phone. Try again.")
+            }
+        }
+    }
+
+    public func dismissPairingError() {
+        if case .failed = pairing { pairing = .idle }
+    }
+
+    /// Unlinks NOCTIS. NOCTIS is told if it answers within a few seconds; this phone forgets it either way.
+    public func unlink() async {
+        guard let l = link, !isUnlinking else { return }
+        isUnlinking = true
+        refreshTask?.cancel()
+        let confirmed = (try? await bridges.bridge(for: l).unlink()) != nil
+        clearLink()
+        isUnlinking = false
+        say(confirmed ? Say.unlinked : Say.unlinkedHere)
+    }
+
+    private func clearLink() {
+        if refreshTask != nil {                     // what it was doing is for the old link: stop, and look again
+            refreshTask?.cancel()
+            refreshAgain = true
+        }
+        secrets.clearLink()
+        link = nil
+        remote = nil
+        events = nil
+        reach = .unlinked
+        reachNote = nil
+        mutate { d in
+            d.aiRevision = d.aiSentRevision        // nothing is waiting for a NOCTIS that isn't linked
+            d.contactsRevision = d.contactsSentRevision
+        }
+    }
+
+    /// NOCTIS says it doesn't know this phone.
+    private func forget() {
+        clearLink()
+        reachNote = Say.forgotten
+    }
+
+    // MARK: Looking at NOCTIS and the weather
+
+    /// Asks NOCTIS for its state and the next week of events, and the forecast. Many calls at once become one, and a call
+    /// that comes while one is running runs once more after it. Calls close together are skipped unless `force`.
+    public func refresh(force: Bool = false) {
+        guard loaded else { return }
+        if refreshTask != nil {
+            if force { refreshAgain = true }
+            return
+        }
+        if !force, let last = lastRefresh, now().timeIntervalSince(last) < refreshInterval { return }
+        lastRefresh = now()
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            async let forecast: Void = self.loadWeather()
+            await self.contact(.full)
+            await forecast
+            self.refreshTask = nil
+            if self.refreshAgain {
+                self.refreshAgain = false
+                self.refresh(force: true)
+            }
+        }
+    }
+
+    /// The app came back to the front, or a sign-in sheet closed.
+    public func appBecameActive() { refresh() }
+    public func signInSheetClosed() { refresh(force: true) }
+
+    /// The phone's connection came back: try again at once if NOCTIS was out of reach.
+    public func connectionChanged(online: Bool) {
+        guard online, loaded else { return }
+        if reach == .offline || hasPendingChanges || weatherState == .unavailable { refresh(force: true) }
+    }
+
+    private func runContact(_ mode: ContactMode) {
+        Task { [weak self] in await self?.contact(mode) }
+    }
+
+    private func contact(_ mode: ContactMode) async {
+        guard link != nil else { return }
+        if contactRunning {
+            contactAgain = max(contactAgain ?? .flush, mode)
+            return
+        }
+        contactRunning = true
+        isRefreshing = true
+        defer { contactRunning = false; isRefreshing = false }
+        var next: ContactMode? = mode
+        while let m = next, !Task.isCancelled, link != nil {
+            contactAgain = nil
+            await contactOnce(m)
+            next = contactAgain
+        }
+    }
+
+    private func contactOnce(_ mode: ContactMode) async {
+        guard let start = link else { return }
+        let bridge = bridges.bridge(for: start)
+        func same() -> Bool { link?.channel == start.channel }
+
+        if mode == .full {
+            if reach != .online { reach = .checking }
+            do {
+                let state = try await bridge.hello(who: person)
+                guard same() else { return }
+                adopt(state)
+                reach = .online
+                reachNote = nil
+            } catch is CancellationError {
+                if same(), reach == .checking { reach = .offline }
+                return
+            } catch let e as BridgeError {
+                guard same() else { return }
+                if e == .forgotten { forget() } else { reach = .offline; reachNote = e.message }
+                finishToast()
+                return
+            } catch {
+                guard same() else { return }
+                reach = .offline
+                reachNote = BridgeError.noAnswer.message
+                finishToast()
+                return
+            }
+        }
+
+        do {
+            try await sendPending(bridge, channel: start.channel)
+            guard same() else { return }
+            if reach != .online { reach = .online; reachNote = nil }
+        } catch is CancellationError {
+            return
+        } catch let e as BridgeError {
+            guard same() else { return }
+            if e == .forgotten { forget(); return }
+            if e.isTemporary { reach = .offline; reachNote = e.message } else { say(e.message); pendingToast = nil }
+        } catch {
+            return
+        }
+        finishToast()
+
+        if mode == .full { await loadEvents(bridge, channel: start.channel) }
+    }
+
+    /// Says what the last save came to: done, or kept for when NOCTIS can be reached.
+    private func finishToast() {
+        guard let text = pendingToast else { return }
+        pendingToast = nil
+        say(hasPendingChanges ? Say.savedForLater : text)
+    }
+
+    /// Sends settings and people that changed while NOCTIS couldn't be reached. An edit made while one is on its way
+    /// stays pending (its revision is newer) and goes next.
+    private func sendPending(_ bridge: any BridgeAPI, channel: String) async throws {
+        var rounds = 0
+        while rounds < 5, link?.channel == channel {
+            rounds += 1
+            if local.aiPending {
+                let revision = local.aiRevision, settings = local.ai
+                let state = try await bridge.settings(settings)
+                guard link?.channel == channel else { return }
+                mutate { $0.aiSentRevision = revision }
+                adopt(state)
+            } else if local.contactsPending {
+                let revision = local.contactsRevision, list = local.contacts
+                let state = try await bridge.contacts(list)
+                guard link?.channel == channel else { return }
+                mutate { $0.contactsSentRevision = revision }
+                adopt(state)
+            } else {
+                return
+            }
+        }
+    }
+
+    /// Takes NOCTIS's state. Settings changed by voice ("be calmer") come back to the app this way, unless the owner
+    /// has changes of their own still on their way.
+    private func adopt(_ state: RemoteState) {
+        remote = state
+        mutate { d in
+            if !d.aiPending, var s = state.settings {
+                let mine = d.ai.nickname
+                if s.nickname.trimmingCharacters(in: .whitespaces).isEmpty {
+                    s.nickname = mine
+                    // NOCTIS doesn't know what to call them yet: tell it.
+                    if !mine.trimmingCharacters(in: .whitespaces).isEmpty { d.ai = s; d.aiRevision += 1 }
+                }
+                d.ai = s
+            }
+            if !d.contactsPending { d.contacts = state.contacts }
+        }
+        if var l = link, !state.board.trimmingCharacters(in: .whitespaces).isEmpty, l.board != state.board {
+            l.board = state.board
+            link = l
+            try? secrets.saveLink(l)
+        }
+        if state.calendar.linked != true { events = nil }
+    }
+
+    private func loadEvents(_ bridge: any BridgeAPI, channel: String) async {
+        guard remote?.calendar.linked == true else { events = nil; return }
+        do {
+            let list = try await bridge.events(days: 7)
+            guard link?.channel == channel else { return }
+            events = list
+        } catch {
+            // keep the last list
+        }
+    }
+
+    // MARK: The assistant and its people
+
+    /// True when there is room for these settings next to the people already kept (see `WireBudget`).
+    public func fits(ai: AiSettings) -> Bool { WireBudget.fits(ai: ai, contacts: local.contacts) }
+
+    /// True when there is room for this list of people next to the settings already kept.
+    public func fits(contacts: [Contact]) -> Bool { WireBudget.fits(ai: local.ai, contacts: contacts) }
+
+    /// Keeps the settings on the phone and sends them to NOCTIS when it can be reached. False, with nothing changed,
+    /// when it is more than NOCTIS can keep.
+    @discardableResult
+    public func saveAi(_ ai: AiSettings, confirm: String? = Say.settingsSaved) -> Bool {
+        guard fits(ai: ai) else { say(WireBudget.tooMuch); return false }
+        mutate { $0.ai = ai; $0.aiRevision += 1 }
+        saved(confirm)
+        return true
+    }
+
+    @discardableResult
+    public func saveContacts(_ list: [Contact]) -> Bool {
+        let cleaned = Contact.cleaned(list)
+        guard WireBudget.fits(ai: local.ai, contacts: cleaned) else { say(WireBudget.tooMuch); return false }
+        mutate { $0.contacts = cleaned; $0.contactsRevision += 1 }
+        saved(Say.peopleUpdated)
+        return true
+    }
+
+    private func saved(_ confirm: String?) {
+        guard linked else {
+            if confirm != nil { say(Say.savedOnPhone) }
+            return
+        }
+        pendingToast = confirm
+        runContact(.flush)
+    }
+
+    // MARK: Google Calendar and Gmail
+
+    /// The sign-in link for Google, to open in a browser tab. Nil when NOCTIS says it is connected already.
+    public func connectionLink(for toolkit: Toolkit) async throws -> URL? {
+        guard let l = link else { throw BridgeError.notLinked }
+        switch try await bridges.bridge(for: l).connect(toolkit) {
+        case .link(let url): return url
+        case .connected(let state):
+            adopt(state)
+            return nil
+        }
+    }
+
+    public func disconnect(_ toolkit: Toolkit) async throws {
+        guard let l = link else { throw BridgeError.notLinked }
+        let state = try await bridges.bridge(for: l).disconnect(toolkit)
+        adopt(state)
+        if toolkit == .calendar { events = nil }
+    }
+
+    // MARK: Weather
+
+    private func loadWeather() async {
+        let hadForecast = morning != nil
+        if !hadForecast { weatherState = .loading }
+        var place = local.place
+        if place == nil {
+            if let guess = await weatherService.guess(timeZoneIdentifier: timeZoneIdentifier()) {
+                mutate { if $0.place == nil { $0.place = guess } }
+            }
+            place = local.place
+        }
+        guard let p = place else {
+            morning = nil
+            weatherState = .noPlace
+            return
+        }
+        do {
+            let m = try await weatherService.tomorrow(at: p)
+            guard local.place == p else { return }           // another place was chosen meanwhile
+            morning = m
+            weatherState = .ready
+        } catch is CancellationError {
+            return
+        } catch {
+            guard local.place == p else { return }
+            weatherState = hadForecast ? .ready : .unavailable
+        }
+    }
+
+    public func setPlace(_ p: Place) {
+        mutate { $0.place = p }
+        morning = nil
+        weatherState = .loading
+        say("Weather for \(p.name)")
+        Task { [weak self] in await self?.loadWeather() }
+    }
+
+    public func searchPlaces(_ query: String) async throws -> [Place] {
+        try await weatherService.search(query)
+    }
+
+    // MARK: Setup
+
+    public func finishSetup() {
+        mutate { $0.onboarded = true }
+    }
+}
