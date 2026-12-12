@@ -88,9 +88,12 @@ struct DeviceView: View {
                 EyesView(controller: controller, bloom: bloom)
                     .frame(width: w * Self.eyesFrame, height: h * Self.eyesFrame)
                     .position(x: w / 2, y: h * Self.eyesCenterY)
+                if interactive {
+                    TouchTracker(onMove: { look(at: $0, in: $1) }, onEnd: { lift(travelled: $0) })
+                        .accessibilityHidden(true)
+                }
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(touch(width: w, height: h), including: interactive ? .all : .none)
         }
         .aspectRatio(0.99, contentMode: .fit)
         .onAppear { controller.setTilt(interactive) }
@@ -104,17 +107,17 @@ struct DeviceView: View {
         .accessibilityAction { if interactive { controller.hop() } }
     }
 
-    private func touch(width: CGFloat, height: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let x = Double((value.location.x / width - 0.5) * 2.4)
-                let y = Double((value.location.y / height - Self.eyesCenterY) * 2.4)
-                controller.lookToward(x: x, y: y)
-            }
-            .onEnded { value in
-                controller.lookAway()
-                if hypot(value.translation.width, value.translation.height) < 10 { controller.hop() }
-            }
+    /// A finger is on the device: the eyes look toward it.
+    private func look(at point: CGPoint, in size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        controller.lookToward(x: Double((point.x / size.width - 0.5) * 2.4),
+                              y: Double((point.y / size.height - Self.eyesCenterY) * 2.4))
+    }
+
+    /// The finger is gone. A touch that hardly moved was a tap: the eyes hop.
+    private func lift(travelled: CGSize) {
+        controller.lookAway()
+        if hypot(travelled.width, travelled.height) < 10 { controller.hop() }
     }
 }
 

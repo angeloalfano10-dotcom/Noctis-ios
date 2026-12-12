@@ -90,7 +90,7 @@ Contact: hello@offhours.tech
 | Primary category | Lifestyle. Not Health & Fitness: it invites medical scrutiny (1.4.1) |
 | Secondary category | Utilities |
 | Price | Free. No in-app purchases |
-| Age rating | Answer "None" or "No" to every question. Expect 4+. The app opens only Apple's own browser view, for Google sign-in and the privacy notice |
+| Age rating | Answer "None" or "No" to every question, and expect 4+. One is a judgement: *Unrestricted Web Access*. The app opens only fixed pages in Apple's own Safari view (Google's sign-in, the privacy notice) and has no address bar, so "No" is the usual answer for that. If the wording makes you doubt, "Yes" is safe: only the rating goes up. The assistant lives on the device, not in the app, and the app has no chat, feed, user-generated content or ads |
 | Privacy Policy URL | https://offhours.tech/privacy (after row 3 of section 1) |
 | Support URL | https://offhours.tech |
 | Copyright | 2026 offhours |

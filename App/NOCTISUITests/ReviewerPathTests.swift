@@ -58,6 +58,26 @@ final class ReviewerPathTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["Preview, sample data"].exists)
     }
 
+    /// The device is a third of the screen, and people will start a swipe on it. The page has to scroll like it does anywhere else.
+    func testASwipeThatBeginsOnTheDeviceStillScrollsThePage() {
+        for slow in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-NOCTIS_DEMO", "device", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            app.launch()
+            let status = app.staticTexts["Status"].firstMatch
+            XCTAssertTrue(status.waitForExistence(timeout: 15), "The NOCTIS tab didn't open")
+            Thread.sleep(forTimeInterval: 2.0)
+            let before = status.frame.minY
+            let device = app.scrollViews.firstMatch.buttons["NOCTIS"].firstMatch
+            XCTAssertTrue(device.exists, "The device isn't there to touch")
+            if slow { device.swipeUp(velocity: .slow) } else { device.swipeUp() }
+            Thread.sleep(forTimeInterval: 1.0)
+            let after = status.frame.minY
+            XCTAssertLessThan(after, before - 40, "A \(slow ? "slow" : "quick") swipe that begins on the device doesn't scroll the page (\(before) to \(after))")
+            app.terminate()
+        }
+    }
+
     func testTheAgreementComesBeforeAnythingIsSent() {
         let app = XCUIApplication()
         app.launchArguments = ["-NOCTIS_DEMO", "consent", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

@@ -307,6 +307,7 @@ struct LicencesSheet: View {
         Piece(name: "GTM Session Fetcher", by: "Google", licence: "Apache License 2.0"),
         Piece(name: "Google Utilities", by: "Google", licence: "Apache License 2.0"),
         Piece(name: "App Check Core", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "Interop for Google SDKs", by: "Google", licence: "Apache License 2.0"),
         Piece(name: "Promises", by: "Google", licence: "Apache License 2.0"),
     ]
 

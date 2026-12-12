@@ -20,3 +20,20 @@ struct TopScrim: View {
         .accessibilityHidden(true)
     }
 }
+
+/// A short fade from the sheet's own colour to nothing under the grabber: what scrolls up runs out softly instead of running
+/// into the grabber and the close button. It is shorter than the space above the heading, so the heading at rest isn't touched.
+struct SheetTopFade: View {
+    var height: CGFloat = 26
+
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: Ink.night, location: 0),
+            .init(color: Ink.night, location: 0.3),
+            .init(color: Ink.night.opacity(0), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
