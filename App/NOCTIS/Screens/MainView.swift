@@ -8,13 +8,14 @@ struct MainView: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: String, Identifiable {
-        case profile, people, place
+        case profile, people, place, consent
         var id: String { rawValue }
     }
 
     init(launch: LaunchState = .current) {
         _tab = State(initialValue: launch.tab)
-        _sheet = State(initialValue: launch.showsProfile ? .profile : launch.showsPeople ? .people : launch.showsPlace ? .place : nil)
+        _sheet = State(initialValue: launch.showsProfile ? .profile : launch.showsPeople ? .people
+                       : launch.showsPlace ? .place : launch.showsConsent ? .consent : nil)
     }
 
     private var actions: NoctisActions {
@@ -48,6 +49,7 @@ struct MainView: View {
             case .profile: ProfileSheet()
             case .people: PeopleSheet(initial: model.local.contacts)
             case .place: PlaceSheet()
+            case .consent: ShareConsentSheet(mode: .ask)
             }
         }
     }

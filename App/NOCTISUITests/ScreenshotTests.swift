@@ -49,6 +49,8 @@ final class ScreenshotTests: XCTestCase {
     func testDeviceUnlinked() { capture("unlinked") }
     func testDeviceOffline() { capture("offline") }
     func testChecking() { capture("checking") }
+    func testConsent() { capture("consent", pages: 2) }
+    func testPreview() { capture("preview", pages: 2) }
     func testProfile() { capture("profile", pages: 2) }
     func testDesign() { capture("design", pages: 6) }
 }

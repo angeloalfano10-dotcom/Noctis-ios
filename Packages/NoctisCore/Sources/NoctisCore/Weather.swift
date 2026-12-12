@@ -63,8 +63,10 @@ public struct OpenMeteo: WeatherServing {
         j["results"].arrayValue.compactMap { o in
             guard let lat = o["latitude"].double, let lon = o["longitude"].double, !o["name"].stringValue.isEmpty else { return nil }
             var detail: [String] = []
-            for part in [o["admin1"].stringValue, o["country"].stringValue] where !part.isEmpty && !detail.contains(part) { detail.append(part) }
-            return Place(name: o["name"].stringValue, detail: detail.joined(separator: ", "), lat: lat, lon: lon)
+            let name = o["name"].stringValue
+            // "Berlin, Berlin, Germany" reads as "Germany" under "Berlin": a part that repeats the name adds nothing.
+            for part in [o["admin1"].stringValue, o["country"].stringValue] where !part.isEmpty && part != name && !detail.contains(part) { detail.append(part) }
+            return Place(name: name, detail: detail.joined(separator: ", "), lat: lat, lon: lon)
         }
     }
 

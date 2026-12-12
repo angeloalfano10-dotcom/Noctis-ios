@@ -40,16 +40,16 @@ struct TypeSpec {
     /// Large headings stop growing at this multiple of their size (the page would stop being readable); reading text never does.
     let maxScale: CGFloat
 
-    static let display = TypeSpec(size: 44, weight: .bold, tracking: -0.05, lineHeight: 42, style: .largeTitle, maxScale: 1.45)
-    static let title = TypeSpec(size: 30, weight: .bold, tracking: -0.04, lineHeight: 32, style: .title, maxScale: 1.6)
-    static let headline = TypeSpec(size: 21, weight: .semibold, tracking: -0.02, lineHeight: 26, style: .title3, maxScale: 2.0)
+    static let display = TypeSpec(size: 44, weight: .bold, tracking: -0.035, lineHeight: 47, style: .largeTitle, maxScale: 1.45)
+    static let title = TypeSpec(size: 30, weight: .bold, tracking: -0.025, lineHeight: 35, style: .title, maxScale: 1.6)
+    static let headline = TypeSpec(size: 21, weight: .semibold, tracking: -0.015, lineHeight: 26, style: .title3, maxScale: 2.0)
     static let body = TypeSpec(size: 16, weight: .regular, tracking: -0.01, lineHeight: 23, style: .body, maxScale: 99)
     static let small = TypeSpec(size: 14, weight: .regular, tracking: -0.005, lineHeight: 20, style: .footnote, maxScale: 99)
     static let label = TypeSpec(size: 15, weight: .semibold, tracking: -0.01, lineHeight: 20, style: .subheadline, maxScale: 99)
     static let eyebrow = TypeSpec(size: 14, weight: .semibold, tracking: -0.005, lineHeight: 18, style: .footnote, maxScale: 99)
     static let button = TypeSpec(size: 16, weight: .semibold, tracking: -0.01, lineHeight: 20, style: .body, maxScale: 1.8)
     static let mark = TypeSpec(size: 19, weight: .bold, tracking: -0.035, lineHeight: nil, style: .title3, maxScale: 1.3)
-    static let big = TypeSpec(size: 56, weight: .semibold, tracking: -0.04, lineHeight: 56, style: .largeTitle, maxScale: 1.3)
+    static let big = TypeSpec(size: 56, weight: .semibold, tracking: -0.03, lineHeight: 58, style: .largeTitle, maxScale: 1.3)
     static let code = TypeSpec(size: 30, weight: .bold, tracking: 0, lineHeight: nil, style: .title, maxScale: 1.4)
 
     /// Manrope's own line height (hhea ascent 2132, descent 600, on 2000 units).
@@ -96,13 +96,31 @@ extension View {
 }
 
 /// A heading with one phrase in the sun gradient, the way the site does "out loud." Reads as one heading to VoiceOver.
+///
+/// The two phrases are separate lines of text, and a line of text on its own keeps the font's tall natural height, so the
+/// space between them is pulled in to the type scale's line height.
 struct SunHeadline: View {
     let before: String
     let sun: String
     var spec: TypeSpec = .title
+    @ScaledMetric private var scaled: CGFloat
+
+    init(before: String, sun: String, spec: TypeSpec = .title) {
+        self.before = before
+        self.sun = sun
+        self.spec = spec
+        _scaled = ScaledMetric(wrappedValue: spec.size, relativeTo: spec.style)
+    }
+
+    /// Negative: how much closer the second line sits than the font would put it.
+    private var pull: CGFloat {
+        guard let line = spec.lineHeight else { return 0 }
+        let size = spec.scaled(scaled)
+        return line / spec.size * size - size * TypeSpec.naturalLine
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: before.isEmpty ? 0 : pull) {
             if !before.isEmpty { Text(before).noctis(spec) }
             Text(sun).noctis(spec, .sun)
         }

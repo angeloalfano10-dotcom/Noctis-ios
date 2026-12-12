@@ -1,16 +1,10 @@
 import SwiftUI
 import NoctisCore
 
-private struct ScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 /// The page of a tab: the wordmark and the owner's avatar on top, the content scrolling under them. Pull down to ask NOCTIS again.
 struct TabPage<Content: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.noctisActions) private var actions
-    @State private var scrolled = false
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -18,27 +12,35 @@ struct TabPage<Content: View>: View {
     }
 
     var body: some View {
+        framed
+            .background { PageBackground() }
+            .refreshable {
+                model.refresh(force: true)
+                try? await Task.sleep(for: .milliseconds(400))
+                while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+            }
+    }
+
+    private var scroller: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) { content }
                 .padding(.horizontal, Metric.margin)
                 .padding(.top, 10)
                 .padding(.bottom, 36)
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: ScrollOffsetKey.self, value: proxy.frame(in: .named("page")).minY)
-                    }
-                }
         }
-        .coordinateSpace(.named("page"))
-        .onPreferenceChange(ScrollOffsetKey.self) { scrolled = $0 < -6 }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .background { PageBackground() }
-        .safeAreaInset(edge: .top, spacing: 0) { header }
-        .refreshable {
-            model.refresh(force: true)
-            try? await Task.sleep(for: .milliseconds(400))
-            while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+    }
+
+    /// The header stays put while the content moves under it. iOS 26 gives that edge its own soft blur; before it, a
+    /// scrim does the same.
+    @ViewBuilder private var framed: some View {
+        if #available(iOS 26, *) {
+            scroller.safeAreaBar(edge: .top, spacing: 0) { header }
+        } else {
+            scroller.safeAreaInset(edge: .top, spacing: 0) {
+                header.background { TopScrim().padding(.bottom, -18).ignoresSafeArea(edges: .top) }
+            }
         }
     }
 
@@ -58,15 +60,6 @@ struct TabPage<Content: View>: View {
         .padding(.leading, Metric.margin)
         .padding(.trailing, Metric.margin - 6)
         .frame(height: 56)
-        .background {
-            ZStack(alignment: .bottom) {
-                Rectangle().fill(.ultraThinMaterial)
-                Hairline()
-            }
-            .opacity(scrolled ? 1 : 0)
-            .ignoresSafeArea(edges: .top)
-        }
-        .animation(.easeOut(duration: 0.2), value: scrolled)
     }
 }
 

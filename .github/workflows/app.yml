@@ -14,6 +14,10 @@ on:
         description: "Also build everything with Firebase and run the tests and screenshots"
         type: boolean
         default: true
+      device:
+        description: "Simulator for the screenshots. iPhone 17 Pro Max gives the size the App Store asks for."
+        type: string
+        default: "iPhone 17 Pro"
 
 concurrency:
   group: app-${{ github.ref }}
@@ -87,9 +91,11 @@ jobs:
 
       - name: Pick a simulator
         id: sim
+        env:
+          SIM_NAME: ${{ inputs.device || 'iPhone 17 Pro' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, subprocess
+          import json, os, subprocess
           data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
           best = None
           for runtime, devices in data["devices"].items():
@@ -97,10 +103,10 @@ jobs:
                   continue
               version = tuple(int(x) for x in runtime.split("iOS-")[-1].split("-"))
               for d in devices:
-                  if d["name"] == "iPhone 17 Pro" and (best is None or version > best[0]):
+                  if d["name"] == os.environ["SIM_NAME"] and (best is None or version > best[0]):
                       best = (version, d["udid"], runtime)
           if best is None:
-              raise SystemExit("No iPhone 17 Pro simulator on this runner")
+              raise SystemExit("No " + os.environ["SIM_NAME"] + " simulator on this runner")
           print(f"udid={best[1]}")
           print(f"runtime={best[2]}")
           PY

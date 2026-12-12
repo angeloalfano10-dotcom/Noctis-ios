@@ -431,8 +431,9 @@ final class AppModelTests: XCTestCase {
         await h.start()
         XCTAssertEqual(h.model.reach, .online)
 
-        await h.model.withdrawSharing()
+        let forgot = await h.model.withdrawSharing()
 
+        XCTAssertTrue(forgot)
         XCTAssertEqual(h.noctis.settings.nickname, "")
         XCTAssertEqual(h.noctis.settings.about, "")
         XCTAssertEqual(h.noctis.settings.voice, .skye, "how NOCTIS sounds isn't personal, so it isn't reset")
@@ -465,6 +466,32 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(h.noctis.ops.last, "unlink")
         let erasing = h.noctis.ops.drop { $0 != "hello" }.dropFirst()        // after the first look
         XCTAssertTrue(erasing.starts(with: ["hello", "settings", "contacts"]), "got \(Array(erasing))")
+    }
+
+    func testWithdrawingWhileNoctisIsOutOfReachStillUnlinksAndSaysWhatIsLeft() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.settings = AiSettings(nickname: "Gelo", about: "Runs a company.")
+        h.noctis.online = false
+        await h.start()
+        XCTAssertEqual(h.model.reach, .offline)
+
+        let forgot = await h.model.withdrawSharing()
+
+        XCTAssertFalse(forgot)
+        XCTAssertFalse(h.model.linked, "the phone stops sharing all the same")
+        XCTAssertFalse(h.model.sharingAllowed)
+        XCTAssertEqual(h.model.toast, Say.sharingOffKept)
+        XCTAssertEqual(h.noctis.settings.nickname, "Gelo", "NOCTIS could not be asked, so it still has it")
+    }
+
+    func testWithdrawingWithoutAnyLinkJustTakesTheAgreementBack() async throws {
+        let h = try await Harness(linked: false)
+        await h.start()
+        XCTAssertTrue(h.model.sharingAllowed)
+        let forgot = await h.model.withdrawSharing()
+        XCTAssertTrue(forgot, "there was nothing at NOCTIS to forget")
+        XCTAssertFalse(h.model.sharingAllowed)
+        XCTAssertEqual(h.model.toast, Say.sharingOff)
     }
 
     func testNoctisBeingOutOfReachDoesNotHoldDeletionUp() async throws {

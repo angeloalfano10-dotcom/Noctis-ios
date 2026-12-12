@@ -18,6 +18,7 @@ public enum Say {
     public static let linked = "NOCTIS linked"
     public static let forgotten = "NOCTIS forgot this phone. Link it again."
     public static let sharingOff = "Sharing turned off. NOCTIS is unlinked"
+    public static let sharingOffKept = "Sharing turned off. NOCTIS couldn’t be reached, so it still has what you told it"
     public static let agreeFirst = "Agree to sharing first, then enter the code."
 }
 
@@ -236,7 +237,7 @@ public final class AppModel {
         if let l = link {                                           // 1. NOCTIS forgets this phone and what it was told (best effort)
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            await eraseAtNoctis(bridge)
+            _ = await eraseAtNoctis(bridge)
             _ = try? await bridge.unlink()
             clearLink()
         }
@@ -283,27 +284,31 @@ public final class AppModel {
     }
 
     /// The owner took the agreement back: NOCTIS is asked to forget what this phone told it, then unlinked.
-    /// Everything on this phone stays; linking again asks again.
-    public func withdrawSharing() async {
-        guard !isUnlinking else { return }
+    /// Everything on this phone stays; linking again asks again. Gives back whether NOCTIS could be asked to forget:
+    /// when it can't be reached the phone is unlinked all the same, and the owner is told that NOCTIS still has the data.
+    @discardableResult
+    public func withdrawSharing() async -> Bool {
+        guard !isUnlinking else { return false }
         isUnlinking = true
+        var forgot = true
         if let l = link {
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            await eraseAtNoctis(bridge)
+            forgot = await eraseAtNoctis(bridge)
             _ = try? await bridge.unlink()
             clearLink()
         }
         mutate { $0.sharingAllowedAt = nil }
         isUnlinking = false
-        say(Say.sharingOff)
+        say(forgot ? Say.sharingOff : Say.sharingOffKept)
+        return forgot
     }
 
     /// Asks NOCTIS to forget what this phone told it, with the requests it has: the owner's name and the notes about them
     /// are emptied, so is the list of people, and the Google connections are removed. Best effort and quick: it is skipped
-    /// when NOCTIS isn't answering, and gives up after a few seconds.
-    private func eraseAtNoctis(_ bridge: any BridgeAPI) async {
-        guard reach == .online else { return }
+    /// when NOCTIS isn't answering, and gives up after a few seconds. True when every request was answered.
+    private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Bool {
+        guard reach == .online else { return false }
         var cleared = local.ai
         cleared.nickname = ""
         cleared.about = ""
@@ -311,22 +316,30 @@ public final class AppModel {
         let calendarLinked = remote?.calendar.linked == true
         let gmailLinked = remote?.gmail.linked == true
         let nobody = Person(uid: "", name: "", email: "", verified: false, provider: .password)
-        await Self.within(seconds: 15) {
-            _ = try? await bridge.hello(who: nobody)
-            _ = try? await bridge.settings(ai)
-            _ = try? await bridge.contacts([])
-            if calendarLinked { _ = try? await bridge.disconnect(.calendar) }
-            if gmailLinked { _ = try? await bridge.disconnect(.gmail) }
+        let answered: Bool? = await Self.within(seconds: 15) { () async -> Bool in
+            let named = (try? await bridge.hello(who: nobody)) != nil
+            let told = (try? await bridge.settings(ai)) != nil
+            let listed = (try? await bridge.contacts([])) != nil
+            var calendar = true
+            if calendarLinked { calendar = (try? await bridge.disconnect(.calendar)) != nil }
+            var gmail = true
+            if gmailLinked { gmail = (try? await bridge.disconnect(.gmail)) != nil }
+            return named && told && listed && calendar && gmail
         }
+        return answered ?? false
     }
 
-    /// Runs `work`, and stops waiting for it after `seconds`.
-    private static func within(seconds: Double, _ work: @escaping @Sendable () async -> Void) async {
-        await withTaskGroup(of: Void.self) { group in
+    /// Runs `work`, and stops waiting for it after `seconds`: nil if it was still going.
+    private static func within<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
             group.addTask { await work() }
-            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
-            _ = await group.next()
+            group.addTask {
+                try? await Task.sleep(for: .seconds(seconds))
+                return nil
+            }
+            let first = await group.next() ?? nil
             group.cancelAll()
+            return first
         }
     }
 

@@ -33,23 +33,56 @@ struct AccountCard<Extra: View>: View {
         return "Not connected"
     }
 
+    private var showsAction: Bool {
+        model.linked && conn?.available != false && !(conn == nil && model.reach != .online)
+    }
+
+    private var glyphBox: some View {
+        Glyph(name: glyph, size: 22, color: Ink.cream)
+            .frame(width: 44, height: 44)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.control))
+    }
+
+    private func words(oneLine: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(toolkit.title).noctis(.label)
+            if oneLine {
+                Text(subtitle).noctis(.small, .muted).lineLimit(1).truncationMode(.middle).fixedSize(horizontal: true, vertical: false)
+            } else {
+                Text(subtitle).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        if showsAction {
+            if conn?.linked == true {
+                SmallPill(title: "Disconnect", busy: busy) { confirmDisconnect = true }
+            } else {
+                SmallPill(title: "Connect", prominent: true, busy: busy) { error = nil; showExplainer = true }
+            }
+        }
+    }
+
     var body: some View {
         Tile {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    Glyph(name: glyph, size: 22, color: Ink.cream)
-                        .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.control))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(toolkit.title).noctis(.label)
-                        Text(subtitle).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                // Words and button side by side; when they don't fit (a long address, a large text size) the button drops below.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        glyphBox
+                        words(oneLine: true)
+                        Spacer(minLength: 8)
+                        action
                     }
-                    Spacer(minLength: 8)
-                    if model.linked && conn?.available != false && !(conn == nil && model.reach != .online) {
-                        if conn?.linked == true {
-                            SmallPill(title: "Disconnect", busy: busy) { confirmDisconnect = true }
-                        } else {
-                            SmallPill(title: "Connect", prominent: true, busy: busy) { error = nil; showExplainer = true }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 14) {
+                            glyphBox
+                            words(oneLine: false)
+                            Spacer(minLength: 0)
+                        }
+                        if showsAction {
+                            HStack { Spacer(minLength: 0); action }
                         }
                     }
                 }
@@ -89,7 +122,8 @@ struct AccountCard<Extra: View>: View {
                 if let url = try await model.connectionLink(for: toolkit) {
                     web = WebLink(url: url)
                 } else {
-                    model.say("\(toolkit.title) is already connected")
+                    model.say("\(toolkit.title) connected")
+                    model.refresh(force: true)
                 }
             } catch let e as BridgeError {
                 error = e.message

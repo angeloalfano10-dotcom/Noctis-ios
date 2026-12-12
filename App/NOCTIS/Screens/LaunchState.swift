@@ -14,6 +14,7 @@ struct LaunchState {
     var showsProfile = false
     var showsPeople = false
     var showsPlace = false
+    var showsConsent = false
     var showsDesign = false
 
     static var current: LaunchState {

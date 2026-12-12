@@ -33,7 +33,7 @@ struct DeviceTab: View {
             Button("Unlink", role: .destructive) { Task { await model.unlink() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This phone stops changing NOCTIS’s settings. NOCTIS keeps working, and you can link again with a new code.")
+            Text("This phone stops changing NOCTIS’s settings. NOCTIS keeps working and keeps what you told it. To have it forget that too, turn off sharing in your profile. You can link again with a new code.")
         }
     }
 
@@ -111,7 +111,8 @@ struct DeviceTab: View {
     }
 
     private static let promises: [(title: String, detail: String)] = [
-        ("Listening stays on the device", "Microphone audio is processed on NOCTIS, and conversations aren’t stored."),
+        ("This app never listens", "It doesn’t use your phone’s microphone, camera or location, and it has no analytics, ads or tracking."),
+        ("Shared only when you agree", "What you set up here goes to NOCTIS’s online services after you say yes. You can take that back in your profile."),
         ("Nothing to scroll", "No feeds, no social apps and no notifications."),
         ("Estimates, labelled", "Sleep time and snoring are estimates from room sensing, never measurements."),
         ("Not a medical device", "NOCTIS doesn’t diagnose or treat any sleep condition."),

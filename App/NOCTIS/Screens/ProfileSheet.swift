@@ -6,11 +6,13 @@ struct ProfileSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.preview) private var preview
 
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
     @State private var needsRecentSignIn = false
     @State private var showLicences = false
+    @State private var showSharing = false
     @State private var sendingLink = false
     @State private var error: String?
 
@@ -38,13 +40,19 @@ struct ProfileSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(person == nil
-                 ? "This removes everything the app keeps on this phone, and unlinks NOCTIS. It can’t be undone."
-                 : "This deletes your offhours account and everything the app keeps on this phone, and unlinks NOCTIS. It can’t be undone.")
+                 ? "This removes everything the app keeps on this phone, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone."
+                 : "This deletes your offhours account and everything the app keeps on this phone, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone.")
         }
         .sheet(isPresented: $needsRecentSignIn) {
             ReauthSheet(provider: person?.provider ?? .password) { delete() }
         }
         .sheet(isPresented: $showLicences) { LicencesSheet() }
+        .sheet(isPresented: $showSharing) { ShareConsentSheet(mode: .review) }
+    }
+
+    private var sharingLine: String {
+        guard model.sharingAllowed else { return "Off. Nothing is sent to NOCTIS." }
+        return model.linked ? "On. Settings and people go to NOCTIS’s services." : "You agreed. Nothing is sent until you link NOCTIS."
     }
 
     // MARK: Who
@@ -61,11 +69,13 @@ struct ProfileSheet: View {
     }
 
     private var title: String {
+        if preview.isOn { return "Preview" }
         guard let person else { return "Without an account" }
         return person.name.isEmpty ? person.email : person.name
     }
 
     private var subtitle: String {
+        if preview.isOn { return "Sample data. Nothing here is sent or saved." }
         guard let person else { return "Your settings stay on this phone and your NOCTIS." }
         let how: String
         switch person.provider {
@@ -82,7 +92,12 @@ struct ProfileSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    if let person {
+                    if preview.isOn {
+                        tapRow(.signOut, "Leave preview", detail: "Back to the app. Nothing from the preview is kept.") {
+                            dismiss()
+                            preview.leave()
+                        }
+                    } else if let person {
                         if person.provider == .password && !person.verified {
                             RowItem(glyph: .mail, title: "Confirm your email", detail: "We’ll send a link to \(person.email).") {
                                 SmallPill(title: "Send link", busy: sendingLink) { sendLink() }
@@ -91,12 +106,12 @@ struct ProfileSheet: View {
                         }
                         tapRow(.signOut, "Sign out") { confirmSignOut = true }
                         divider
-                        tapRow(.trash, "Delete account and data", detail: "Removes your account and everything here, and unlinks NOCTIS.",
+                        tapRow(.trash, "Delete account and data", detail: "Removes your account and everything here, and asks NOCTIS to forget you.",
                                tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
                     } else {
                         tapRow(.person, "Sign in", detail: "With Google or email. Optional.") { Task { await model.signOut() } }
                         divider
-                        tapRow(.trash, "Clear data on this phone", detail: "Removes everything here and unlinks NOCTIS.",
+                        tapRow(.trash, "Clear data on this phone", detail: "Removes everything here, and asks NOCTIS to forget you.",
                                tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
                     }
                 }
@@ -140,8 +155,10 @@ struct ProfileSheet: View {
             VStack(spacing: 0) {
                 tapRow(.shield, "Privacy notice", detail: "offhours.tech/privacy", trailing: true) { openURL(Legal.privacy) }
                 divider
-                RowItem(glyph: .lock, title: "What this app sends",
-                        detail: "Settings and the people you add go to your NOCTIS, sealed end to end through a relay. No analytics, no ads, no tracking.")
+                tapRow(.lock, "Sharing with NOCTIS", detail: sharingLine, trailing: true) { showSharing = true }
+                divider
+                RowItem(glyph: .eye, title: "What this app doesn’t do",
+                        detail: "It never uses your microphone, camera or location, and has no analytics, ads or tracking.")
             }
         }
     }

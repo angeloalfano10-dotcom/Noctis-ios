@@ -9,12 +9,19 @@ final class LinkFlow {
     var localError: String?
     /// True for a moment after linking succeeds, while the screen says so.
     var celebrating = false
+    /// True while the sheet that asks the owner to agree to sharing is open.
+    var showsConsent = false
 
     func submit(_ model: AppModel) {
         guard model.pairing != .working, !model.linked else { return }
         guard code.count == 6 else {
             localError = "The code has six digits."
             Haptics.warning()
+            return
+        }
+        guard model.sharingAllowed else {
+            localError = nil
+            showsConsent = true                  // sending anything to NOCTIS starts with the owner's yes
             return
         }
         localError = nil
@@ -63,7 +70,11 @@ struct LinkPanel: View {
                 }
                 CodeInput(code: $flow.code, phase: phase, focus: focus) { _ in flow.submit(model) }
                 if let errorText { Notice(text: errorText, kind: .error) }
+                LookAround()
             }
+        }
+        .sheet(isPresented: $flow.showsConsent) {
+            ShareConsentSheet(mode: .ask) { flow.submit(model) }
         }
         .onChange(of: model.pairing) { old, new in
             guard old == .working, new == .idle, model.linked else { return }

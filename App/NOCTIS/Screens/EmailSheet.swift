@@ -140,7 +140,7 @@ struct CloseButton: View {
         Button(action: action) {
             Glyph(name: .close, size: 20, color: Ink.cream)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(Ink.control))
+                .background { Circle().fill(Ink.night); Circle().fill(Ink.control) }
                 .overlay(Circle().strokeBorder(Ink.hair, lineWidth: 1))
                 .contentShape(Circle())
         }

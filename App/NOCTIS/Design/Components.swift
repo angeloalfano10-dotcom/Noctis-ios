@@ -122,7 +122,11 @@ struct SmallPill: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Text(title).noctis(.label, prominent ? .buttonInk : tone).opacity(busy ? 0 : 1)
+                Text(title)
+                    .noctis(.label, prominent ? .buttonInk : tone)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)      // a button's word is never broken across lines
+                    .opacity(busy ? 0 : 1)
                 if busy { EyesLoader(width: 34, color: prominent ? Ink.buttonInk : Ink.cream) }
             }
             .padding(.horizontal, 18)

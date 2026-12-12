@@ -4,14 +4,16 @@ import SwiftUI
 /// Said on every demo screen, so sample data can't be mistaken for the real thing.
 struct DemoBanner: View {
     var body: some View {
-        Text("Demo, sample data")
-            .noctis(.small, .amber)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 24)
-            .background(Capsule().fill(Ink.amber.opacity(0.14)))
-            .overlay(Capsule().strokeBorder(Ink.amber.opacity(0.4), lineWidth: 1))
-            .allowsHitTesting(false)
-            .accessibilityLabel("Demo mode. Sample data.")
+        HStack(spacing: 10) {
+            Circle().fill(Ink.amber).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text("Demo, sample data").noctis(.small, .amber)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metric.margin)
+        .frame(minHeight: 30)
+        .background(Ink.night.ignoresSafeArea(edges: .top))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Demo mode. Sample data.")
     }
 }
 #endif

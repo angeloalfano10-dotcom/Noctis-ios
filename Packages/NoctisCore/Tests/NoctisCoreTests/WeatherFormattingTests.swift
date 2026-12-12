@@ -92,16 +92,18 @@ final class WeatherTests: XCTestCase {
         {"results":[
           {"id":1,"name":"Limassol","latitude":34.67,"longitude":33.04,"country":"Cyprus","admin1":"Limassol District"},
           {"id":2,"name":"Singapore","latitude":1.29,"longitude":103.85,"country":"Singapore","admin1":"Singapore"},
+          {"id":6,"name":"Berlin","latitude":52.52,"longitude":13.4,"country":"Germany","admin1":"Berlin"},
           {"id":3,"name":"Nowhere","latitude":1,"longitude":2},
           {"id":4,"name":"","latitude":1,"longitude":2},
           {"id":5,"name":"No coordinates"}
         ]}
         """#)!
         let p = OpenMeteo.places(j)
-        XCTAssertEqual(p.map(\.name), ["Limassol", "Singapore", "Nowhere"])
+        XCTAssertEqual(p.map(\.name), ["Limassol", "Singapore", "Berlin", "Nowhere"])
         XCTAssertEqual(p[0].detail, "Limassol District, Cyprus")
-        XCTAssertEqual(p[1].detail, "Singapore")
-        XCTAssertEqual(p[2].detail, "")
+        XCTAssertEqual(p[1].detail, "")            // nothing to add to "Singapore"
+        XCTAssertEqual(p[2].detail, "Germany")     // "Berlin, Berlin, Germany" says "Berlin" twice
+        XCTAssertEqual(p[3].detail, "")
         XCTAssertEqual(OpenMeteo.places([:]), [])
     }
 
