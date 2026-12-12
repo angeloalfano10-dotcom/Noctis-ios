@@ -76,6 +76,9 @@ struct LinkPanel: View {
         .sheet(isPresented: $flow.showsConsent) {
             ShareConsentSheet(mode: .ask) { flow.submit(model) }
         }
+        .onChange(of: flow.showsConsent) { _, shows in
+            if shows { focus.wrappedValue = false }       // the keyboard goes down before the agreement comes up
+        }
         .onChange(of: model.pairing) { old, new in
             guard old == .working, new == .idle, model.linked else { return }
             flow.celebrating = true

@@ -78,6 +78,68 @@ final class ReviewerPathTests: XCTestCase {
         }
     }
 
+    /// The app the way it starts on a real phone: no demo flag, the real services (storage, Keychain, Firebase left unset),
+    /// nothing pretending. It has to open, and a reviewer has to be able to look around from it.
+    func testTheRealStartUpOpensAndLooksAroundWithoutAnyDemoFlag() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let guest = app.buttons["Use without an account"]
+        XCTAssertTrue(guest.waitForExistence(timeout: 30), "The app doesn't open on its first screen")
+        XCTAssertTrue(app.buttons["Continue with email"].exists)
+        keep("real-1-welcome")
+        guest.tap()
+        let lookAround = app.buttons["Look around with sample data"]
+        XCTAssertTrue(lookAround.waitForExistence(timeout: 15), "Linking has no way to look around without a NOCTIS")
+        lookAround.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Preview, sample data"].waitForExistence(timeout: 15))
+        let profile = app.buttons["Profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5) && profile.isHittable, "The way to the profile is covered")
+        keep("real-2-preview")
+        app.buttons["Leave preview"].tap()
+        XCTAssertTrue(app.buttons["Look around with sample data"].waitForExistence(timeout: 15),
+                      "Leaving the preview should land back in the real app, where the phone was before")
+        XCTAssertFalse(app.descendants(matching: .any)["Preview, sample data"].exists)
+    }
+
+    /// What the review notes tell someone to do: turn sharing off in the preview, then link again and be asked first.
+    func testTurningSharingOffMeansBeingAskedAgainBeforeLinking() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-NOCTIS_DEMO", "preview", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let profile = app.buttons["Profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 20) && profile.isHittable, "The way to the profile is covered")
+        profile.tap()
+
+        let sharing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sharing with NOCTIS")).firstMatch
+        XCTAssertTrue(sharing.waitForExistence(timeout: 10), "The profile has no way to see or take back the sharing")
+        sharing.tap()
+        let turnOff = app.buttons["Turn off sharing"]
+        XCTAssertTrue(turnOff.waitForExistence(timeout: 10), "The sharing sheet has no way to turn it off")
+        turnOff.tap()
+        let confirm = app.buttons["Turn off and unlink"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Turning off isn't confirmed first")
+        confirm.tap()
+        let gone = NSPredicate(format: "exists == false")
+        wait(for: [XCTNSPredicateExpectation(predicate: gone, object: turnOff)], timeout: 30)
+
+        let close = app.buttons["Close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        app.tabBars.buttons["NOCTIS"].tap()
+
+        let code = app.textFields["Code from NOCTIS"]
+        XCTAssertTrue(code.waitForExistence(timeout: 15), "After turning sharing off the phone is unlinked and asks for a code")
+        if !code.isHittable { app.swipeUp() }
+        code.tap()
+        code.typeText("123456")
+        let agree = app.buttons["Agree and continue"]
+        XCTAssertTrue(agree.waitForExistence(timeout: 15), "Nothing asked before the phone was linked again")
+        keep("reviewer-4-asked-again")
+        agree.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["NOCTIS: Online"].waitForExistence(timeout: 30), "After agreeing, the sample NOCTIS links")
+    }
+
     func testTheAgreementComesBeforeAnythingIsSent() {
         let app = XCUIApplication()
         app.launchArguments = ["-NOCTIS_DEMO", "consent", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

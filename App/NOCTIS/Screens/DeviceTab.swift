@@ -11,14 +11,19 @@ struct DeviceTab: View {
     @State private var confirmUnlink = false
     @FocusState private var codeFocus: Bool
 
+    /// Asking for the code (or just done with it), rather than showing how NOCTIS is.
+    private var isLinking: Bool { !model.linked || flow.celebrating }
+
     var body: some View {
         TabPage {
             SunHeadline(before: "", sun: model.boardName, spec: .title)
+            // Smaller while there is nothing linked, so the six boxes for the code clear the tab bar without scrolling.
             DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop)
-                .frame(maxWidth: 300)
+                .frame(maxWidth: isLinking ? 214 : 300)
                 .frame(maxWidth: .infinity)
                 .padding(.top, -12)
-            if !model.linked || flow.celebrating {
+                .animation(.easeInOut(duration: 0.35), value: isLinking)
+            if isLinking {
                 VStack(alignment: .leading, spacing: 18) {
                     if let note = model.reachNote, !flow.celebrating { Notice(text: note, kind: .info) }
                     LinkPanel(flow: flow, focus: $codeFocus) {}
