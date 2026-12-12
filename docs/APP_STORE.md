@@ -47,7 +47,7 @@ clears the short list of notes it sent for you, and the reply-size limit noted i
 | **1.4.1** Health | Medical claims need evidence | The app shows no health data. It says NOCTIS isn't a medical device and calls sleep and snoring estimates. Category is Lifestyle | NOCTIS tab > Privacy; Profile footer |
 | **1.5** Contact | A way to reach the developer | hello@offhours.tech in Profile > Contact us; support URL | |
 | **2.5.14** Recording | Consent and an indication when recording | The app never records. The device's own indicator is the device's | [CONFIRM: the device shows when it is listening] |
-| **5.2** Intellectual property | Rights to what you use | Manrope is licensed under the SIL Open Font License; Firebase and Google Sign-In under Apache 2.0. Texts ship in Profile > Licences | |
+| **5.2** Intellectual property | Rights to what you use | Manrope is licensed under the SIL Open Font License; Firebase and Google Sign-In under Apache 2.0, and one small helper inside Google Utilities under the MIT licence. All the texts ship in Profile > Licences | |
 | **3.1.1** Payments | Use in-app purchase | Nothing is sold in the app | |
 | Export compliance | Declare encryption | Only Apple's own TLS and CryptoKit. `ITSAppUsesNonExemptEncryption` is false. A US year-end self-classification may still apply: ask an adviser | |
 
@@ -130,9 +130,10 @@ They match `App/NOCTIS/Resources/PrivacyInfo.xcprivacy`. Answer "No" to tracking
 Don't add claims about sleep quality, health or "better sleep". Say what it does.
 
 **Screenshots.** The size Apple asks for is **1206 × 2622** ("iPhone with Dynamic Island, medium"), PNG or JPEG, no
-transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. Run
-Actions > App > Run workflow, take the files from the `ci-screenshots` branch, and choose: `store-1-welcome`, `store-2-tonight`,
-`store-3-assistant`, `store-4-connections`, `store-5-device`. They show invented people (2.3.9) and no demo banner.
+transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. The latest set is
+already on the `ci-screenshots` branch; choose `store-1-welcome`, `store-2-tonight`, `store-3-assistant`, `store-4-connections`
+and `store-5-device`. They show invented people (2.3.9) and no demo banner. A new set (Actions > App > Run workflow, "full" on)
+takes about 24 Mac minutes of the free allowance: see "The Mac in the cloud, and what it costs" in the README.
 
 ## 6. What NOCTIS's cloud needs
 
