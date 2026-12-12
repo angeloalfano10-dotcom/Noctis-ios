@@ -21,6 +21,9 @@ enum Demo {
         return DemoScenario(rawValue: args[i + 1])
     }()
 
+    /// Store pictures are taken without the banner; everything else about them is the same sample data.
+    static let hidesBanner = ProcessInfo.processInfo.arguments.contains("-NOCTIS_NO_BANNER")
+
     /// The clock the demo keeps: always 21:14 today, so the screens read the same every time.
     static let clock: Date = {
         Calendar.current.date(bySettingHour: 21, minute: 14, second: 0, of: Date()) ?? Date()

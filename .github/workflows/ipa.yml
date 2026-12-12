@@ -1,0 +1,61 @@
+name: Phone file
+
+# Builds the app without signing it and packs it as an .ipa. On Windows, Sideloadly signs that file with your own free Apple
+# ID and puts it on your iPhone (README, "Getting it onto your iPhone"). Run it: Actions > Phone file > Run workflow, then open
+# the run and download "NOCTIS-ipa" at the bottom. It takes about ten minutes on a Mac in the cloud.
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    name: Build the .ipa
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Add the Firebase file, if the repository keeps one as a secret
+        env:
+          PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -n "$PLIST" ]; then
+            echo "$PLIST" | base64 --decode > App/NOCTIS/GoogleService-Info.plist
+            echo "Firebase file added."
+          else
+            echo "No Firebase file: the app will say sign-in isn't set up."
+          fi
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Cache Swift packages
+        uses: actions/cache@v5
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+
+      - name: Build for an iPhone, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project NOCTIS.xcodeproj -scheme NOCTIS -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/NOCTIS.xcarchive -clonedSourcePackagesDirPath SourcePackages \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SIGN_IN_WITH_APPLE=NO \
+            -quiet
+
+      - name: Pack the .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/NOCTIS.xcarchive/Products/Applications/NOCTIS.app Payload/
+          zip -qry NOCTIS.ipa Payload
+          ls -la NOCTIS.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOCTIS-ipa
+          path: NOCTIS.ipa
+          retention-days: 14

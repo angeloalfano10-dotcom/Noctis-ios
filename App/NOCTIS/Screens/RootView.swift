@@ -51,7 +51,7 @@ struct RootView: View {
             PreviewBanner()
         } else {
             #if DEBUG
-            if Demo.scenario != nil { DemoBanner() }
+            if Demo.scenario != nil && !Demo.hidesBanner { DemoBanner() }
             #endif
         }
     }

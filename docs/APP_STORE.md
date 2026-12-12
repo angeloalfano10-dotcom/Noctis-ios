@@ -1,0 +1,153 @@
+# Getting NOCTIS through App Review
+
+What Apple turns an app away for, what this app does about each, and the few things only offhours can do. Rules are from
+Apple's App Review Guidelines (read on 12 Dec 2026). This is careful work, not a promise: Apple decides, and nobody can say
+an app will pass.
+
+Run **Actions > Store check > Run workflow** (or `python3 Tools/preflight/store_check.py`) before every submission. It reads the
+project and says in plain words what would stop the app. Today it says two things, both below.
+
+## 1. What only offhours can do
+
+These are not code. Until they are done the App Store will turn the app away, or the listing will be untrue.
+
+| # | What | Why | How |
+| --- | --- | --- | --- |
+| 1 | Join the **Apple Developer Program** and turn on Sign in with Apple | Guideline 4.8: an app that offers Google sign-in must offer an equivalent that limits data to name and email and lets people hide their email. In practice that is Sign in with Apple. It needs the paid programme | README, "Sign in with Apple". Then set `SIGN_IN_WITH_APPLE = YES` in `Config/Features.xcconfig` |
+| 2 | Add the iOS app in the **Firebase** project and give the repository `GoogleService-Info.plist` | Without it the app says sign-in isn't set up, and a reviewer can't sign in (guideline 2.1) | README, "Firebase" |
+| 3 | **Publish the privacy notice** from `docs/PRIVACY_POLICY.md` at https://offhours.tech/privacy, after checking each `[CONFIRM]` | The live notice covers only the website and the waitlist. Guideline 5.1.1(i) wants one that covers the app; Google wants the same before it approves Calendar and Gmail | Paste it into the site, keeping the website part |
+| 4 | **Check the services the app names**: xiaozhi.me and Composio | The agreement sheet and the privacy notice name them. If NOCTIS uses others, or the cloud version will, the words must change (`Disclosure` in `App/NOCTIS/Screens/ConsentSheet.swift`) | Ask whoever runs NOCTIS's cloud |
+| 5 | **Check what the device does with sound**, and make the website and the app agree | The website says audio is processed on the device and conversations aren't stored. NOCTIS's assistant runs on an online voice service. If sound leaves the device, saying otherwise is a false claim (guideline 2.3.1, and the law) | Fix the website sentence, and say it in the privacy notice |
+| 6 | **Weather**: buy Open-Meteo's commercial plan, or use another forecast source, before the app or device is sold | Open-Meteo's free service is for non-commercial use. This is their licence, not Apple's rule (guideline 5.2.2: you must be allowed to use the services you use) | open-meteo.com, "Pricing" |
+| 7 | **Google verification** of the Calendar and Gmail connection | Until Google approves it, people see "Google hasn't verified this app". The app warns them first and still works. Apple's reviewer may stop there | Google Cloud console, OAuth consent screen, "Publish app", then verification |
+| 8 | A **short video of the device** doing what it does (30 to 60 seconds) | Guideline 2.1(a): when an app needs hardware, give the reviewer a way to see it work | Link it in the review notes |
+| 9 | **Support page**: https://offhours.tech with a contact way (hello@offhours.tech is in the app) | Guideline 1.5 | |
+| 10 | Check the name **NOCTIS** isn't someone else's trademark in the stores you sell in | Guideline 5.2 | A trademark search for your country and the EU |
+
+One more, for NOCTIS's cloud and not the app: when you sign off this list, the cloud service needs an `erase` request that also
+clears the short list of notes it sent for you, and the reply-size limit noted in the README. See "What NOCTIS's cloud needs".
+
+## 2. Rule by rule
+
+| Guideline | What Apple wants | What the app does | Where to see it |
+| --- | --- | --- | --- |
+| **2.1** App completeness | No crashes or placeholders. If hardware is needed, a way to review without it. Backend live | No placeholders (store check). **Look around with sample data** shows every screen on invented data, without the device | Setup step 1 or the NOCTIS tab > Look around with sample data |
+| **2.3.1, 2.5.19** Hidden features | Nothing undocumented | The preview is named in the review notes below. The debug demo is compiled out of release builds (store check) | |
+| **2.3.3, 2.3.9** Screenshots | Show the app in use; fictional people | Screenshots come from the same sample data: Sam, Maya, Dad, example.com | Section 5 |
+| **4.2** Minimum functionality | More than a website | Native app: sets up and customises a device, connects Calendar and Gmail, edits who it may write to, forecast | |
+| **4.8** Login services | Offer an equivalent to Google | Sign in with Apple is built; switch on with the paid programme | `Config/Features.xcconfig` |
+| **5.1.1(i)** Privacy notice | Link in the app and in App Store Connect; says what, how, who, how long, how to withdraw | Linked in the app (Profile > Privacy notice, Welcome > Privacy). The text is `docs/PRIVACY_POLICY.md` | Row 3 above |
+| **5.1.1(ii)** Consent | Easy way to withdraw | Profile > Sharing with NOCTIS > Turn off sharing. NOCTIS is asked to forget; the phone is unlinked | |
+| **5.1.1(iv)** Permissions | Ask only for what you need | The app asks for none: no microphone, camera, location, contacts or notifications | `project.yml` has no usage descriptions (store check) |
+| **5.1.1(v)** Account deletion | Delete inside the app. Don't make it only a web form | Profile > Delete account and data (guests: Clear data on this phone). Order: NOCTIS is asked to forget, NOCTIS unlinked, the account deleted (after a fresh sign-in if Firebase asks), then the phone cleared | |
+| **5.1.2(i)** Sharing and AI | Say where personal data goes, including to third-party AI, and get explicit permission first | The first time you link NOCTIS, a sheet says what is shared, who receives it (xiaozhi.me, Composio, Google) and that answers are written by an AI service run by another company. Nothing is sent before "Agree and continue" | Setup step 1 > Link; Profile > Sharing with NOCTIS |
+| **5.1.1(v)** Tokens | Don't keep social-network tokens off the device | Google tokens are held by Composio, for NOCTIS, not by the app. The review notes say so; it is the one place a reviewer could object | Notes below |
+| **5.1.2** Tracking | No tracking without permission | None: no analytics, ads or identifiers. `NSPrivacyTracking` is false | `PrivacyInfo.xcprivacy` |
+| **1.4.1** Health | Medical claims need evidence | The app shows no health data. It says NOCTIS isn't a medical device and calls sleep and snoring estimates. Category is Lifestyle | NOCTIS tab > Privacy; Profile footer |
+| **1.5** Contact | A way to reach the developer | hello@offhours.tech in Profile > Contact us; support URL | |
+| **2.5.14** Recording | Consent and an indication when recording | The app never records. The device's own indicator is the device's | [CONFIRM: the device shows when it is listening] |
+| **5.2** Intellectual property | Rights to what you use | Manrope is licensed under the SIL Open Font License; Firebase and Google Sign-In under Apache 2.0. Texts ship in Profile > Licences | |
+| **3.1.1** Payments | Use in-app purchase | Nothing is sold in the app | |
+| Export compliance | Declare encryption | Only Apple's own TLS and CryptoKit. `ITSAppUsesNonExemptEncryption` is false. A US year-end self-classification may still apply: ask an adviser | |
+
+## 3. What to paste into App Review > Notes
+
+```
+NOCTIS is the companion app for the NOCTIS bedside device made by offhours, a student company in Limassol, Cyprus.
+The app sets the device up (what it calls you, personality, voice, the people it may email, the weather place) and
+connects Google Calendar and Gmail to it. The device is separate hardware; you don't need it.
+
+To see every feature without the device:
+1. Open the app. On the first screen tap "Use without an account". (Or "Continue with email" to make an account.)
+2. On "Link your NOCTIS" tap "Look around with sample data". The app opens on invented data (Sam, Maya, Dad). A banner
+   says "Preview, sample data" and nothing is sent or saved. Tap Leave on the banner, or Profile > Leave preview, to go back.
+3. Tonight, Assistant, Connections and NOCTIS are the four tabs. The profile (top right) has Sharing with NOCTIS, the
+   privacy notice, licences, and Delete account and data.
+
+Linking a real device uses a six-digit code the device reads out. The first time, the app asks the user to agree to
+sharing (guideline 5.1.2(i)). To see that sheet in the preview: Profile > Sharing with NOCTIS > Turn off sharing, then on the
+NOCTIS tab type any six digits.
+
+Sign-in: Google, Sign in with Apple, or email and password. Account deletion: Profile > Delete account and data.
+
+Google Calendar and Gmail are connected through NOCTIS's own service, which holds the connection for the user (the app
+itself keeps no Google token). The user can disconnect in the app and at Google. While Google's review of that connection
+is pending, Google may show "Google hasn't verified this app"; the app explains how to continue.
+
+The app never uses the microphone, camera, location, contacts or notifications, and has no analytics, ads or tracking.
+Encryption: only Apple's TLS and CryptoKit.
+
+Demo video of the device: [LINK]
+Contact: hello@offhours.tech
+```
+
+## 4. App Store Connect, field by field
+
+| Field | Answer |
+| --- | --- |
+| Name | NOCTIS (30 characters at most) |
+| Subtitle | The app for your NOCTIS (30 at most) |
+| Primary category | Lifestyle. Not Health & Fitness: it invites medical scrutiny (1.4.1) |
+| Secondary category | Utilities |
+| Price | Free. No in-app purchases |
+| Age rating | Answer "None" or "No" to every question. Expect 4+. The app opens only Apple's own browser view, for Google sign-in and the privacy notice |
+| Privacy Policy URL | https://offhours.tech/privacy (after row 3 of section 1) |
+| Support URL | https://offhours.tech |
+| Copyright | 2026 offhours |
+| Sign-in required (App Review) | Off. Use the notes above |
+| Export compliance | Uses only encryption in Apple's operating system: exempt. The key in the project already says so |
+| Content rights | Does not show third-party content |
+| Availability | Opt out of Apple Vision Pro and Mac unless you want them (the project already opts out of Mac) |
+
+**App Privacy ("nutrition label").** Everything below is collected for **App Functionality**, none is used for **Tracking**:
+
+| Data | Linked to the person? | Why |
+| --- | --- | --- |
+| Name | Yes | Sign-in; what NOCTIS calls you |
+| Email address | Yes | Sign-in; the people list |
+| User ID | Yes | The sign-in account |
+| Contacts (the people NOCTIS may write to) | Yes | So NOCTIS can write to them for you |
+| Other user content (what you tell NOCTIS about yourself) | Yes | So NOCTIS answers as you asked |
+| Coarse location (the place you chose for the forecast, not the phone's location) | No | The forecast |
+
+They match `App/NOCTIS/Resources/PrivacyInfo.xcprivacy`. Answer "No" to tracking, and to every other data type.
+
+## 5. Listing text and pictures
+
+**Description (draft).**
+> NOCTIS is a small bedside companion from offhours. It tells you what is first tomorrow, wakes you gently and talks to you
+> in a voice you choose, so your phone can sleep in another room.
+>
+> This app sets it up: choose how it talks to you, pick a voice, connect Google Calendar and Gmail, and decide who it may
+> write to for you.
+>
+> Requires a NOCTIS device. No NOCTIS yet? Tap "Look around with sample data" to see how the app works.
+>
+> NOCTIS is not a medical device. The app has no ads, no analytics and no tracking, and it never uses your microphone, camera
+> or location.
+
+Don't add claims about sleep quality, health or "better sleep". Say what it does.
+
+**Screenshots.** The size Apple asks for is **1206 × 2622** ("iPhone with Dynamic Island, medium"), PNG or JPEG, no
+transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. Run
+Actions > App > Run workflow, take the files from the `ci-screenshots` branch, and choose: `store-1-welcome`, `store-2-tonight`,
+`store-3-assistant`, `store-4-connections`, `store-5-device`. They show invented people (2.3.9) and no demo banner.
+
+## 6. What NOCTIS's cloud needs
+
+The app was built to the phone's side of the bridge as it exists. Two things there would make the promises above stronger:
+
+1. **An `erase` request** that clears everything held for a phone, including the list of sent notes, which the existing requests
+   can't empty. The app already blanks the name, the notes about you and the people list, and disconnects Google, before it
+   unlinks. With an `erase` request it would call that instead.
+2. **Replies larger than 4,096 bytes are lost** by the relay, and the bridge writes non-English letters six characters each, so a
+   long answer in Greek can vanish. The app stays under that limit by counting; the bridge should write real characters and
+   trim.
+
+## 7. What was not checked
+
+- Nothing was run on a real iPhone. The app was built and its tests and screenshots run on a Mac in the cloud, in a simulator.
+- Sign in with Apple, Google sign-in and Firebase were not run: they need the paid programme and the Firebase file.
+- Linking to a real NOCTIS was tested against the protocol (test vectors, and a conversation with the real bridge's phone side
+  on a local copy), not with the device.
+- App Review's decision, Google's verification, and the legal wording of the privacy notice are not mine to promise.
