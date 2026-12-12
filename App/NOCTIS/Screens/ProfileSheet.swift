@@ -309,6 +309,7 @@ struct LicencesSheet: View {
         Piece(name: "App Check Core", by: "Google", licence: "Apache License 2.0"),
         Piece(name: "Interop for Google SDKs", by: "Google", licence: "Apache License 2.0"),
         Piece(name: "Promises", by: "Google", licence: "Apache License 2.0"),
+        Piece(name: "IsAppEncrypted, inside Google Utilities", by: "Landon J. Fuller", licence: "MIT License"),
     ]
 
     var body: some View {
@@ -329,6 +330,7 @@ struct LicencesSheet: View {
                         }
                     }
                     licenceCard(id: "apache", title: "Apache License 2.0", detail: "The full text, for the software above.", text: Licences.apache)
+                    licenceCard(id: "mit", title: "MIT License", detail: "For the small helper inside Google Utilities.", text: Licences.mit)
                 }
             }
             LabeledSection("Weather") {
@@ -375,6 +377,24 @@ struct LicencesSheet: View {
 enum Licences {
     static let ofl = reflow(bundled("OFL-Manrope"))
     static let apache = reflow(bundled("Apache-2.0"))
+
+    /// The notice for the small IsAppEncrypted helper that comes inside Google Utilities.
+    static let mit = reflow("""
+    Copyright (c) 2017 Landon J. Fuller <landon@landonf.org>
+    All rights reserved.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation \
+    files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, \
+    modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \
+    WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \
+    COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, \
+    ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    """)
 
     private static func bundled(_ name: String) -> String {
         guard let url = Bundle.main.url(forResource: name, withExtension: "txt"),
