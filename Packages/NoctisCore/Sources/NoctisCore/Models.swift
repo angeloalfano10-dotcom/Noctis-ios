@@ -316,6 +316,8 @@ public struct LocalData: Codable, Equatable, Sendable {
     public var contactsRevision = 0
     public var contactsSentRevision = 0
     public var place: Place?
+    /// When the owner agreed that what this phone sends NOCTIS may reach the services that power it. Nil: not agreed.
+    public var sharingAllowedAt: Date?
 
     public init() {}
 
@@ -323,7 +325,7 @@ public struct LocalData: Codable, Equatable, Sendable {
     public var contactsPending: Bool { contactsRevision != contactsSentRevision }
 
     private enum CodingKeys: String, CodingKey {
-        case guest, onboarded, ai, aiRevision, aiSentRevision, contacts, contactsRevision, contactsSentRevision, place
+        case guest, onboarded, ai, aiRevision, aiSentRevision, contacts, contactsRevision, contactsSentRevision, place, sharingAllowedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -337,5 +339,6 @@ public struct LocalData: Codable, Equatable, Sendable {
         contactsRevision = try c.decodeIfPresent(Int.self, forKey: .contactsRevision) ?? 0
         contactsSentRevision = try c.decodeIfPresent(Int.self, forKey: .contactsSentRevision) ?? 0
         place = try c.decodeIfPresent(Place.self, forKey: .place)
+        sharingAllowedAt = try c.decodeIfPresent(Date.self, forKey: .sharingAllowedAt)
     }
 }

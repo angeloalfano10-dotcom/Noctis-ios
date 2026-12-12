@@ -318,8 +318,8 @@ final class Harness {
     let secrets: MemorySecrets
     let weather: FakeWeather
 
-    init(signedIn: Bool = true, linked: Bool = false, onboarded: Bool = true, provider: ((RelayBridgeProvider) -> any BridgeProviding)? = nil,
-         localData: LocalData? = nil) async throws {
+    init(signedIn: Bool = true, linked: Bool = false, onboarded: Bool = true, sharing: Bool = true,
+         provider: ((RelayBridgeProvider) -> any BridgeProviding)? = nil, localData: LocalData? = nil) async throws {
         (relay, noctis) = FakeRelay.withNoctis()
         account = FakeAccount()
         store = MemoryStore()
@@ -327,6 +327,7 @@ final class Harness {
         weather = FakeWeather()
         var data = localData ?? LocalData()
         data.onboarded = data.onboarded || onboarded
+        if sharing && data.sharingAllowedAt == nil { data.sharingAllowedAt = Date(timeIntervalSince1970: 1_765_000_000) }
         store.preload(data)
         if signedIn { account.current = account.signInResult }
         if linked {

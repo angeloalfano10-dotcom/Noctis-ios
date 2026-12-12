@@ -17,6 +17,8 @@ public enum Say {
     public static let unlinkedHere = "Unlinked on this phone"
     public static let linked = "NOCTIS linked"
     public static let forgotten = "NOCTIS forgot this phone. Link it again."
+    public static let sharingOff = "Sharing turned off. NOCTIS is unlinked"
+    public static let agreeFirst = "Agree to sharing first, then enter the code."
 }
 
 /// Everything the screens show and do. Runs on the main actor. The slow work (talking to NOCTIS, the forecast) happens in
@@ -231,9 +233,11 @@ public final class AppModel {
         isDeleting = true
         defer { isDeleting = false }
 
-        if let l = link {                                           // 1. NOCTIS forgets this phone (best effort)
+        if let l = link {                                           // 1. NOCTIS forgets this phone and what it was told (best effort)
             refreshTask?.cancel()
-            _ = try? await bridges.bridge(for: l).unlink()
+            let bridge = bridges.bridge(for: l)
+            await eraseAtNoctis(bridge)
+            _ = try? await bridge.unlink()
             clearLink()
         }
         if person != nil {                                          // 2. the account
@@ -267,11 +271,74 @@ public final class AppModel {
         pendingToast = nil
     }
 
+    // MARK: Sharing with NOCTIS's services
+
+    /// Whether the owner has agreed that what this phone sends NOCTIS may reach the services that power it.
+    public var sharingAllowed: Bool { local.sharingAllowedAt != nil }
+
+    /// The owner agreed. Nothing is sent to NOCTIS before this.
+    public func allowSharing() {
+        guard local.sharingAllowedAt == nil else { return }
+        mutate { $0.sharingAllowedAt = now() }
+    }
+
+    /// The owner took the agreement back: NOCTIS is asked to forget what this phone told it, then unlinked.
+    /// Everything on this phone stays; linking again asks again.
+    public func withdrawSharing() async {
+        guard !isUnlinking else { return }
+        isUnlinking = true
+        if let l = link {
+            refreshTask?.cancel()
+            let bridge = bridges.bridge(for: l)
+            await eraseAtNoctis(bridge)
+            _ = try? await bridge.unlink()
+            clearLink()
+        }
+        mutate { $0.sharingAllowedAt = nil }
+        isUnlinking = false
+        say(Say.sharingOff)
+    }
+
+    /// Asks NOCTIS to forget what this phone told it, with the requests it has: the owner's name and the notes about them
+    /// are emptied, so is the list of people, and the Google connections are removed. Best effort and quick: it is skipped
+    /// when NOCTIS isn't answering, and gives up after a few seconds.
+    private func eraseAtNoctis(_ bridge: any BridgeAPI) async {
+        guard reach == .online else { return }
+        var cleared = local.ai
+        cleared.nickname = ""
+        cleared.about = ""
+        let ai = cleared
+        let calendarLinked = remote?.calendar.linked == true
+        let gmailLinked = remote?.gmail.linked == true
+        let nobody = Person(uid: "", name: "", email: "", verified: false, provider: .password)
+        await Self.within(seconds: 15) {
+            _ = try? await bridge.hello(who: nobody)
+            _ = try? await bridge.settings(ai)
+            _ = try? await bridge.contacts([])
+            if calendarLinked { _ = try? await bridge.disconnect(.calendar) }
+            if gmailLinked { _ = try? await bridge.disconnect(.gmail) }
+        }
+    }
+
+    /// Runs `work`, and stops waiting for it after `seconds`.
+    private static func within(seconds: Double, _ work: @escaping @Sendable () async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await work() }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
     // MARK: Linking NOCTIS
 
     /// Links with the six-digit code. The work runs here, not in the screen, so it finishes whatever the screen does.
     public func pair(code: String) {
         guard pairing != .working else { return }
+        guard sharingAllowed else {
+            pairing = .failed(Say.agreeFirst)
+            return
+        }
         pairing = .working
         reachNote = nil
         pairTask = Task { [weak self] in

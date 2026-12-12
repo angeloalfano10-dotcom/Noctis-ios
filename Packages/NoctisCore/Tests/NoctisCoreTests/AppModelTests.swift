@@ -389,6 +389,96 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(h.model.linked)
     }
 
+    // MARK: agreeing to share with NOCTIS's services
+
+    func testNothingIsSentAndNoCodeIsTriedBeforeTheOwnerAgrees() async throws {
+        let h = try await Harness(linked: false, sharing: false)
+        await h.start()
+        XCTAssertFalse(h.model.sharingAllowed)
+        h.model.pair(code: h.noctis.code)
+        XCTAssertEqual(h.model.pairing, .failed(Say.agreeFirst))
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertFalse(h.model.linked)
+        XCTAssertEqual(h.relay.postCount, 0, "nothing went to the relay")
+        h.model.allowSharing()
+        XCTAssertTrue(h.model.sharingAllowed)
+        h.model.dismissPairingError()
+        h.model.pair(code: h.noctis.code)
+        await h.until("linked") { h.model.linked }
+    }
+
+    func testTheAgreementIsKeptOnThePhoneAndOldFilesStillRead() async throws {
+        let h = try await Harness(linked: false, sharing: false)
+        h.model.start()
+        h.model.allowSharing()
+        XCTAssertNotNil(h.store.current.sharingAllowedAt)
+        let old = #"{"guest":true,"onboarded":true}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(LocalData.self, from: old)
+        XCTAssertNil(decoded.sharingAllowedAt, "a file from before the question has no agreement")
+        let again = try JSONDecoder().decode(LocalData.self, from: try JSONEncoder().encode(h.store.current))
+        XCTAssertEqual(again.sharingAllowedAt, h.store.current.sharingAllowedAt)
+    }
+
+    func testTakingTheAgreementBackAsksNoctisToForgetAndUnlinks() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.settings = AiSettings(nickname: "Gelo", personality: .calm, voice: .skye, length: .short, about: "Runs a company.")
+        h.noctis.contacts = [Contact(name: "Maya", email: "maya@example.com")]
+        h.noctis.calendar = Conn(available: true, linked: true, account: "a@example.com")
+        h.noctis.gmail = Conn(available: true, linked: true, account: "a@example.com")
+        var mine = h.model.local
+        mine.ai = h.noctis.settings
+        h.store.preload(mine)
+        await h.start()
+        XCTAssertEqual(h.model.reach, .online)
+
+        await h.model.withdrawSharing()
+
+        XCTAssertEqual(h.noctis.settings.nickname, "")
+        XCTAssertEqual(h.noctis.settings.about, "")
+        XCTAssertEqual(h.noctis.settings.voice, .skye, "how NOCTIS sounds isn't personal, so it isn't reset")
+        XCTAssertEqual(h.noctis.settings.personality, .calm)
+        XCTAssertEqual(h.noctis.contacts, [])
+        XCTAssertFalse(h.noctis.calendar.linked)
+        XCTAssertFalse(h.noctis.gmail.linked)
+        XCTAssertEqual(h.noctis.lastWho?["name"].stringValue, "", "the name and email it was given are replaced by nothing")
+        XCTAssertEqual(h.noctis.lastWho?["email"].stringValue, "")
+        XCTAssertEqual(h.noctis.ops.last, "unlink")
+        XCTAssertEqual(h.noctis.channels, [])
+        XCTAssertFalse(h.model.linked)
+        XCTAssertFalse(h.model.sharingAllowed)
+        XCTAssertEqual(h.model.toast, Say.sharingOff)
+        XCTAssertEqual(h.model.local.ai.about, "Runs a company.", "what is on this phone stays on this phone")
+    }
+
+    func testDeletingEverythingAlsoAsksNoctisToForget() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.settings = AiSettings(nickname: "Gelo", about: "Runs a company.")
+        h.noctis.contacts = [Contact(name: "Maya", email: "maya@example.com")]
+        h.noctis.gmail = Conn(available: true, linked: true, account: "a@example.com")
+        await h.start()
+        let outcome = await h.model.deleteEverything()
+        XCTAssertEqual(outcome, .done)
+        XCTAssertEqual(h.noctis.settings.nickname, "")
+        XCTAssertEqual(h.noctis.settings.about, "")
+        XCTAssertEqual(h.noctis.contacts, [])
+        XCTAssertFalse(h.noctis.gmail.linked)
+        XCTAssertEqual(h.noctis.ops.last, "unlink")
+        let erasing = h.noctis.ops.drop { $0 != "hello" }.dropFirst()        // after the first look
+        XCTAssertTrue(erasing.starts(with: ["hello", "settings", "contacts"]), "got \(Array(erasing))")
+    }
+
+    func testNoctisBeingOutOfReachDoesNotHoldDeletionUp() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.online = false
+        await h.start()
+        XCTAssertEqual(h.model.reach, .offline)
+        let began = ContinuousClock.now
+        let outcome = await h.model.deleteEverything()
+        XCTAssertEqual(outcome, .done)
+        XCTAssertLessThan(ContinuousClock.now - began, .seconds(2))
+        XCTAssertTrue(h.store.cleared)
+    }
+
     // MARK: Google Calendar and Gmail
 
     func testConnectingAndDisconnecting() async throws {
