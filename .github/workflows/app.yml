@@ -36,7 +36,7 @@ jobs:
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
           FILES=$(find App/NOCTIS -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
           set +e
-          swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -D DEBUG \
+          swiftc -typecheck -wmo -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -D DEBUG \
             -module-name NOCTIS -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck.log
           status=${PIPESTATUS[0]}
           echo "swiftc exit status: $status"
