@@ -1,0 +1,193 @@
+# NOCTIS for iPhone
+
+The phone app for **NOCTIS**, the bedside companion by [offhours](https://offhours.tech). It sets NOCTIS up and makes it
+yours: what it calls you, how it talks, which voice, who it may email for you, your calendar and email, and the place for
+tomorrow's forecast. It is not an alarm app: the alarm lives on NOCTIS.
+
+Native SwiftUI, iPhone, iOS 17 and up. Bundle id `tech.offhours.noctis`. Dark only, Manrope type, Dynamic Type, VoiceOver,
+Reduce Motion.
+
+## What you do next
+
+In this order. Each step says how long it takes.
+
+| | What | Why now | Time |
+| --- | --- | --- | --- |
+| 1 | **Add the iPhone app to Firebase** and give this repository its file ([steps](#firebase)) | Without it sign-in says "isn't set up" | 10 minutes |
+| 2 | **See it on your own iPhone** with the free route ([steps](#getting-it-onto-your-iphone-from-windows)) | You can judge it in your hand | 30 minutes the first time |
+| 3 | Read [docs/APP_STORE.md](docs/APP_STORE.md), section 1 | It lists what only you can do before the App Store takes the app, in order | 10 minutes |
+| 4 | Publish the privacy notice from [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md) | Apple and Google both need one that covers the app | with someone who knows the facts |
+| 5 | Join the **Apple Developer Program** when you want TestFlight, friends testing or the App Store ([why](#free-or-paid)) | Also what switches on Sign in with Apple, which Apple requires next to Google sign-in | $99 a year |
+
+Nothing here is switched on by me that costs money or sends anything outside this repository.
+
+## Look around without a NOCTIS
+
+The app has a **Look around with sample data** button on the "Link your NOCTIS" screen. It opens the whole app on invented data (Sam,
+Maya, Dad) with a banner saying so; nothing is sent or saved. App Review uses the same button, because a reviewer has no
+NOCTIS in hand. Profile > Leave preview, or the banner's Leave, goes back.
+
+## Firebase
+
+You do this once. The Firebase project is `offhours-noctis`; it has an Android app and no iOS app yet.
+
+1. Open https://console.firebase.google.com and sign in with the Google account that owns `offhours-noctis`. Click the project.
+2. Click the **gear** next to "Project Overview" > **Project settings**. On the **General** tab scroll to **Your apps**.
+3. Click **Add app**, then the **iOS** icon (an Apple logo).
+4. **Apple bundle ID:** type exactly `tech.offhours.noctis`. App nickname: `NOCTIS iPhone` (optional). Leave App Store ID empty.
+   Click **Register app**.
+5. Click **Download GoogleService-Info.plist**. Save it somewhere you can find it. Click **Next** until the last page, then
+   **Continue to console**. (You don't need to follow Firebase's other instructions: the project is already set up.)
+6. In the left menu click **Build > Authentication > Sign-in method**. Make sure **Google** and **Email/Password** both show
+   **Enabled**. If one doesn't, click it, switch **Enable** on, choose a support email, **Save**.
+7. Give the file to this repository, the simple way:
+   1. On GitHub open the repository, click the folder **App**, then the folder **NOCTIS**.
+   2. Click **Add file > Upload files**, drag `GoogleService-Info.plist` in, click **Commit changes**.
+
+   (GitHub's website saves it even though the project tells Git to ignore that file on a computer. The file holds no password;
+   Google says its keys are not secret. Keep the repository private anyway, and in Google Cloud > APIs & Services > Credentials
+   restrict the iOS key to the bundle id.)
+8. Check: Actions > **Store check** > **Run workflow**. The "Firebase" line should say ok.
+
+## Getting it onto your iPhone from Windows
+
+You have a PC and no Mac. The app is built on a Mac in the cloud (GitHub Actions); you only download a file.
+
+### The free route (an Apple ID, no payment)
+
+1. In the repository click **Actions > Phone file > Run workflow**. Wait about ten minutes for the green tick. Open the run, scroll
+   to **Artifacts** at the bottom, click **NOCTIS-ipa**. A zip downloads; unzip it to get `NOCTIS.ipa`.
+2. Install **Sideloadly** for Windows from https://sideloadly.io. Sideloadly needs Apple's *own* iTunes and iCloud, from
+   apple.com, not the Microsoft Store versions (uninstall those first; Sideloadly's page links the right ones).
+3. Plug the iPhone in with a cable, tap **Trust** on the phone, open Sideloadly, drag `NOCTIS.ipa` into it, type your Apple ID,
+   click **Start**, and enter the password when it asks. (Use an Apple ID you can spare: you give it to a third-party tool. A
+   second, free Apple ID made for this is a sensible choice.)
+4. On the iPhone: **Settings > Privacy & Security > Developer Mode**, switch it on and restart when asked. Then
+   **Settings > General > VPN & Device Management**, tap your Apple ID, tap **Trust**. Open NOCTIS.
+
+What the free route can't do, by Apple's rules (checked 12 Dec 2026):
+
+- The app **stops opening after 7 days**. Run Sideloadly again to re-sign it; your settings stay.
+- Three apps at a time, and ten new app ids a week, for a free Apple ID.
+- **No Sign in with Apple**, no TestFlight, no App Store, and nobody else can install it from you.
+- Google sign-in may not work: Sideloadly can change the app's bundle id, and Google checks it. **Email sign-in and "Use without an
+  account" always work.** I couldn't test this without a phone.
+
+### Free or paid
+
+| | Free Apple ID + Sideloadly | Apple Developer Program, $99 a year |
+| --- | --- | --- |
+| On your own iPhone | Yes, 7 days at a time | Yes |
+| Friends and testers | No | **TestFlight**: up to 10,000 people by link, builds last 90 days |
+| App Store | No | Yes |
+| Sign in with Apple | No | Yes (required next to Google sign-in) |
+| Built from Windows | Yes, with the file from "Phone file" | Yes, with the "TestFlight" workflow ([untested](#what-was-and-wasnt-tested)) |
+
+**My advice:** use the free route this week to see and judge the app. Pay when you want anyone else to use it: the App Store
+needs it, TestFlight needs it, and so does Sign in with Apple, which Apple wants whenever there is Google sign-in. Enrolling as
+an individual needs you to be of legal age where you live and shows your own name as the seller; a company needs a legal entity
+and a D-U-N-S number. If you are under age, a parent can enrol, or the school's Junior Achievement body can advise.
+
+### Sign in with Apple
+
+After joining the programme: in https://developer.apple.com > **Certificates, Identifiers & Profiles > Identifiers**, open
+`tech.offhours.noctis` (create it if it isn't there, type **App IDs**), tick **Sign in with Apple**, save. In Firebase >
+Authentication > Sign-in method, enable **Apple**. In this repository, open `Config/Features.xcconfig`, click the pencil, change
+`SIGN_IN_WITH_APPLE = NO` to `YES`, commit. Until then the Apple button never shows and nothing needs a paid account.
+
+### TestFlight from Windows (after joining)
+
+1. https://appstoreconnect.apple.com > **My Apps > +** > New App: name NOCTIS, bundle id `tech.offhours.noctis`.
+2. **Users and Access > Integrations > App Store Connect API > Team Keys > +**, role **App Manager**. Download the `.p8` file once;
+   note the **Key ID** and **Issuer ID**.
+3. In the repository: **Settings > Secrets and variables > Actions > New repository secret**, four of them:
+   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_BASE64` (the `.p8` file as base64: in PowerShell
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("AuthKey_XXXX.p8")) | Set-Clipboard`, then paste), and `APPLE_TEAM_ID`
+   (developer.apple.com > Membership details).
+4. Also set the secret `GOOGLE_SERVICE_INFO_PLIST_BASE64` the same way, or upload the file as in the Firebase steps.
+5. **Actions > TestFlight > Run workflow.** It runs the store check first and stops if something would be turned away.
+
+## The Mac in the cloud, and what it costs
+
+A private repository on GitHub's free plan has 2,000 minutes a month, and a Mac minute counts as **10**: about 200 Mac minutes.
+Used so far on this project: about 40 Mac minutes. The workflows are made to stay cheap:
+
+| Workflow | When | Mac time |
+| --- | --- | --- |
+| **NoctisCore** | Only when `Packages/` changes: the protocol and app-model tests | 1 to 2 minutes |
+| **App** (every push) | The app's Swift code against the iOS SDK. No Firebase, no tests | 2 minutes |
+| **App** > Run workflow | The full build with Firebase, unit tests, UI tests and screenshots, pushed to the branch `ci-screenshots` | about 13 minutes |
+| **Phone file** | The `.ipa` for Sideloadly | about 10 minutes |
+| **TestFlight** | Build and upload | about 10 minutes |
+| **Store check** | What the App Store would stop, in plain words | seconds, on Linux |
+
+A **public** repository's minutes are free. I did not make it public; that is yours to decide (the code has no secrets in it).
+
+## How it is built
+
+```
+App/NOCTIS/            the app: Screens, Design (type, colour, components, the device and its eyes), Services (Firebase,
+                       storage, Keychain), Preview (sample data), Demo (debug only), Resources (fonts, icon, privacy manifest)
+App/NOCTISTests/       design tests that need the real fonts
+App/NOCTISUITests/     the screenshot tests, the reviewer-path test, the store pictures
+Packages/NoctisCore/   everything that isn't a screen, in plain Swift: the bridge protocol, sealing, relay, models, the app
+                       model, formatting, drawing data. Builds and tests on Linux and macOS
+Config/                switches (Sign in with Apple), signing template
+Tools/                 e2e (the real bridge), preflight (store check), lint (copy rules), fonts, icon, scripts
+docs/                  privacy notice draft, App Store guide
+project.yml            the Xcode project, made by XcodeGen (nothing generated is committed)
+```
+
+- **Only two third-party packages:** Firebase Authentication (`firebase-ios-sdk` 13.3.0) and Google Sign-In (`GoogleSignIn-iOS`
+  10.1.0), both pinned exactly. Everything else is Apple's frameworks. Firebase 13 needs Xcode 26.2 or later; the cloud Mac has 26.6.
+- **Manrope** (SIL Open Font License) is the only typeface. Its licence, and Apache 2.0 for Firebase and Google, ship in the app:
+  Profile > Licences.
+- **The app model** (`AppModel`) runs on the main actor; screens only read and call it. Slow work (talking to NOCTIS, the
+  forecast) happens in tasks the model owns, so leaving a screen can never cancel it and strand the app on "Checking".
+- **The protocol** follows the PC bridge as it is: the ntfy.sh relay, P-256 key agreement, HKDF, AES-GCM. It matches the bridge's
+  test vectors byte for byte. A cloud bridge can replace the PC one behind the same `BridgeAPI`.
+- **Debug demo mode** (`-NOCTIS_DEMO <screen>`, debug builds only) opens any screen on sample data for screenshots. It is not in a release
+  build; the store check proves it.
+
+### Building it yourself on a Mac
+
+```
+brew install xcodegen
+xcodegen generate
+open NOCTIS.xcodeproj
+```
+Put `GoogleService-Info.plist` in `App/NOCTIS/` first. Run `swift test` in `Packages/NoctisCore` for the core tests.
+`NOCTIS_BRIDGE_DIR=/path/to/server Tools/e2e/run.sh` runs the protocol against the real bridge's phone side over a local stand-in
+for ntfy.sh.
+
+## Where I followed the code, and where I didn't
+
+- **Account deletion order:** NOCTIS is asked to forget and is unlinked first, then the Firebase account is deleted (asking for a
+  fresh sign-in if Firebase wants one), then the phone is cleared. The brief's order, not the Android code's.
+- **Sharing is agreed to first.** Apple's rules (5.1.2) require it where personal data goes to another company's services,
+  including AI. The Android app doesn't ask.
+- **Turning off sharing** asks NOCTIS to forget your name, the notes about you and your people, and disconnects Google, then
+  unlinks. The bridge has no request to clear the list of notes it sent; I recommend one ([docs/APP_STORE.md](docs/APP_STORE.md), section 6).
+- **The bridge loses replies over 4,096 bytes**, and writes each non-English letter as six characters, so long text in Greek can
+  vanish and NOCTIS seems to go silent. The app counts and refuses to send more than fits (`WireBudget`). The bridge should write
+  real characters and trim.
+- **Offline wording** never says "bridge". It says NOCTIS isn't answering and what to check.
+- **Widgets and Live Activities are not built.** They need the paid programme.
+- **Apple Calendar** is shown as "Planned", with nothing behind it.
+- **The icon is the two eyes.** The crescent stays in the wordmark.
+- **Sign in with Apple** is built and off (`Config/Features.xcconfig`).
+- **iPhone only.**
+
+## What was and wasn't tested
+
+Said plainly, because it matters more than anything above.
+
+- **Ran, and passed:** 155 tests of the protocol, the app model and the formatting, on Linux and on a Mac (GitHub Actions); the
+  protocol against the bridge's test vectors; a whole conversation against the real bridge's phone side on a local copy, with
+  a stand-in relay; the app's own design tests (fonts, contrast) and the screenshot and reviewer-path tests in an iPhone 17 Pro
+  simulator.
+- **Looked at:** the screenshots from that simulator, on the branch `ci-screenshots`. They are why the header, headings and
+  buttons were adjusted.
+- **Compiled but never run:** Firebase sign-in and Google sign-in (they need the Firebase file), Sign in with Apple (needs the paid
+  programme), the TestFlight workflow, the Sideloadly route.
+- **Never run on a real iPhone**, and never against a real NOCTIS.
