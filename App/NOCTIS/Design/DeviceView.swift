@@ -1,37 +1,6 @@
 import SwiftUI
 import NoctisCore
 
-/// The finishes NOCTIS is printed in, as in the renders: wood-filled filament, so each looks and feels like a block of wood.
-/// The app draws Honey, the one on the cover of the company report.
-enum CaseFinish: String, CaseIterable, Identifiable {
-    case honey, pale, pine, red, walnut, dark
-
-    var id: String { rawValue }
-
-    var name: String {
-        switch self {
-        case .honey: "Honey"
-        case .pale: "Pale"
-        case .pine: "Pine"
-        case .red: "Red"
-        case .walnut: "Walnut"
-        case .dark: "Dark"
-        }
-    }
-
-    /// The lit face, the wood's own colour, and the darker grain.
-    var tones: (light: Color, mid: Color, grain: Color) {
-        switch self {
-        case .honey: (Color(hex: 0xDDB47B), Color(hex: 0xB8864D), Color(hex: 0x7E5229))
-        case .pale: (Color(hex: 0xF1E6D1), Color(hex: 0xD9C7A6), Color(hex: 0xA48E6C))
-        case .pine: (Color(hex: 0xEFD9A1), Color(hex: 0xD6B978), Color(hex: 0xA6853F))
-        case .red: (Color(hex: 0xDE7C4E), Color(hex: 0xB9552F), Color(hex: 0x7A2E14))
-        case .walnut: (Color(hex: 0x8C6246), Color(hex: 0x66432C), Color(hex: 0x3B2416))
-        case .dark: (Color(hex: 0x5E524A), Color(hex: 0x403631), Color(hex: 0x221B17))
-        }
-    }
-}
-
 /// Where the parts of NOCTIS sit in its drawing, as fractions of the drawing's width (x) and height (y). The front is a
 /// little wider than tall, as on the real one, with the top of the box just in view.
 enum CaseShape {
@@ -39,9 +8,9 @@ enum CaseShape {
     static let frontX: ClosedRange<CGFloat> = 0.05...0.95
     static let frontY: ClosedRange<CGFloat> = 0.13...0.935
     static let topY: CGFloat = 0.06
-    /// The wood around the glass, as a fraction of the width.
-    static let rim: CGFloat = 0.034
-    static let corner: CGFloat = 0.028
+    /// The white rim around the glass, as a fraction of the width.
+    static let rim: CGFloat = 0.07
+    static let corner: CGFloat = 0.05
 
     static func front(_ w: CGFloat, _ h: CGFloat) -> CGRect {
         CGRect(x: w * frontX.lowerBound, y: h * frontY.lowerBound,
@@ -60,23 +29,15 @@ enum CaseShape {
     }
 }
 
-/// NOCTIS from the front, drawn the way it really looks: a box of wood-filled filament with its grain and the faint lines
-/// of the print, the top just in view with the microphone hole in it, and a black glass screen almost edge to edge, set in
-/// a thin rim of wood that catches the light along its lower edge. The more room it has, the more of the grain it draws.
+/// NOCTIS from the front, drawn the way it really looks: a box of white plastic with softly rounded edges, the top just in
+/// view with the microphone hole in it, and a black glass screen almost edge to edge, set in a thin white rim that catches
+/// the light along its lower edge.
 struct DeviceCase: View {
-    private let finish = CaseFinish.honey
-    /// Fixed so the wood looks the same every time.
-    private static let bands: [(x: CGFloat, width: CGFloat, strength: CGFloat)] = {
-        var rng = SplitMix64(seed: 11)
-        return (0..<16).map { _ in (x: CGFloat(rng.unit()), width: CGFloat(rng.next(in: 0.012...0.05)), strength: CGFloat(rng.next(in: -1...1))) }
-    }()
-    private static let grain: [(x: CGFloat, wobble: CGFloat, phase: CGFloat)] = {
-        var rng = SplitMix64(seed: 23)
-        return (0..<34).map { _ in (x: CGFloat(rng.unit()), wobble: CGFloat(rng.next(in: 0.002...0.008)), phase: CGFloat(rng.next(in: 0...6.28))) }
-    }()
+    /// The lit white, the white in its own light, and the soft grey of its shadows.
+    private static let tones = (light: Color(hex: 0xF7F6F3), mid: Color(hex: 0xEAE8E4), grain: Color(hex: 0x9C978F))
 
     var body: some View {
-        let tones = finish.tones
+        let tones = Self.tones
         Canvas { context, size in
             let w = size.width, h = size.height
             /// How much fine detail the size can carry: little on a small card, all of it on the welcome screen.
@@ -100,21 +61,6 @@ struct DeviceCase: View {
                 startPoint: CGPoint(x: 0, y: topRect.minY), endPoint: CGPoint(x: 0, y: front.minY)))
             context.drawLayer { layer in
                 layer.clip(to: top)
-                // The end grain: rings running across, the way the renders show it.
-                let rings = 7
-                for i in 0..<rings {
-                    let y0 = topRect.minY + (front.minY - topRect.minY) * (CGFloat(i) + 0.5) / CGFloat(rings)
-                    var ring = Path()
-                    ring.move(to: CGPoint(x: topRect.minX, y: y0))
-                    var x = topRect.minX
-                    while x <= topRect.maxX {
-                        let t = (x - topRect.minX) / topRect.width
-                        let dy = sin(t * 7 + CGFloat(i) * 1.3) * h * 0.004 + sin(t * 17 + CGFloat(i)) * h * 0.0015
-                        ring.addLine(to: CGPoint(x: x, y: y0 + dy))
-                        x += max(1, w / 120)
-                    }
-                    layer.stroke(ring, with: .color(tones.grain.opacity(0.10 + 0.08 * fine)), lineWidth: max(0.5, w * 0.002))
-                }
                 // The far edge turns away from the light.
                 layer.fill(top, with: .linearGradient(Gradient(colors: [Color.black.opacity(0.12), .clear]),
                                                      startPoint: CGPoint(x: 0, y: topRect.minY), endPoint: CGPoint(x: 0, y: topRect.minY + h * 0.02)))
@@ -135,32 +81,7 @@ struct DeviceCase: View {
                 startPoint: CGPoint(x: 0, y: front.minY), endPoint: CGPoint(x: 0, y: front.maxY)))
             context.drawLayer { layer in
                 layer.clip(to: face)
-                // Broad bands where the wood is lighter or darker.
-                for band in Self.bands {
-                    let cx = front.minX + band.x * front.width
-                    let bw = band.width * front.width
-                    let tone = band.strength > 0 ? tones.light : tones.grain
-                    let rect = CGRect(x: cx - bw, y: front.minY, width: bw * 2, height: front.height)
-                    layer.fill(Path(rect), with: .linearGradient(
-                        Gradient(colors: [tone.opacity(0), tone.opacity(Double(abs(band.strength)) * 0.35), tone.opacity(0)]),
-                        startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
-                }
-                // Fine grain lines, gently wavy.
-                if fine > 0 {
-                    for line in Self.grain {
-                        let x0 = front.minX + line.x * front.width
-                        var p = Path()
-                        var y = front.minY
-                        p.move(to: CGPoint(x: x0, y: y))
-                        while y <= front.maxY {
-                            let t = (y - front.minY) / front.height
-                            p.addLine(to: CGPoint(x: x0 + sin(t * 6 + line.phase) * line.wobble * w, y: y))
-                            y += max(1, h / 90)
-                        }
-                        layer.stroke(p, with: .color(tones.grain.opacity(0.16 * fine)), lineWidth: max(0.4, w * 0.0016))
-                    }
-                }
-                // The faint layer lines of the print, across the grain.
+                // The faint layer lines of the print.
                 if fine > 0.4 {
                     let step = max(1.4, h * 0.006)
                     var lines = Path()
@@ -180,6 +101,9 @@ struct DeviceCase: View {
                 layer.fill(face, with: .linearGradient(Gradient(colors: [.clear, Color.black.opacity(0.10)]),
                                                      startPoint: CGPoint(x: 0, y: front.midY), endPoint: CGPoint(x: 0, y: front.maxY)))
             }
+            // A hairline around the white, so it holds its shape on a white page.
+            context.stroke(top, with: .color(Color.black.opacity(0.07)), lineWidth: 0.5)
+            context.stroke(face, with: .color(Color.black.opacity(0.09)), lineWidth: 0.5)
             // The edge between the top and the front catches the light.
             var edge = Path()
             edge.move(to: CGPoint(x: front.minX + corner, y: front.minY + 0.4))
