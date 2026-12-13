@@ -65,8 +65,8 @@ you change something, it sends:
 - the alarms you set for NOCTIS (time, days and wake window), and the "light moment" message described above.
 
 All of it is sealed on your phone with a key that only your NOCTIS shares, so the relay it travels through cannot read it.
-The relay is ntfy.sh. It can see that messages are sent, when, and the network address they come from, but not what is in them.
-[CONFIRM: how long ntfy.sh keeps messages. Its public service keeps them for a short time.]
+The relay is the NOCTIS server on Cloudflare. It can see that messages are sent, when, and the network address they come from, but not what is in them.
+[CONFIRM: how long the NOCTIS server on Cloudflare keeps messages.]
 
 ## Who receives it
 

@@ -14,8 +14,8 @@ public enum RelayError: Error, Equatable, Sendable {
     case badReply
 }
 
-/// The relay the app and the bridge meet on (ntfy.sh). Behind a protocol so the rest of the app, and its tests,
-/// don't need the network.
+/// The relay the app and the bridge meet on (the NOCTIS bridge on Cloudflare, which speaks the ntfy API).
+/// Behind a protocol so the rest of the app, and its tests, don't need the network.
 public protocol RelayTransport: Sendable {
     /// Publishes `body` on `topic` and returns the relay's own time for it, in seconds. The relay's clock is the only
     /// one used for "since", so a phone with the wrong time still works.
@@ -26,8 +26,8 @@ public protocol RelayTransport: Sendable {
     func wait<T: Sendable>(topic: String, since: Int, timeout: TimeInterval, match: @escaping @Sendable (JSON) -> T?) async throws -> T?
 }
 
-/// ntfy.sh over HTTPS. One stream per wait (never polling every second); a dropped stream is reopened until the
-/// deadline; every message is posted as plain text.
+/// The ntfy API over HTTPS, served by the NOCTIS bridge on Cloudflare. One stream per wait (never polling every
+/// second); a dropped stream is reopened until the deadline; every message is posted as plain text.
 public final class NtfyRelay: RelayTransport, @unchecked Sendable {
     public let baseURL: URL
     private let configuration: URLSessionConfiguration
@@ -35,7 +35,7 @@ public final class NtfyRelay: RelayTransport, @unchecked Sendable {
     private let retryDelay: @Sendable (Int) -> Duration
 
     /// `retryDelay` is how long to wait before opening a dropped stream again, given how many times in a row it dropped.
-    public init(baseURL: URL = URL(string: "https://ntfy.sh/")!, configuration: URLSessionConfiguration = .ephemeral,
+    public init(baseURL: URL = URL(string: "https://noctis-bridge.noctis-bridge.workers.dev/")!, configuration: URLSessionConfiguration = .ephemeral,
                 retryDelay: @escaping @Sendable (Int) -> Duration = { .seconds(min(1 + $0, 4)) }) {
         self.baseURL = baseURL
         self.retryDelay = retryDelay
