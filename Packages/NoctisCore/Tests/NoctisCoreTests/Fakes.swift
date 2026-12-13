@@ -97,6 +97,8 @@ final class FakeNoctis: @unchecked Sendable {
     var connectURL: String? = "https://connect.example.test/abc"
     /// An error to answer the next request with.
     var errorForNext: String?
+    /// A bridge from before 13 Dec 2026 doesn't know `forget`; the cloud bridge does.
+    var knowsForget = false
     private(set) var links: [String: Data] = [:]
     private(set) var ops: [String] = []
     private(set) var lastWho: JSON?
@@ -183,6 +185,15 @@ final class FakeNoctis: @unchecked Sendable {
                 wakes.append(args["id"].stringValue)
             case "unlink":
                 links[channel] = nil
+            case "forget" where knowsForget:
+                settings.nickname = ""
+                settings.about = ""
+                contacts = []
+                notes = []
+                calendar.linked = false; calendar.account = ""
+                gmail.linked = false; gmail.account = ""
+                links[channel] = nil
+                out["forgotten"] = true
             default:
                 out = ["re": .string(id), "ok": false, "error": .string("Unknown request \(op).")]
             }
@@ -313,6 +324,7 @@ struct HookedBridge: BridgeAPI {
     func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await base.alarms(list) }
     func wake(alarm id: String) async throws { try await base.wake(alarm: id) }
     func unlink() async throws { try await base.unlink() }
+    func forget() async throws { try await base.forget() }
 }
 
 struct HookedProvider: BridgeProviding {

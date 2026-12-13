@@ -20,7 +20,7 @@ SKIP_FILES = {"Demo.swift", "DesignGallery.swift"}  # debug-only
 # Sentences that break a rule on purpose. Each needs a reason, and the reason is a rule of the App Store, not taste.
 ALLOWED = [
     # Guideline 5.1.2(i): where personal data goes to third-party AI, the app must say so plainly before it is shared.
-    ("ConsentSheet.swift", "written by an AI service"),
+    ("PrivacyParts.swift", "written by an AI service"),
 ]
 
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')

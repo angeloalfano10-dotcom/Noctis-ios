@@ -164,7 +164,7 @@ else:
 
 # 9. Things the files can't show -------------------------------------------------------------------------------------------
 disclosure = read(APP / "Screens" / "ConsentSheet.swift")
-services = re.findall(r'static let \w+ = "([^"]+)"', disclosure)
+services = re.findall(r'static let (?:assistantService|googleService) = "([^"]+)"', disclosure)
 note("The agreement sheet names these services: " + ", ".join(services) + ". They must be the ones NOCTIS really uses.")
 note("Weather uses Open-Meteo's free service, which is for non-commercial use only. Selling the app or the device needs their paid plan "
      "(or another forecast source) before launch.")

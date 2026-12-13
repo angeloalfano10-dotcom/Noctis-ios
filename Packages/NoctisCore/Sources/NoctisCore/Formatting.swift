@@ -7,6 +7,15 @@ public enum Words {
         return (c.hour ?? 0, c.minute ?? 0)
     }
 
+    /// "Just now", "2 min ago" under an hour; after that the clock time, with the day if it isn't today.
+    public static func ago(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
+        if calendar.isDate(date, inSameDayAs: now) { return "at " + date.formatted(date: .omitted, time: .shortened) }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
     /// "Good evening", for the greeting above the owner's name.
     public static func greeting(at date: Date = Date(), calendar: Calendar = .current) -> String {
         switch hourMinute(date, calendar).hour {

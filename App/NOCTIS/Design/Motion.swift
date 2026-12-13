@@ -115,3 +115,23 @@ final class EyesController {
         return animator.pose(at: time)
     }
 }
+
+/// The app's four speeds. Every one-off animation uses one of them; only the loops that breathe (the eyes, a pulsing dot,
+/// the code box waiting) use `ambient`. Reduce Motion is checked where each is used.
+enum Pace {
+    /// 120 ms: a press, a focus ring, a chevron.
+    static let instant = Animation.easeOut(duration: 0.12)
+    /// 200 ms: something on the screen changes state (a switch, a dropdown, a selection).
+    static let state = Animation.snappy(duration: 0.2)
+    /// 320 ms: a page, a step or a whole section arrives or leaves.
+    static let page = Animation.smooth(duration: 0.32)
+    /// The sunrise only: the slow light of a night ending.
+    static let sunrise = Animation.easeOut(duration: 2.4)
+    /// How long "Hold to end the night" must be held. A duration of the gesture, not an animation speed.
+    static let holdSeconds = 1.0
+
+    /// A slow loop that never ends: breathing eyes, a pulsing dot.
+    static func ambient(_ seconds: Double, reverses: Bool = true) -> Animation {
+        .easeInOut(duration: seconds).repeatForever(autoreverses: reverses)
+    }
+}

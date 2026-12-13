@@ -14,7 +14,7 @@ struct SleepTab: View {
                     Text(last.title(now: adjustNow(Date()))).noctis(.section).accessibilityAddTraits(.isHeader)
                     NightReport(night: last)
                 }
-                LabeledSection("This week", trailing: weekAverage) {
+                LabeledSection("This week", detail: weekLine) {
                     Tile { WeekChart(week: sleep.book.week(endingOn: adjustNow(Date()))) }
                 }
                 if sleep.book.nights.count > 1 { history }
@@ -25,9 +25,19 @@ struct SleepTab: View {
         }
     }
 
-    private var weekAverage: String? {
+    /// "Average 7 h 04 min. Time asleep on the 3 nights NOCTIS tracked this week."
+    private var weekLine: String? {
         let week = sleep.book.week(endingOn: adjustNow(Date())).compactMap(\.night)
-        return SleepTrend.averageAsleep(week).map { "Average " + sleepDuration($0) }
+        guard let average = SleepTrend.averageAsleep(week) else { return nil }
+        let nights = week.count == 1 ? "the one night" : "the \(week.count) nights"
+        return "Average \(Self.padded(average)). Time asleep on \(nights) NOCTIS tracked in the last seven days."
+    }
+
+    /// "7 h 04 min": minutes always two digits, so the average reads the same width every week.
+    static func padded(_ seconds: TimeInterval) -> String {
+        let total = Int((seconds / 60).rounded())
+        let h = total / 60, m = total % 60
+        return h == 0 ? "\(m) min" : String(format: "%d h %02d min", h, m)
     }
 
     // MARK: Before the first night
@@ -41,7 +51,7 @@ struct SleepTab: View {
                     .padding(.top, 8)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Your first night shows here").noctis(.hero, .night).fixedSize(horizontal: false, vertical: true)
-                    Text("Swipe down on NOCTIS and tap Start sleep. In the morning, tap I’m up on your alarm or End sleep on NOCTIS. Your estimate will sync here.")
+                    Text("Start sleep on NOCTIS tonight, and your estimate arrives here in the morning.")
                         .noctis(.body, .nightSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -156,11 +166,13 @@ struct NightPage: View {
     }
 }
 
-/// How the phone reads a night, in plain words.
+/// How the phone reads a night, in plain words. Closed at the end of the page; it opens on a tap.
 private struct HowItWorks: View {
+    @State private var open = false
+
     var body: some View {
-        LabeledSection("How it works") {
-            Tile(padding: 0) {
+        Tile(padding: 0) {
+            DropdownRow(glyph: .info, title: "How it works", open: $open) {
                 VStack(spacing: 0) {
                     RowItem(glyph: .moon, title: "NOCTIS measures room sound",
                             detail: "Quiet stretches and short bursts help estimate sleep. Other people and pets can affect the result.")
@@ -170,6 +182,9 @@ private struct HowItWorks: View {
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .device, title: "NOCTIS wakes you gently",
                             detail: "A wake window lets NOCTIS ring early when it hears stirring.")
+                    Hairline().padding(.leading, Metric.rowInset)
+                    RowItem(glyph: .info, title: "Estimates, not measurements",
+                            detail: "NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition.")
                 }
             }
         }

@@ -15,6 +15,7 @@ struct ProfileSheet: View {
     @State private var needsRecentSignIn = false
     @State private var showLicences = false
     @State private var showSharing = false
+    @State private var confirmSharingOff = false
     @State private var sendingLink = false
     @State private var error: String?
 
@@ -58,6 +59,12 @@ struct ProfileSheet: View {
         }
         .sheet(isPresented: $showLicences) { LicencesSheet() }
         .sheet(isPresented: $showSharing) { ShareConsentSheet(mode: .review) }
+        .confirmationDialog("Turn off sharing?", isPresented: $confirmSharingOff, titleVisibility: .visible) {
+            Button("Turn off and unlink", role: .destructive) { Task { await model.withdrawSharing() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Disclosure.turnOffMessage)
+        }
     }
 
     private var sharingLine: String {
@@ -161,21 +168,31 @@ struct ProfileSheet: View {
 
     // MARK: Privacy
 
+    /// The notice link is always on screen; each part of the notice opens in place; turning sharing off sits beside them.
     private var privacy: some View {
-        Tile(padding: 0) {
-            VStack(spacing: 0) {
-                tapRow(.shield, "Privacy notice", detail: "offhours.tech/privacy", trailing: true) { openURL(Legal.privacy) }
-                divider
-                tapRow(.lock, "Sharing with NOCTIS", detail: sharingLine, trailing: true) { showSharing = true }
-                divider
-                RowItem(glyph: .eye, title: "The microphone",
-                        detail: "Your phone never listens. NOCTIS sends numbers through your bridge for sleep estimates. Voice conversations are separate.")
-                if !sleep.book.nights.isEmpty && !sleep.book.showsSamples {
+        VStack(spacing: 12) {
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    PrivacyNoticeRow()
                     divider
-                    tapRow(.trash, "Erase sleep history", detail: "\(sleep.book.nights.count) on this phone", tone: .error, tint: Ink.red) {
-                        confirmErase = true
+                    tapRow(.lock, "Sharing with NOCTIS", detail: sharingLine, trailing: true) { showSharing = true }
+                }
+            }
+            PrivacyDropdowns()
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    RowItem(glyph: .eye, title: "The microphone",
+                            detail: "Your phone never listens. During a tracked night NOCTIS sends room sound levels, never audio. Voice conversations are separate.")
+                    if !sleep.book.nights.isEmpty && !sleep.book.showsSamples {
+                        divider
+                        tapRow(.trash, "Erase sleep history", detail: "\(sleep.book.nights.count) on this phone", tone: .error, tint: Ink.red) {
+                            confirmErase = true
+                        }
                     }
                 }
+            }
+            if model.sharingAllowed {
+                PillButton(title: "Turn off sharing", kind: .destructive, busy: model.isUnlinking) { confirmSharingOff = true }
             }
         }
     }
@@ -362,7 +379,7 @@ struct LicencesSheet: View {
             VStack(spacing: 0) {
                 Button {
                     Haptics.selection()
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                    withAnimation(Pace.page) {
                         if isOpen { open.remove(id) } else { open.insert(id) }
                     }
                 } label: {

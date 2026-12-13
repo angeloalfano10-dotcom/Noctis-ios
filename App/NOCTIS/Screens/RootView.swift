@@ -11,8 +11,8 @@ struct RootView: View {
             Ink.page.ignoresSafeArea()
             if model.loaded { content }
         }
-        .animation(.easeInOut(duration: 0.45), value: model.gate)
-        .animation(.easeInOut(duration: 0.3), value: model.loaded)
+        .animation(Pace.page, value: model.gate)
+        .animation(Pace.page, value: model.loaded)
         .safeAreaInset(edge: .top, spacing: 0) { if model.gate != .main { SampleBanner() } }
         .toasts()
         .task { model.start() }

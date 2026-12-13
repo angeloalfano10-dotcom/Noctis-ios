@@ -21,6 +21,8 @@ public enum Say {
     public static let sharingOffKept = "Sharing turned off. NOCTIS couldn’t be reached, so it still has what you told it"
     public static let agreeFirst = "Agree to sharing first, then enter the code."
     public static let alarmsSet = "Alarms set on NOCTIS"
+    /// The one place the app says NOCTIS went quiet, and where to look.
+    public static let noAnswer = "NOCTIS didn’t answer. Check it’s plugged in and on Wi-Fi. Saved alarms still ring on the device."
     public static let alarmsNotYet = "This NOCTIS can’t take alarms from the phone yet. Set them on its face or by voice."
 }
 
@@ -239,8 +241,7 @@ public final class AppModel {
         if let l = link {                                           // 1. NOCTIS forgets this phone and what it was told (best effort)
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            _ = await eraseAtNoctis(bridge)
-            _ = try? await bridge.unlink()
+            if await eraseAtNoctis(bridge) != .wiped { _ = try? await bridge.unlink() }
             clearLink()
         }
         if person != nil {                                          // 2. the account
@@ -296,8 +297,9 @@ public final class AppModel {
         if let l = link {
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            forgot = await eraseAtNoctis(bridge)
-            _ = try? await bridge.unlink()
+            let erased = await eraseAtNoctis(bridge)
+            forgot = erased != .notReached
+            if erased != .wiped { _ = try? await bridge.unlink() }
             clearLink()
         }
         mutate { $0.sharingAllowedAt = nil }
@@ -306,10 +308,23 @@ public final class AppModel {
         return forgot
     }
 
-    /// Asks NOCTIS to forget what this phone told it, with the requests it has: the owner's name and the notes about them
-    /// are emptied, so is the list of people, and the Google connections are removed. Best effort and quick: it is skipped
-    /// when NOCTIS isn't answering, and gives up after a few seconds. True when every request was answered.
-    private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Bool {
+    enum Erased: Equatable { case wiped, cleared, notReached }
+
+    /// Asks NOCTIS's online service to delete what it holds for the owner. First the one `forget` request, which wipes the
+    /// owner record, the Google tokens, the calendar feed and this phone's link on the service (`.wiped`). A service that
+    /// doesn't know `forget` yet gets the older requests instead: the name and notes about the owner emptied, the people
+    /// list emptied, Google disconnected (`.cleared`). Gives up after a few seconds (`.notReached`).
+    private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Erased {
+        if reach == .online || reach == .checking {
+            let wiped: Bool? = await Self.within(seconds: 15) { () async -> Bool in
+                do { try await bridge.forget(); return true } catch { return false }
+            }
+            if wiped == true { return .wiped }
+        }
+        return await clearAtNoctis(bridge) ? .cleared : .notReached
+    }
+
+    private func clearAtNoctis(_ bridge: any BridgeAPI) async -> Bool {
         guard reach == .online else { return false }
         var cleared = local.ai
         cleared.nickname = ""

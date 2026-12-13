@@ -7,9 +7,14 @@ struct StatusLine: View {
     var centered = false
     /// Set in white, for the night window.
     var onNight = false
+    /// What the line shows. "Checking" appears only once a check has taken longer than a second, so a quick check-in
+    /// doesn't flash a spinner; until then the line keeps what it said before.
+    @State private var shown: Reach?
+
+    private var reach: Reach? { model.reach == .checking ? shown : model.reach }
 
     private var condition: StatusDot.Condition {
-        switch model.reach {
+        switch reach ?? .checking {
         case .online: return model.remote?.assistant == false ? .resting : .online
         case .checking: return .working
         case .offline, .unlinked: return .away
@@ -17,7 +22,7 @@ struct StatusLine: View {
     }
 
     private var text: String {
-        switch model.reach {
+        switch reach ?? .checking {
         case .online: return model.remote?.assistant == true ? "Online" : "Online, assistant resting"
         case .checking: return "Checking"
         case .offline: return "Not reachable"
@@ -26,7 +31,7 @@ struct StatusLine: View {
     }
 
     private var textRole: InkRole {
-        let lit = model.reach == .online
+        let lit = reach == .online
         if onNight { return lit ? .night : .nightSecondary }
         return lit ? .primary : .secondary
     }
@@ -36,9 +41,15 @@ struct StatusLine: View {
             StatusDot(condition: condition, onNight: onNight)
             Text(text).noctis(.small, textRole)
         }
+        .opacity(reach == nil ? 0 : 1)
         .frame(maxWidth: centered ? .infinity : nil, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("NOCTIS: \(text)")
+        .task(id: model.reach) {
+            guard model.reach == .checking else { shown = model.reach; return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled, model.reach == .checking { shown = .checking }
+        }
     }
 }
 

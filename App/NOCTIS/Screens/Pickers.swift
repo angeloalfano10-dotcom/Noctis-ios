@@ -74,7 +74,7 @@ struct PersonalityPicker: View {
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: selected)
+        .animation(Pace.state, value: selected)
     }
 }
 
@@ -93,7 +93,7 @@ struct VoicePicker: View {
             option(title: "Female", voice: .emily, on: Self.isFemale(selected))
             option(title: "Male", voice: .smith, on: !Self.isFemale(selected))
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: selected)
+        .animation(Pace.state, value: selected)
     }
 
     private func option(title: String, voice: Voice, on: Bool) -> some View {

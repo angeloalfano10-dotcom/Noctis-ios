@@ -8,6 +8,8 @@ struct AlarmsSection: View {
     @State private var editing: Editing?
     /// The list as the owner just changed it, shown until NOCTIS answers.
     @State private var draft: [DeviceAlarm]?
+    /// Switches flipped quickly one after another become one save.
+    @State private var saveTask: Task<Void, Never>?
 
     struct Editing: Identifiable {
         var alarm: DeviceAlarm
@@ -18,16 +20,24 @@ struct AlarmsSection: View {
     private var list: [DeviceAlarm] { draft ?? model.alarms ?? [] }
 
     var body: some View {
-        LabeledSection("Alarms") {
+        LabeledSection("Alarms", detail: "Set on NOCTIS. Rings even if your phone is off.") {
             if model.alarms == nil {
                 Tile(padding: 0) {
-                    RowItem(glyph: .moon, title: model.remote?.boardOffline == true ? "NOCTIS didn’t answer" : "Set on NOCTIS for now",
-                            detail: "Check the owner link and bridge, or swipe up on NOCTIS to set an alarm.")
+                    if model.remote?.boardOffline == true {
+                        RowItem(glyph: .moon, title: "Alarms aren’t loaded", detail: Say.noAnswer)
+                    } else {
+                        RowItem(glyph: .moon, title: "Alarms aren’t loaded yet",
+                                detail: "Pull down to try again, or swipe up on NOCTIS’s face to set one there.")
+                    }
                 }
                 SmallPill(title: "Refresh alarms") { model.refresh(force: true) }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    if !list.isEmpty {
+                    if list.isEmpty {
+                        Tile(padding: 0) {
+                            RowItem(glyph: .moon, title: "No alarms yet", detail: "Add one and NOCTIS wakes you with light first, then sound.")
+                        }
+                    } else {
                         Tile(padding: 0) {
                             VStack(spacing: 0) {
                                 ForEach(Array(list.enumerated()), id: \.element.id) { index, alarm in
@@ -48,14 +58,18 @@ struct AlarmsSection: View {
                         }
                     }
                     if model.isSavingAlarms {
-                        ProgressView("Saving on NOCTIS")
+                        HStack(spacing: 10) {
+                            EyesLoader(width: 34)
+                            Text("Saving on NOCTIS").noctis(.small, .secondary)
+                        }
+                        .accessibilityElement(children: .combine)
                     } else {
                         SmallPill(title: "Refresh alarms") { model.refresh(force: true) }
                     }
-                    Footnote("Times follow the clock on NOCTIS. Once saved, alarms ring even if your phone is off.")
+                    Footnote("Times follow the clock on NOCTIS.")
                 }
                 .disabled(model.isSavingAlarms)
-                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: list)
+                .animation(Pace.page, value: list)
             }
         }
         .sheet(item: $editing) { e in
@@ -83,7 +97,16 @@ struct AlarmsSection: View {
                 var next = list
                 guard let i = next.firstIndex(where: { $0.id == alarm.id }) else { return }
                 next[i].on = on
-                Task { await send(next) }
+                // The switch moves at once. The save waits for the owner to stop flipping, and if NOCTIS turns it down the
+                // switch goes back to what NOCTIS has, with the reason in the island.
+                draft = next
+                Haptics.selection()
+                saveTask?.cancel()
+                saveTask = Task {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard !Task.isCancelled else { return }
+                    await send(next)
+                }
             })
     }
 
@@ -91,7 +114,7 @@ struct AlarmsSection: View {
     private func send(_ next: [DeviceAlarm]) async -> Bool {
         draft = next
         let ok = await model.saveAlarms(next)
-        draft = nil
+        if draft == next { draft = nil }
         if ok { Haptics.success() } else { Haptics.warning() }
         return ok
     }
@@ -257,6 +280,6 @@ private struct DayPicker: View {
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: days)
+        .animation(Pace.state, value: days)
     }
 }

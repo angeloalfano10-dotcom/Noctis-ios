@@ -63,15 +63,15 @@ struct CodeInput: View {
             switch now {
             case .failed:
                 Haptics.error()
-                if !reduceMotion { withAnimation(.linear(duration: 0.42)) { shake += 1 } }
+                if !reduceMotion { withAnimation(Pace.page) { shake += 1 } }
             case .success:
                 Haptics.success()
                 hopTick += 1
             case .working:
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathing = true }
+                withAnimation(Pace.ambient(0.7)) { breathing = true }
             case .idle:
-                withAnimation(.easeOut(duration: 0.2)) { breathing = false }
+                withAnimation(Pace.state) { breathing = false }
             }
         }
     }
@@ -93,12 +93,12 @@ struct CodeInput: View {
         .aspectRatio(0.82, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .opacity(phase == .working && filled && breathing ? 0.55 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: filled)
-        .animation(.easeOut(duration: 0.15), value: isNext)
+        .animation(Pace.state, value: filled)
+        .animation(Pace.instant, value: isNext)
         .phaseAnimator([0.0, -10.0, 0.0], trigger: hopTick) { view, y in
             view.offset(y: hopTick == 0 ? 0 : y)
         } animation: { _ in
-            .spring(response: 0.26, dampingFraction: 0.55).delay(reduceMotion ? 0 : Double(i) * 0.05)
+            Pace.state.delay(reduceMotion ? 0 : Double(i) * 0.05)
         }
         .accessibilityHidden(true)
     }

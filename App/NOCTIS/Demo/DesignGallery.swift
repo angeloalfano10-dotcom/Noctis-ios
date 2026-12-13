@@ -46,7 +46,7 @@ struct DesignGallery: View {
                 }
                 group("Buttons") {
                     PillButton(title: "Continue") {}
-                    PillButton(title: "Continue with Google", kind: .light, icon: .google) {}
+                    GoogleSignInButton {}
                     PillButton(title: "Continue with email", kind: .secondary, icon: .glyph(.mail)) {}
                     PillButton(title: "Unlink NOCTIS", kind: .destructive) {}
                     PillButton(title: "Working", busy: true) {}

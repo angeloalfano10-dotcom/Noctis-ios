@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import NoctisCore
 
@@ -13,7 +14,7 @@ struct SleepModeView: View {
             default: NightView().transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.6), value: sleep.state)
+        .animation(Pace.page, value: sleep.state)
         .background(Color.black.ignoresSafeArea())
     }
 }
@@ -66,7 +67,7 @@ private struct NightView: View {
                     .padding(.bottom, 8)
             }
             .opacity(awake ? 1 : 0.18)
-            .animation(.easeInOut(duration: awake ? 0.3 : 2.5), value: awake)
+            .animation(awake ? Pace.page : Pace.sunrise, value: awake)
         }
         .ignoresSafeArea(edges: .horizontal)
         .environment(\.colorScheme, .dark)
@@ -114,8 +115,8 @@ private struct NightView: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.white.opacity(0.92))
                     .contentTransition(.numericText())
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .noctis(.body, .nightSecondary)
             }
@@ -156,7 +157,7 @@ private struct PulseDot: View {
             .background(Circle().fill(Ink.lamp.opacity(0.35)).scaleEffect(on ? 2.4 : 1).opacity(on ? 0 : 1))
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { on = true }
+                withAnimation(Pace.ambient(1.8, reverses: false)) { on = true }
             }
             .accessibilityHidden(true)
     }
@@ -184,13 +185,13 @@ struct HoldButton: View {
             }
             .clipShape(Capsule())
             .contentShape(Capsule())
-            .onLongPressGesture(minimumDuration: 1.0, maximumDistance: 40) {
+            .onLongPressGesture(minimumDuration: Pace.holdSeconds, maximumDistance: 40) {
                 finished = true
                 Haptics.success()
                 action()
             } onPressingChanged: { pressing in
                 if pressing { Haptics.tap() }
-                withAnimation(pressing ? .linear(duration: 1.0) : .easeOut(duration: 0.25)) { progress = pressing ? 1 : 0 }
+                withAnimation(pressing ? .linear(duration: Pace.holdSeconds) : Pace.state) { progress = pressing ? 1 : 0 }
             }
             .accessibilityElement()
             .accessibilityLabel(done)
@@ -206,7 +207,11 @@ private struct MorningView: View {
     @Environment(SleepSession.self) private var sleep
     @Environment(AppModel.self) private var model
     @Environment(\.noctisNow) private var adjustNow
+    @Environment(\.requestReview) private var requestReview
+    @Environment(\.preview) private var preview
     @State private var hop = 0
+    /// The rating prompt comes once, after the first night that could be read, and never at launch.
+    @AppStorage("noctis.askedForRating") private var askedForRating = false
 
     var body: some View {
         ScrollView {
@@ -223,7 +228,17 @@ private struct MorningView: View {
                         NightReport(night: night)
                     }
                 }
-                PillButton(title: "Done") { sleep.closeMorning() }
+                PillButton(title: "Done") {
+                    let readable = sleep.finished != nil && !sleep.finishedTooShort
+                    sleep.closeMorning()
+                    if readable && !askedForRating && !preview.isOn && !sleep.book.showsSamples {
+                        askedForRating = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1))
+                            requestReview()
+                        }
+                    }
+                }
             }
             .padding(.horizontal, Metric.margin)
             .padding(.top, 12)
@@ -274,7 +289,7 @@ private struct DawnSky: View {
                                endRadius: risen ? 260 : 90)
             }
             .onAppear {
-                if reduceMotion { risen = true } else { withAnimation(.easeOut(duration: 2.4)) { risen = true } }
+                if reduceMotion { risen = true } else { withAnimation(Pace.sunrise) { risen = true } }
             }
             .accessibilityHidden(true)
     }

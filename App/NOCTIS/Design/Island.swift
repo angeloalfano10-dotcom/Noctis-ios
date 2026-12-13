@@ -41,8 +41,8 @@ private struct ToastLayer: ViewModifier {
                     }
                 }
                 .padding(.top, 6)
-                .animation(.spring(response: 0.45, dampingFraction: 0.82), value: model.toastCount)
-                .animation(.easeOut(duration: 0.25), value: model.toast == nil)
+                .animation(Pace.page, value: model.toastCount)
+                .animation(Pace.state, value: model.toast == nil)
                 .allowsHitTesting(false)
             }
             .onChange(of: model.toastCount) { _, count in

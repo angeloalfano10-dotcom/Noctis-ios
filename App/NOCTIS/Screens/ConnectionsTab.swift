@@ -54,7 +54,7 @@ struct ConnectionsTab: View {
             }
             Tile(padding: 0) {
                 RowItem(glyph: .calendar, title: "Apple Calendar") {
-                    Text("Planned")
+                    Text("Coming later")
                         .noctis(.small, .secondary)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 28)
@@ -168,7 +168,7 @@ private struct EventList: View {
                 Hairline()
                 content
             }
-            .animation(.easeOut(duration: 0.25), value: model.events?.count)
+            .animation(Pace.state, value: model.events?.count)
         }
     }
 

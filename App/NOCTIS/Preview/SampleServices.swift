@@ -215,4 +215,5 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
     func wake(alarm id: String) async throws { try await gate() }
 
     func unlink() async throws { try await gate() }
+    func forget() async throws { try await gate() }
 }

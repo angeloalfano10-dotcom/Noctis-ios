@@ -35,11 +35,20 @@ struct Hypnogram: View {
         .chartYScale(domain: SleepInk.order.map(\.chartName))
         .chartXScale(domain: night.start...max(night.end, night.start.addingTimeInterval(60)))
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: night.inBed > 6 * 3600 ? 2 : 1)) { _ in
+            // Faint hour lines without labels, and only two times written: when the night began and when it ended.
+            AxisMarks(values: .stride(by: .hour)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
                     .foregroundStyle(onNight ? Color.white.opacity(0.18) : Ink.separator)
-                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
-                    .foregroundStyle(onNight ? Color.white.opacity(0.6) : Ink.secondary)
+            }
+            AxisMarks(values: [night.start, night.end]) { value in
+                AxisTick(length: 4).foregroundStyle(onNight ? Color.white.opacity(0.4) : Ink.tertiary)
+                AxisValueLabel(anchor: value.index == 0 ? .topLeading : .topTrailing) {
+                    if let at = value.as(Date.self) {
+                        Text((value.index == 0 ? "Bed " : "Up ") + at.formatted(date: .omitted, time: .shortened))
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(onNight ? Color.white.opacity(0.7) : Ink.secondary)
+                    }
+                }
             }
         }
         .chartYAxis {
@@ -59,126 +68,81 @@ struct Hypnogram: View {
             }
         }
         .onAppear {
-            if reduceMotion { drawn = 1 } else { withAnimation(.easeInOut(duration: 1.1).delay(0.15)) { drawn = 1 } }
+            if reduceMotion { drawn = 1 } else { withAnimation(Pace.page.delay(0.12)) { drawn = 1 } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Phases of the night")
         .accessibilityValue(Self.spoken(night))
     }
 
+    /// What VoiceOver reads instead of the bars: "In bed 11:20 PM to 7:05 AM. Deep sleep 1 hour 40 minutes, light sleep
+    /// 4 hours, awake 20 minutes."
     static func spoken(_ night: SleepNight) -> String {
-        SleepInk.order.compactMap { s in
+        let span = "In bed \(night.start.formatted(date: .omitted, time: .shortened)) to \(night.end.formatted(date: .omitted, time: .shortened)). "
+        let parts = [SleepStage.deep, .light, .rem, .awake].compactMap { s -> String? in
             let d = night.duration(of: s)
-            return d >= 60 ? "\(s.longName) \(sleepDuration(d))" : nil
-        }.joined(separator: ", ")
+            return d >= 60 ? "\(s.title) \(spokenDuration(d))" : nil
+        }
+        return span + parts.joined(separator: ", ") + "."
     }
 }
 
-/// How the night divided up: one bar in proportion, and the phases under it with their time.
-struct PhaseBreakdown: View {
-    let night: SleepNight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var grown = false
-
-    var body: some View {
-        let total = max(1, night.inBed)
-        VStack(alignment: .leading, spacing: 14) {
-            GeometryReader { geo in
-                HStack(spacing: 2) {
-                    ForEach(SleepInk.order, id: \.self) { s in
-                        let share = night.duration(of: s) / total
-                        if share > 0.004 {
-                            Rectangle()
-                                .fill(SleepInk.color(s).gradient)
-                                .frame(width: max(2, (geo.size.width - 6) * share * (grown ? 1 : 0)))
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .clipShape(Capsule())
-            }
-            .frame(height: 12)
-            VStack(spacing: 10) {
-                ForEach(SleepInk.order, id: \.self) { s in
-                    let d = night.duration(of: s)
-                    HStack(spacing: 10) {
-                        Circle().fill(SleepInk.color(s)).frame(width: 10, height: 10)
-                        Text(s.longName).noctis(.label)
-                        Spacer(minLength: 8)
-                        Text(sleepDuration(d)).noctis(.label, .primary, tabular: true).contentTransition(.numericText())
-                        Text("\(Int((d / total * 100).rounded()))%")
-                            .noctis(.small, .secondary, tabular: true)
-                            .frame(minWidth: 40, alignment: .trailing)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .onAppear {
-            if reduceMotion { grown = true } else { withAnimation(.spring(response: 0.9, dampingFraction: 0.85).delay(0.2)) { grown = true } }
-        }
-    }
+/// "1 hour 40 minutes": a duration in words, for VoiceOver, which reads "h" and "min" as letters.
+func spokenDuration(_ seconds: TimeInterval) -> String {
+    let total = Int((seconds / 60).rounded())
+    let h = total / 60, m = total % 60
+    var parts: [String] = []
+    if h > 0 { parts.append(h == 1 ? "1 hour" : "\(h) hours") }
+    if m > 0 || h == 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+    return parts.joined(separator: " ")
 }
 
-/// Seven nights side by side, each bar split into its phases, with the week's average as a line.
+/// Seven nights side by side: one bar a night, its day under it and its hours above it, so the best and worst nights can be
+/// named from the labels alone. The average is said in words above the chart, not drawn.
 struct WeekChart: View {
     let week: [(day: Date, night: SleepNight?)]
 
-    private struct Slice: Identifiable {
-        let id: String
-        let day: Date
-        let stage: SleepStage
+    private struct Bar: Identifiable {
+        let id: Date
         let hours: Double
+        let label: String
     }
 
-    private var slices: [Slice] {
-        week.flatMap { entry -> [Slice] in
-            guard let n = entry.night else { return [] }
-            return SleepInk.order.reversed().filter { $0 != .awake }.map { s in
-                Slice(id: "\(entry.day.timeIntervalSince1970)-\(s.rawValue)", day: entry.day, stage: s, hours: n.duration(of: s) / 3600)
-            }
+    private var bars: [Bar] {
+        week.map { entry in
+            let hours = (entry.night?.asleep ?? 0) / 3600
+            return Bar(id: entry.day, hours: hours, label: entry.night == nil ? "" : Self.short(hours))
         }
     }
 
-    private var average: Double? {
-        SleepTrend.averageAsleep(week.compactMap(\.night)).map { $0 / 3600 }
+    /// "7.2 h": short enough to sit over a narrow bar.
+    static func short(_ hours: Double) -> String {
+        String(format: "%.1f h", (hours * 10).rounded() / 10)
     }
 
     var body: some View {
-        Chart {
-            ForEach(slices) { slice in
-                BarMark(x: .value("Night", slice.day, unit: .day), y: .value("Hours", slice.hours), width: .ratio(0.55))
-                    .foregroundStyle(SleepInk.color(slice.stage))
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }
-            if let average {
-                RuleMark(y: .value("Average", average))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Ink.secondary)
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text("Average " + sleepDuration(average * 3600)).font(.caption2.weight(.semibold)).foregroundStyle(Ink.secondary)
-                    }
-            }
+        Chart(bars) { bar in
+            BarMark(x: .value("Night", bar.id, unit: .day), y: .value("Hours asleep", bar.hours), width: .ratio(0.6))
+                .foregroundStyle(SleepInk.color(.light).gradient)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .annotation(position: .top, spacing: 4) {
+                    Text(bar.label).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.secondary)
+                }
         }
         .chartXScale(domain: (week.first?.day ?? Date())...(Calendar.current.date(byAdding: .day, value: 1, to: week.last?.day ?? Date()) ?? Date()))
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true).foregroundStyle(Ink.secondary)
+                AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true).foregroundStyle(Ink.secondary)
             }
         }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: [0, 4, 8]) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Ink.separator)
-                AxisValueLabel { if let h = value.as(Int.self) { Text("\(h) h").foregroundStyle(Ink.secondary) } }
-            }
-        }
-        .chartYScale(domain: 0...10)
+        .chartYAxis(.hidden)
+        .chartYScale(domain: 0...11)
         .chartLegend(.hidden)
         .frame(height: 170)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("The last seven nights")
+        .accessibilityLabel("Hours asleep, the last seven nights")
         .accessibilityValue(week.compactMap { entry in
-            entry.night.map { entry.day.formatted(.dateTime.weekday(.wide)) + ", " + sleepDuration($0.asleep) }
+            entry.night.map { entry.day.formatted(.dateTime.weekday(.wide)) + ", " + spokenDuration($0.asleep) }
         }.joined(separator: ". "))
     }
 }

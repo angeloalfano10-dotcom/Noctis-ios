@@ -20,6 +20,10 @@ public protocol BridgeAPI: Sendable {
     /// Tells NOCTIS that now is a light moment inside an alarm's window, so it may ring that alarm now.
     func wake(alarm id: String) async throws
     func unlink() async throws
+    /// Asks NOCTIS's online service to delete everything it holds for the owner (name, email, settings, people, the list of
+    /// notes, the Google connection and the calendar feed) and to forget this phone's link. Throws `refused` on a service
+    /// that doesn't know the request yet.
+    func forget() async throws
 }
 
 /// Links this phone and opens the bridge for a link.
@@ -138,5 +142,10 @@ public struct SealedBridge: BridgeAPI {
 
     public func unlink() async throws {
         _ = try await call("unlink", timeout: 8)
+    }
+
+    public func forget() async throws {
+        let r = try await call("forget", timeout: 15)
+        guard r["forgotten"].boolValue else { throw BridgeError.refused("NOCTIS didn’t confirm.") }
     }
 }

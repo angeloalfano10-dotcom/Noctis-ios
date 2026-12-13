@@ -465,7 +465,25 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(h.noctis.gmail.linked)
         XCTAssertEqual(h.noctis.ops.last, "unlink")
         let erasing = h.noctis.ops.drop { $0 != "hello" }.dropFirst()        // after the first look
-        XCTAssertTrue(erasing.starts(with: ["hello", "settings", "contacts"]), "got \(Array(erasing))")
+        XCTAssertTrue(erasing.starts(with: ["forget", "hello", "settings", "contacts"]), "an older bridge: got \(Array(erasing))")
+    }
+
+    func testDeletingEverythingUsesOneForgetWhenTheBridgeKnowsIt() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.knowsForget = true
+        h.noctis.settings = AiSettings(nickname: "Gelo", about: "Runs a company.")
+        h.noctis.contacts = [Contact(name: "Maya", email: "maya@example.com")]
+        h.noctis.calendar = Conn(available: true, linked: true, account: "a@example.com")
+        await h.start()
+        let outcome = await h.model.deleteEverything()
+        XCTAssertEqual(outcome, .done)
+        XCTAssertEqual(h.noctis.ops.last, "forget", "one request wipes it, and the link goes with it")
+        XCTAssertFalse(h.noctis.ops.contains("unlink"))
+        XCTAssertEqual(h.noctis.settings.nickname, "")
+        XCTAssertEqual(h.noctis.contacts, [])
+        XCTAssertFalse(h.noctis.calendar.linked)
+        XCTAssertEqual(h.noctis.channels, [])
+        XCTAssertTrue(h.store.cleared)
     }
 
     func testWithdrawingWhileNoctisIsOutOfReachStillUnlinksAndSaysWhatIsLeft() async throws {

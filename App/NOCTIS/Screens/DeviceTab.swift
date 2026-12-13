@@ -1,16 +1,18 @@
 import SwiftUI
 import NoctisCore
 
-/// NOCTIS itself: tap it and its eyes hop. Below it, how it is, what to do on the device, and what it promises.
+/// NOCTIS itself: tap it and its eyes hop. Below it, in one order: Now, Alarms, Calendar and email, Voice, Privacy, About,
+/// and Unlink at the very end.
 struct DeviceTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
     /// The pages opened inside this tab: how it talks, and calendar and email.
     @Binding var path: [MainTab]
 
     @State private var hop = 0
     @State private var flow = LinkFlow()
     @State private var confirmUnlink = false
+    @State private var showSharing = false
+    @State private var promisesOpen = false
     @FocusState private var codeFocus: Bool
 
     /// Asking for the code (or just done with it), rather than showing how NOCTIS is.
@@ -33,12 +35,13 @@ struct DeviceTab: View {
                 linkedContent
             }
         }
+        .sheet(isPresented: $showSharing) { ShareConsentSheet(mode: .review) }
         .onChange(of: model.linked) { _, now in if now { hop += 1 } }
         .confirmationDialog("Unlink NOCTIS?", isPresented: $confirmUnlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { Task { await model.unlink() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This phone stops changing NOCTIS’s settings. NOCTIS keeps working and keeps what you told it. To have it forget that too, turn off sharing in your profile. You can link again with a new code.")
+            Text("This phone stops changing NOCTIS’s settings. NOCTIS keeps working and keeps what you told it. To have it forget that too, turn off sharing under Privacy. You can link again with a new code.")
         }
     }
 
@@ -50,7 +53,7 @@ struct DeviceTab: View {
             VStack(spacing: 14) {
                 DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop, bloom: 0.55)
                     .frame(maxWidth: isLinking ? 132 : 250)
-                    .animation(.easeInOut(duration: 0.35), value: isLinking)
+                    .animation(Pace.page, value: isLinking)
                 if !isLinking {
                     VStack(spacing: 6) {
                         if model.boardName != "NOCTIS" {
@@ -64,77 +67,133 @@ struct DeviceTab: View {
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
         }
+        // Inside the tab's navigation stack, and on screen whether or not NOCTIS is linked.
+        .navigationDestination(for: MainTab.self) { page in
+            switch page {
+            case .assistant: AssistantTab(pushed: true)
+            default: ConnectionsTab(pushed: true)
+            }
+        }
     }
 
     // MARK: Linked
 
+    /// One order, one purpose per section: Now, Alarms, Calendar and email, Voice, Privacy, About, and Unlink at the end.
     @ViewBuilder private var linkedContent: some View {
-        VStack(spacing: 12) {
-            if model.reach == .offline {
-                Text("\(model.reachNote ?? "NOCTIS isn’t answering.") NOCTIS needs to be on and connected to Wi-Fi.")
-                    .noctis(.small, .secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+        LabeledSection("Now", detail: "How NOCTIS is right now.") {
+            VStack(spacing: 12) {
+                Tile(padding: 0) {
+                    VStack(spacing: 0) {
+                        RowItem(glyph: .voice, title: "Assistant", detail: assistantLine)
+                        divider
+                        RowItem(glyph: .link, title: "Linked to this phone",
+                                detail: model.link.map { $0.linkedAt.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                    }
+                }
+                if model.reach == .offline {
+                    Notice(text: Say.noAnswer, kind: .info)
+                }
+                if model.hasPendingChanges { PendingNote() }
+                SmallPill(title: "Check again", busy: model.reach == .checking && model.isRefreshing) { model.refresh(force: true) }
+                    .frame(maxWidth: .infinity)
             }
-            if model.hasPendingChanges { PendingNote() }
-            SmallPill(title: "Check again", busy: model.reach == .checking && model.isRefreshing) { model.refresh(force: true) }
         }
-        .frame(maxWidth: .infinity)
 
         AlarmsSection()
 
-        yours
-
-        LabeledSection("Status") {
+        LabeledSection("Calendar and email", detail: "What’s first tomorrow, and notes NOCTIS sends for you.") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    RowItem(glyph: .voice, title: "Assistant", detail: assistantLine)
-                    divider
-                    RowItem(glyph: .calendar, title: "Google Calendar", detail: connLine(model.remote?.calendar))
-                    divider
-                    RowItem(glyph: .mail, title: "Gmail", detail: connLine(model.remote?.gmail))
-                    divider
-                    RowItem(glyph: .link, title: "Linked to this phone", detail: model.link.map { $0.linkedAt.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                    if nothingConnected {
+                        RowItem(glyph: .calendar, title: "No calendar yet", detail: "Connect it to see what’s first.")
+                        divider
+                    } else {
+                        RowItem(glyph: .calendar, title: "Google Calendar", detail: connLine(model.remote?.calendar))
+                        divider
+                        RowItem(glyph: .mail, title: "Gmail", detail: connLine(model.remote?.gmail))
+                        divider
+                    }
+                    NavigationLink(value: MainTab.connections) {
+                        RowItem(glyph: .link, title: nothingConnected ? "Connect" : "Calendar, email and weather",
+                                detail: connectionsLine) { Chevron() }
+                    }
+                    .buttonStyle(RowPressStyle())
                 }
             }
         }
 
-        LabeledSection("On NOCTIS itself") {
+        voice
+
+        LabeledSection("Privacy", detail: "What NOCTIS keeps, who receives it, and how to stop it.") {
+            VStack(spacing: 12) {
+                Tile(padding: 0) {
+                    VStack(spacing: 0) {
+                        PrivacyNoticeRow()
+                        divider
+                        Button { showSharing = true } label: {
+                            RowItem(glyph: .lock, title: "Sharing", detail: model.sharingAllowed ? "On" : "Off") { Chevron() }
+                        }
+                        .buttonStyle(RowPressStyle())
+                    }
+                }
+                Tile(padding: 0) {
+                    DropdownRow(glyph: .shield, title: "What NOCTIS promises", open: $promisesOpen) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(Array(Self.promises.enumerated()), id: \.offset) { _, promise in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(promise.title).noctis(.label)
+                                    Text(promise.detail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Metric.rowPadding)
+                    }
+                }
+            }
+        }
+
+        LabeledSection("About", detail: "Things you do on NOCTIS itself.") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
                     RowItem(glyph: .sun, title: "Sunrise light", detail: "Its screen brightens slowly before an alarm. Swipe up on its face to change how.")
-                    divider
-                    RowItem(glyph: .voice, title: "Talk to it", detail: "Hold its face, double-tap it, or say “Hey Willow”.")
                     divider
                     RowItem(glyph: .wifi, title: "Wi-Fi", detail: "Swipe up on its face, then tap Wi-Fi. 2.4 GHz networks only.")
                 }
             }
         }
 
-        LabeledSection("Privacy") {
-            VStack(spacing: 12) {
-                Tile(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(Self.promises.enumerated()), id: \.offset) { index, promise in
-                            if index > 0 { divider }
-                            RowItem(glyph: .shield, title: promise.title, detail: promise.detail)
-                        }
-                    }
-                }
-                SmallPill(title: "Read about privacy") { openURL(Legal.privacy) }
-                    .frame(maxWidth: .infinity)
-            }
+        LabeledSection("Unlink", detail: "This phone stops changing NOCTIS. NOCTIS keeps working.") {
+            PillButton(title: "Unlink NOCTIS", kind: .destructive, busy: model.isUnlinking) { confirmUnlink = true }
         }
-
-        PillButton(title: "Unlink NOCTIS", kind: .destructive, busy: model.isUnlinking) { confirmUnlink = true }
-            .padding(.top, 4)
+        .padding(.top, 12)
     }
 
     private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 
-    // MARK: Making it yours
+    private var nothingConnected: Bool {
+        model.remote?.calendar.linked != true && model.remote?.gmail.linked != true
+    }
 
-    /// The two pages inside this tab.
+    // MARK: Voice, and the two pages inside this tab
+
+    private var voice: some View {
+        LabeledSection("Voice", detail: "How NOCTIS talks to you, and how to start a conversation.") {
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    NavigationLink(value: MainTab.assistant) {
+                        RowItem(glyph: .voice, title: "How it talks", detail: talkLine) { Chevron() }
+                    }
+                    .buttonStyle(RowPressStyle())
+                    divider
+                    RowItem(glyph: .quote, title: "Talk to it", detail: "Hold its face, double-tap it, or say “Hey Willow”.")
+                }
+            }
+        }
+    }
+
+    /// While linking: the two pages, so the owner can set NOCTIS up before the code arrives.
     private var yours: some View {
         LabeledSection("Make it yours") {
             Tile(padding: 0) {
@@ -149,12 +208,6 @@ struct DeviceTab: View {
                     }
                     .buttonStyle(RowPressStyle())
                 }
-            }
-        }
-        .navigationDestination(for: MainTab.self) { page in
-            switch page {
-            case .assistant: AssistantTab(pushed: true)
-            default: ConnectionsTab(pushed: true)
             }
         }
     }

@@ -16,7 +16,7 @@ These are not code. Until they are done the App Store will turn the app away, or
 | 1 | Join the **Apple Developer Program** and turn on Sign in with Apple | Guideline 4.8: an app that offers Google sign-in must offer an equivalent that limits data to name and email and lets people hide their email. In practice that is Sign in with Apple. It needs the paid programme | README, "Sign in with Apple". Then set `SIGN_IN_WITH_APPLE = YES` in `Config/Features.xcconfig` |
 | 2 | Add the iOS app in the **Firebase** project and give the repository `GoogleService-Info.plist` | Without it the app says sign-in isn't set up, and a reviewer can't sign in (guideline 2.1) | README, "Firebase" |
 | 3 | **Publish the privacy notice** from `docs/PRIVACY_POLICY.md` at https://offhours.tech/privacy, after checking each `[CONFIRM]` | The live notice covers only the website and the waitlist. Guideline 5.1.1(i) wants one that covers the app; Google wants the same before it approves Calendar and Gmail | Paste it into the site, keeping the website part |
-| 4 | **Check the services the app names**: xiaozhi.me and Composio | The agreement sheet and the privacy notice name them. If NOCTIS uses others, or the cloud version will, the words must change (`Disclosure` in `App/NOCTIS/Screens/ConsentSheet.swift`) | Ask whoever runs NOCTIS's cloud |
+| 4 | **Check the services the app names**: xiaozhi.me, and Google through NOCTIS's own service on Cloudflare | The agreement sheet and the privacy notice name them. If NOCTIS uses others, the words must change (`Disclosure` in `App/NOCTIS/Screens/ConsentSheet.swift`, and `PrivacyParts.swift`) | Ask whoever runs NOCTIS's cloud |
 | 5 | **Check what the device does with sound**, and make the website and the app agree | The website says audio is processed on the device and conversations aren't stored. NOCTIS's assistant runs on an online voice service. If sound leaves the device, saying otherwise is a false claim (guideline 2.3.1, and the law) | Fix the website sentence, and say it in the privacy notice |
 | 6 | **Weather**: buy Open-Meteo's commercial plan, or use another forecast source, before the app or device is sold | Open-Meteo's free service is for non-commercial use. This is their licence, not Apple's rule (guideline 5.2.2: you must be allowed to use the services you use) | open-meteo.com, "Pricing" |
 | 7 | **Google verification** of the Calendar and Gmail connection | Until Google approves it, people see "Google hasn't verified this app". The app warns them first and still works. Apple's reviewer may stop there | Google Cloud console, OAuth consent screen, "Publish app", then verification |
@@ -25,8 +25,8 @@ These are not code. Until they are done the App Store will turn the app away, or
 | 10 | Check the name **NOCTIS** isn't someone else's trademark in the stores you sell in | Guideline 5.2 | A trademark search for your country and the EU |
 | 11 | **Say whether you are a trader** (EU Digital Services Act) and give a contact the public may see | Apple asks every developer, even for a free app, and has taken apps off the EU App Store whose trader details were missing. A trader's address, phone number and email are shown on the app's page in the EU, and Apple asks you to confirm the phone and email and to upload a document that proves the business name and address | App Store Connect > Business > Agreements > Compliance > Digital Services Act. The status is your own call (does the app belong to selling something, here the NOCTIS device; do you work in a professional capacity?): ask your Junior Achievement adviser, and use contact details you are happy to show |
 
-One more, for NOCTIS's cloud and not the app: when you sign off this list, the cloud service needs an `erase` request that also
-clears the short list of notes it sent for you, and the reply-size limit noted in the README. See "What NOCTIS's cloud needs".
+For NOCTIS's cloud and not the app: the `forget` request (section 6) must be deployed to Cloudflare before review, and the
+bridge's status page checked the day before submitting.
 
 ## 2. Rule by rule
 
@@ -36,14 +36,14 @@ clears the short list of notes it sent for you, and the reply-size limit noted i
 | **2.3.1, 2.5.19** Hidden features | Nothing undocumented | The preview is named in the review notes below. The debug demo is compiled out of release builds (store check) | |
 | **2.3.3, 2.3.9** Screenshots | Show the app in use; fictional people | Screenshots come from the same sample data: Sam, Maya, Dad, example.com | Section 5 |
 | **4.2** Minimum functionality | More than a website | Native app: sets up and customises a device, connects Calendar and Gmail, edits who it may write to, forecast | |
-| **4.8** Login services | Offer an equivalent to Google | Sign in with Apple is built; switch on with the paid programme | `Config/Features.xcconfig` |
+| **4.8** Login services | Offer an equivalent to Google | Sign in with Apple is built with Apple's own button (`ASAuthorizationAppleIDButton`); switch on with the paid programme. The Google button follows Google's branding guidelines (dark theme, standard "G") | `Config/Features.xcconfig`, `App/NOCTIS/Design/SignInButtons.swift` |
 | **5.1.1(i)** Privacy notice | Link in the app and in App Store Connect; says what, how, who, how long, how to withdraw | Linked in the app (Profile > Privacy notice, Welcome > Privacy). The text is `docs/PRIVACY_POLICY.md` | Row 3 above |
-| **5.1.1(ii)** Consent | Easy way to withdraw | Profile > Sharing with NOCTIS > Turn off sharing. NOCTIS is asked to forget; the phone is unlinked | |
+| **5.1.1(ii)** Consent | Easy way to withdraw | Profile > Privacy > Turn off sharing (also NOCTIS tab > Privacy > Sharing). NOCTIS's service deletes what it holds; the phone is unlinked | |
 | **5.1.1(iv)** Permissions | Minimize permissions | No phone microphone access | Check project.yml |
 | **2.5.4** Background modes | No background audio | NOCTIS continues independently | Lock the phone during a night |
-| **5.1.1(v)** Account deletion | Delete inside the app. Don't make it only a web form | Profile > Delete account and data (guests: Clear data on this phone). Order: NOCTIS is asked to forget, NOCTIS unlinked, the account deleted (after a fresh sign-in if Firebase asks), then the phone cleared | |
-| **5.1.2(i)** Sharing and AI | Say where personal data goes, including to third-party AI, and get explicit permission first | The first time you link NOCTIS, a sheet says what is shared, who receives it (xiaozhi.me, Composio, Google) and that answers are written by an AI service run by another company. Nothing is sent before "Agree and continue" | Setup step 1 > Link; Profile > Sharing with NOCTIS |
-| **5.1.1(v)** Tokens | Don't keep social-network tokens off the device | Google tokens are held by Composio, for NOCTIS, not by the app. The review notes say so; it is the one place a reviewer could object | Notes below |
+| **5.1.1(v)** Account deletion | Delete inside the app, data on the server too. Don't make it only a web form | Profile > Delete account and data (guests: Clear data on this phone). Order: NOCTIS's service deletes the owner record, people, sent-notes list, Google tokens (revoked at Google), calendar feed and the link (`forget`); then the account is deleted (after a fresh sign-in if Firebase asks), then the phone cleared | |
+| **5.1.2(i)** Sharing and AI | Say where personal data goes, including to third-party AI, and get explicit permission first | The first time you link NOCTIS, a sheet shows, fully open, what is shared, who receives it (NOCTIS's own service, xiaozhi.me, Google through NOCTIS's own service), how long it is kept and your choices, and that answers are written by an AI service run by another company. Nothing is ticked in advance; "Agree and continue" and "Not now" are the same size. Nothing is sent before "Agree and continue" | Setup step 1 > Link; Profile > Sharing with NOCTIS |
+| **5.1.1(v)** Tokens | Don't keep social-network tokens off the device | Google tokens are held by NOCTIS's own service on Cloudflare, for the device, not by the app, and deleted (and revoked at Google) on Turn off sharing or Delete account. The review notes say so; it is the one place a reviewer could object | Notes below |
 | **5.1.2** Tracking | No tracking without permission | None: no analytics, ads or identifiers. `NSPrivacyTracking` is false | `PrivacyInfo.xcprivacy` |
 | **1.4.1** Health | Medical claims need evidence | The app shows no health data. It says NOCTIS isn't a medical device and calls sleep and snoring estimates. Category is Lifestyle | NOCTIS tab > Privacy; Profile footer |
 | **1.5** Contact | A way to reach the developer | hello@offhours.tech in Profile > Contact us; support URL | |
@@ -68,16 +68,20 @@ To see every feature without the device:
    privacy notice, licences, and Delete account and data.
 
 Linking a real device uses a six-digit code the device reads out. The first time, the app asks the user to agree to
-sharing (guideline 5.1.2(i)). To see that sheet in the preview: Profile > Sharing with NOCTIS > Turn off sharing, then on the
-NOCTIS tab type any six digits.
+sharing (guideline 5.1.2(i)). To see that sheet in the preview: Profile > Privacy > Turn off sharing, then on the NOCTIS
+tab type any six digits. Each part of the privacy notice also opens in place under Profile > Privacy, next to a link to the
+full notice.
 
-Sign-in: Google, Sign in with Apple, or email and password. Account deletion: Profile > Delete account and data.
+Sign-in: Google, Sign in with Apple (Apple's own button), or email and password. Account deletion: Profile > Delete
+account and data. It deletes the account, what the app keeps, and what NOCTIS's own service holds for the user.
 
 Google Calendar and Gmail are connected through NOCTIS's own service, which holds the connection for the user (the app
 itself keeps no Google token). The user can disconnect in the app and at Google. While Google's review of that connection
 is pending, Google may show "Google hasn't verified this app"; the app explains how to continue.
 
-Sleep tracking runs on the bedside device. The owner phone receives numeric summaries through a bridge. Review the privacy answers for this data flow before submission.
+Sleep tracking runs on the bedside device. It never records audio: every 30 seconds it keeps a room sound level and a count
+of short sounds, and sends those numbers, sealed, through NOCTIS's own service to the owner's phone. The phone's microphone
+is never used. Sleep phases are labelled as estimates and NOCTIS is not a medical device.
 Encryption: only Apple's TLS and CryptoKit.
 
 Demo video of the device: [LINK]
@@ -112,6 +116,7 @@ Contact: hello@offhours.tech
 | Contacts (the people NOCTIS may write to) | Yes | So NOCTIS can write to them for you |
 | Other user content (what you tell NOCTIS about yourself) | Yes | So NOCTIS answers as you asked |
 | Coarse location (the place you chose for the forecast, not the phone's location) | No | The forecast |
+| Other data: room sound levels (a level and a count of short sounds every 30 seconds during a tracked night, never audio) | Yes | NOCTIS sends them through NOCTIS's own server to the owner's phone, which estimates the night. The server passes them on sealed and doesn't keep them |
 
 They match `App/NOCTIS/Resources/PrivacyInfo.xcprivacy`. Answer "No" to tracking, and to every other data type.
 
@@ -143,11 +148,14 @@ workflow, "full" on, `tests` set to `NOCTISUITests/StoreScreenshotTests`) takes 
 
 ## 6. What NOCTIS's cloud needs
 
-The app was built to the phone's side of the bridge as it exists. Two things there would make the promises above stronger:
-
-1. **An `erase` request** that clears everything held for a phone, including the list of sent notes, which the existing requests
-   can't empty. The app already blanks the name, the notes about you and the people list, and disconnects Google, before it
-   unlinks. With an `erase` request it would call that instead.
+1. **The `forget` request is written** (13 Dec 2026, `noctis/cloud/src/index.js`, `forgetOwner`). It deletes, for the board,
+   the owner record (name, email, settings, people, the last ten notes), both Google connections (revoked at Google too), the
+   connect links, the calendar feed, the cached alarm snapshot, the alarm-owner mark if this phone held it, and the phone's
+   link. The app calls it on Turn off sharing and on Delete account; with a bridge that doesn't know it yet, the app falls back
+   to the older requests (blank the name and notes, empty the people, disconnect Google, unlink). **It still has to be
+   deployed** (`npx wrangler deploy` in `noctis/cloud`). Check it on the status page: `GET /admin/status` now has an `owners`
+   part that shows, per board, only yes/no and counts (name and email held, settings held, number of people and notes, Google
+   connected), never the contents. After a test account deletes itself, its board shows false and 0 everywhere.
 2. **Replies larger than 4,096 bytes are lost** by the relay, and the bridge writes non-English letters six characters each, so a
    long answer in Greek can vanish. The app stays under that limit by counting; the bridge should write real characters and
    trim.
