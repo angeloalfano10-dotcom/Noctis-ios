@@ -6,7 +6,6 @@ import NoctisCore
 /// a night leaves the phone.
 final class FileSleepStore: SleepStoring, @unchecked Sendable {
     private let nightsURL: URL
-    private let planURL: URL
     private let currentURL: URL
     private let lock = NSLock()
 
@@ -15,14 +14,11 @@ final class FileSleepStore: SleepStoring, @unchecked Sendable {
             .appendingPathComponent("NOCTIS", isDirectory: true).appendingPathComponent("Sleep", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         nightsURL = base.appendingPathComponent("nights.json")
-        planURL = base.appendingPathComponent("wake-plan.json")
         currentURL = base.appendingPathComponent("tonight.json")
     }
 
     func loadNights() -> [SleepNight] { read([SleepNight].self, nightsURL) ?? [] }
     func saveNights(_ nights: [SleepNight]) throws { try write(nights, nightsURL) }
-    func loadPlan() -> WakePlan? { read(WakePlan.self, planURL) }
-    func savePlan(_ plan: WakePlan) throws { try write(plan, planURL) }
     func loadCurrent() -> SleepNight? { read(SleepNight.self, currentURL) }
 
     func saveCurrent(_ night: SleepNight?) throws {
@@ -35,7 +31,7 @@ final class FileSleepStore: SleepStoring, @unchecked Sendable {
 
     func clear() {
         lock.withLock {
-            for url in [nightsURL, planURL, currentURL] { try? FileManager.default.removeItem(at: url) }
+            for url in [nightsURL, currentURL] { try? FileManager.default.removeItem(at: url) }
         }
     }
 

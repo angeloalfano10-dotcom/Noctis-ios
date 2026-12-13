@@ -8,15 +8,22 @@ import NoctisCore
 struct NightSky: View {
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// How much stronger than the faint light the site uses the glow is drawn: a small window needs more to read.
     var strength: Double = 2.4
+    /// Whether the stars twinkle and, now and then, one falls. Off with Reduce Motion.
+    var alive = true
 
     private struct Star {
         let x: Double
         let y: Double
         let radius: Double
         let alpha: Double
+        /// How fast it twinkles, and where in its twinkle it starts. Most stars hold still.
+        let speed: Double
+        let phase: Double
     }
 
     /// The same stars every time, so the sky doesn't shuffle when the screen redraws.
@@ -26,8 +33,23 @@ struct NightSky: View {
             seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Double((seed >> 33) & 0xFFFFFF) / Double(0x1000000)
         }
-        return (0..<64).map { _ in Star(x: next(), y: next(), radius: 0.45 + next() * 0.75, alpha: 0.25 + next() * 0.6) }
+        return (0..<72).map { _ in
+            let x = next(), y = next(), r = 0.45 + next() * 0.75, a = 0.25 + next() * 0.6
+            let twinkles = next() < 0.4
+            return Star(x: x, y: y, radius: r, alpha: a, speed: twinkles ? 0.6 + next() * 1.6 : 0, phase: next() * 6.28)
+        }
     }()
+
+    /// Every so often a star falls: where, which way and how long, the same for each turn so the sky never jumps.
+    private static let fallEvery: Double = 13
+    private static func fall(cycle: Int) -> (x: Double, y: Double, dx: Double, dy: Double) {
+        var seed = UInt64(truncatingIfNeeded: cycle &* 2_654_435_761) ^ 0x5DEE_CE66
+        func next() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double((seed >> 33) & 0xFFFFFF) / Double(0x1000000)
+        }
+        return (0.15 + next() * 0.7, 0.05 + next() * 0.3, -(0.25 + next() * 0.2), 0.12 + next() * 0.1)
+    }
 
     /// 1 in the small hours, a quarter in the middle of the day.
     private static func starlight(minute: Double) -> Double {
@@ -38,8 +60,21 @@ struct NightSky: View {
     }
 
     var body: some View {
-        TimelineView(.everyMinute) { timeline in
-            let now = adjustNow(timeline.date)
+        let moving = alive && !reduceMotion && scenePhase == .active
+        Group {
+            if moving {
+                TimelineView(.animation(minimumInterval: 1.0 / 20)) { timeline in sky(at: timeline.date, moving: true) }
+            } else {
+                TimelineView(.everyMinute) { timeline in sky(at: timeline.date, moving: false) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func sky(at date: Date, moving: Bool) -> some View {
+        Group {
+            let now = adjustNow(date)
+            let t = date.timeIntervalSinceReferenceDate
             let glow = Atmosphere.glow(at: now)
             let amount = reduceTransparency ? 0.5 : 1.0
             let starlight = Self.starlight(minute: Atmosphere.minuteOfDay(now)) * amount
@@ -62,8 +97,28 @@ struct NightSky: View {
                 for star in Self.stars {
                     let center = CGPoint(x: star.x * size.width, y: star.y * size.height * 0.8)
                     let r = star.radius
+                    let shimmer = moving && star.speed > 0 ? 0.6 + 0.4 * sin(t * star.speed + star.phase) : 1
                     context.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
-                                 with: .color(Color.white.opacity(star.alpha * starlight)))
+                                 with: .color(Color.white.opacity(star.alpha * starlight * shimmer)))
+                }
+
+                // A falling star, for under a second, when the stars are out.
+                if moving && starlight > 0.5 {
+                    let cycle = Int(t / Self.fallEvery)
+                    let into = t - Double(cycle) * Self.fallEvery
+                    if into < 0.9 {
+                        let f = Self.fall(cycle: cycle)
+                        let p = into / 0.9
+                        let head = CGPoint(x: (f.x + f.dx * p) * size.width, y: (f.y + f.dy * p) * size.height)
+                        let tail = CGPoint(x: head.x - f.dx * size.width * 0.18, y: head.y - f.dy * size.height * 0.18)
+                        var streak = Path()
+                        streak.move(to: tail)
+                        streak.addLine(to: head)
+                        let fade = sin(p * .pi)
+                        context.stroke(streak, with: .linearGradient(
+                            Gradient(colors: [Color.white.opacity(0), Color.white.opacity(0.85 * fade * starlight)]),
+                            startPoint: tail, endPoint: head), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+                    }
                 }
             }
         }
