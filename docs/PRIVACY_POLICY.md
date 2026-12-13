@@ -18,7 +18,8 @@ Write to us at **hello@offhours.tech**.
 
 ## The short version
 
-- The app never uses your microphone, camera, location, contacts or notifications.
+- The app uses your phone's microphone only while you track a night, and only on the phone: nothing is recorded, kept or sent.
+- It never uses your camera, location, contacts or notifications.
 - It has no analytics, no ads and no tracking.
 - It sends what you set up to NOCTIS's online services only after you agree, and you can take that back any time in
   **Profile > Sharing with NOCTIS**.
@@ -36,6 +37,26 @@ sync to iCloud.
 
 Uninstalling the app removes the file. The key is removed the next time the app is installed fresh.
 
+## Sleep tracking, and the microphone
+
+Sleep tracking is something you start, each night, with **Start sleep**. Only then does the app use the microphone, and it
+stops when you tap **I'm up** (or after 16 hours if you forget). The phone shows that the microphone is on while it is.
+
+While it listens, the app measures how loud the room is ten times a second, and Apple's sound classifier, which runs on the
+phone, says when it hears snoring, talking or a cough. The sound itself is let go straight away: **it is never recorded,
+saved or sent anywhere**, not to us and not to NOCTIS.
+
+What is kept is the night's summary: for each 30 seconds, how loud it was, how many short rustles there were and which of
+those three sounds were heard, and from that the estimated phases (awake, light, deep and dream sleep). Up to 90 nights are
+kept, in the app's private storage on this phone only, out of backups. You can delete one night, or all of them in
+**Profile > Erase sleep history**, and they are deleted with your account.
+
+If an alarm on NOCTIS has a wake window, the app tells your NOCTIS "now is a light moment" once in the window. That message
+carries only which alarm it is; nothing about your night goes with it.
+
+The phases are estimates from sound, not measurements. NOCTIS is not a medical device and doesn't diagnose or treat any
+sleep condition.
+
 ## Your account (optional)
 
 You can use the app without an account. If you make one, you sign in with Google, with Apple, or with an email address and
@@ -52,7 +73,8 @@ you change something, it sends:
 - the name NOCTIS should call you, how it should speak, and what you told it about yourself;
 - the names and email addresses of the people it may write to for you;
 - your name and email address, if you signed in;
-- requests to connect or disconnect Google Calendar and Gmail, and to read the next events on your calendar.
+- requests to connect or disconnect Google Calendar and Gmail, and to read the next events on your calendar;
+- the alarms you set for NOCTIS (time, days and wake window), and the "light moment" message described above.
 
 All of it is sealed on your phone with a key that only your NOCTIS shares, so the relay it travels through cannot read it.
 The relay is ntfy.sh. It can see that messages are sent, when, and the network address they come from, but not what is in them.

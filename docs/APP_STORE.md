@@ -39,14 +39,15 @@ clears the short list of notes it sent for you, and the reply-size limit noted i
 | **4.8** Login services | Offer an equivalent to Google | Sign in with Apple is built; switch on with the paid programme | `Config/Features.xcconfig` |
 | **5.1.1(i)** Privacy notice | Link in the app and in App Store Connect; says what, how, who, how long, how to withdraw | Linked in the app (Profile > Privacy notice, Welcome > Privacy). The text is `docs/PRIVACY_POLICY.md` | Row 3 above |
 | **5.1.1(ii)** Consent | Easy way to withdraw | Profile > Sharing with NOCTIS > Turn off sharing. NOCTIS is asked to forget; the phone is unlinked | |
-| **5.1.1(iv)** Permissions | Ask only for what you need | The app asks for none: no microphone, camera, location, contacts or notifications | `project.yml` has no usage descriptions (store check) |
+| **5.1.1(iv)** Permissions | Ask only for what you need, when you need it, with a clear reason | One permission: the microphone, asked the first time you tap Start sleep, after the app has said what it is for. No camera, location, contacts or notifications | `project.yml` has only `NSMicrophoneUsageDescription` (store check) |
+| **2.5.4** Background modes | Background audio only for its purpose | `audio` is declared so a tracked night goes on with the phone locked: the app is recording in the background, and iOS shows the microphone indicator the whole time | Tonight > Start sleep, lock the phone; Review notes say so |
 | **5.1.1(v)** Account deletion | Delete inside the app. Don't make it only a web form | Profile > Delete account and data (guests: Clear data on this phone). Order: NOCTIS is asked to forget, NOCTIS unlinked, the account deleted (after a fresh sign-in if Firebase asks), then the phone cleared | |
 | **5.1.2(i)** Sharing and AI | Say where personal data goes, including to third-party AI, and get explicit permission first | The first time you link NOCTIS, a sheet says what is shared, who receives it (xiaozhi.me, Composio, Google) and that answers are written by an AI service run by another company. Nothing is sent before "Agree and continue" | Setup step 1 > Link; Profile > Sharing with NOCTIS |
 | **5.1.1(v)** Tokens | Don't keep social-network tokens off the device | Google tokens are held by Composio, for NOCTIS, not by the app. The review notes say so; it is the one place a reviewer could object | Notes below |
 | **5.1.2** Tracking | No tracking without permission | None: no analytics, ads or identifiers. `NSPrivacyTracking` is false | `PrivacyInfo.xcprivacy` |
 | **1.4.1** Health | Medical claims need evidence | The app shows no health data. It says NOCTIS isn't a medical device and calls sleep and snoring estimates. Category is Lifestyle | NOCTIS tab > Privacy; Profile footer |
 | **1.5** Contact | A way to reach the developer | hello@offhours.tech in Profile > Contact us; support URL | |
-| **2.5.14** Recording | Consent and an indication when recording | The app never records. The device's own indicator is the device's | [CONFIRM: the device shows when it is listening] |
+| **2.5.14** Recording | Consent and an indication when recording | Listening starts only when you tap Start sleep; iOS's microphone indicator shows the whole time, and the night screen says "Listening". Nothing is saved: only loudness and recognised sounds, per 30 seconds. The device's own indicator is the device's | [CONFIRM: the device shows when it is listening] |
 | **5.2** Intellectual property | Rights to what you use | Manrope is licensed under the SIL Open Font License; Firebase and Google Sign-In under Apache 2.0, and one small helper inside Google Utilities under the MIT licence. All the texts ship in Profile > Licences | |
 | **3.1.1** Payments | Use in-app purchase | Nothing is sold in the app | |
 | Export compliance | Declare encryption | Only Apple's own TLS and CryptoKit. `ITSAppUsesNonExemptEncryption` is false. A US year-end self-classification may still apply: ask an adviser | |
@@ -76,7 +77,9 @@ Google Calendar and Gmail are connected through NOCTIS's own service, which hold
 itself keeps no Google token). The user can disconnect in the app and at Google. While Google's review of that connection
 is pending, Google may show "Google hasn't verified this app"; the app explains how to continue.
 
-The app never uses the microphone, camera, location, contacts or notifications, and has no analytics, ads or tracking.
+The app uses the microphone only while a night is tracked, on the phone, and records nothing. It never uses the camera,
+location, contacts or notifications, and has no analytics, ads or tracking. In the App Privacy answers, sleep data is not
+"collected": it never leaves the phone (Apple counts only data that leaves the device).
 Encryption: only Apple's TLS and CryptoKit.
 
 Demo video of the device: [LINK]
@@ -118,14 +121,16 @@ They match `App/NOCTIS/Resources/PrivacyInfo.xcprivacy`. Answer "No" to tracking
 
 **Description (draft).**
 > NOCTIS is a small bedside companion from offhours. It tells you what is first tomorrow, wakes you gently and talks to you
-> in a voice you choose, so your phone can sleep in another room.
+> in a voice you choose.
 >
-> This app sets it up: choose how it talks to you, pick a voice, connect Google Calendar and Gmail, and decide who it may
-> write to for you.
+> This app sets it up: choose how it talks to you, set its alarms, connect Google Calendar and Gmail, and decide who it may
+> write to for you. At bedtime, start sleep tracking: the phone listens to the room and estimates your light, deep and dream
+> sleep, and NOCTIS can wake you at a light moment before your alarm.
 >
 > Requires a NOCTIS device. No NOCTIS yet? Tap "Look around with sample data" to see how the app works.
 >
-> NOCTIS is not a medical device. The app has no ads, no analytics and no tracking, and it never uses your microphone, camera
+> NOCTIS is not a medical device: sleep phases are estimates from the sound of the room. The app has no ads, no analytics and
+> no tracking, and uses your microphone only while you track a night, on the phone, recording nothing. It never uses your camera
 > or location.
 
 Don't add claims about sleep quality, health or "better sleep". Say what it does.
