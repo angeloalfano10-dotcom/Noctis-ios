@@ -131,10 +131,12 @@ They match `App/NOCTIS/Resources/PrivacyInfo.xcprivacy`. Answer "No" to tracking
 Don't add claims about sleep quality, health or "better sleep". Say what it does.
 
 **Screenshots.** The size Apple asks for is **1206 × 2622** ("iPhone with Dynamic Island, medium"), PNG or JPEG, no
-transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. The latest set is
-already on the `ci-screenshots` branch; choose `store-1-welcome`, `store-2-tonight`, `store-3-assistant`, `store-4-connections`
-and `store-5-device`. They show invented people (2.3.9) and no demo banner. A new set (Actions > App > Run workflow, "full" on)
-takes about 24 Mac minutes of the free allowance: see "The Mac in the cloud, and what it costs" in the README.
+transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. The set made after
+the redesign (13 December) is on the `ci-screenshots` branch until the next screenshot run replaces it, and a copy is kept in
+the project files (`noctis-ios/app-store-pictures`): `store-1-welcome`, `store-2-tonight`, `store-3-assistant`,
+`store-4-connections` and `store-5-device`. They show invented people (2.3.9) and no demo banner. A new set (Actions > App > Run
+workflow, "full" on, `tests` set to `NOCTISUITests/StoreScreenshotTests`) takes about 9 Mac minutes of the free allowance: see
+"The Mac in the cloud, and what it costs" in the README.
 
 ## 6. What NOCTIS's cloud needs
 

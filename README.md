@@ -110,10 +110,11 @@ Authentication > Sign-in method, enable **Apple**. In this repository, open `Con
 ## The Mac in the cloud, and what it costs
 
 A private repository on GitHub's free plan includes about $12 of Actions use a month, and a Mac minute costs $0.062, ten times a
-Linux minute: about 193 Mac minutes. **All of them were used by 13 December** on building and testing this app (a full build with
-every screen test takes about 24 minutes, and there were seven). When the included use is gone GitHub stops starting new jobs,
-unless a payment method is on file, until the billing month starts again; your GitHub billing page shows the day. A **public**
-repository's minutes are free. The workflows are made to stay cheap:
+Linux minute: about 193 Mac minutes. **By my count of the job times, 221 Mac minutes had been used by 13 December** on building
+and testing this app (a full build with every screen test takes about 24 minutes; a run of only a few tests takes about 9).
+That is more than the allowance, yet GitHub has not refused a job, so its own count must differ or lag: only your billing page
+(github.com/settings/billing) knows. When the included use is gone GitHub stops starting new jobs, unless a payment method is on
+file, until the billing month starts again. A **public** repository's minutes are free. The workflows are made to stay cheap:
 
 | Workflow | When | Mac time |
 | --- | --- | --- |
@@ -188,21 +189,32 @@ for ntfy.sh.
 Said plainly, because it matters more than anything above.
 
 - **Ran, and passed**, on GitHub's Mac in an iPhone 17 Pro simulator with iOS 26: 155 tests of the protocol, the app model and
-  the formatting (also on Linux); 7 tests of the app's fonts and colours; and 30 screen tests that open the app and tap through
-  it. Those cover every screen, the first start with no demo switch (open, Look around, leave), a swipe that begins on the
-  device still scrolling the page, the agreement coming before anything is sent, turning sharing off and being asked again
-  when linking, the code boxes being tappable, and the five App Store pictures.
+  the formatting (also on Linux); 8 tests of the app's fonts and colours, which measure the contrast of every text colour in
+  Light, Dark and Increase Contrast; and 39 screen tests that open the app and tap through it. Those cover every screen, the
+  first start with no demo switch (open, Look around, leave), a swipe that begins on the device still scrolling the page, the
+  agreement coming before anything is sent, turning sharing off and being asked again when linking, the code boxes being
+  tappable, and the five App Store pictures.
+- **One screen test failed once, and it was right.** After the redesign the first full run passed 33 of 34 screen tests; the one
+  that failed showed that "Look around with sample data" sat behind the buttons at the bottom of the first setup screen. I fixed
+  it and it passes. That job still reported "success", so the log has to be read, not the green tick. Two smaller runs followed:
+  25 of the 39 screen tests (the 5 reviewer tests, 15 picture tests and the 5 App Store pictures), and all 25 passed. The other 14
+  passed in the first run and were not repeated.
 - **Ran against the real bridge's phone side:** the protocol against the bridge's test vectors, byte for byte, and a whole
   conversation on a local copy with a stand-in relay.
-- **Built as it would ship:** the Release build for iPhone was made on the Mac and looked inside. It has the right bundle id,
-  iOS 17 as the lowest, no microphone, camera or location text, a privacy manifest in the app and in each Google and Firebase
-  part, the licences, and none of the demo text.
-- **Looked at:** every screen, in the simulator pictures on the branch `ci-screenshots`. They are why the header, the sheets,
-  the scrolling from the device and the code boxes were changed.
+- **Built as it would ship:** before the redesign, the Release build for iPhone was made on the Mac and looked inside. It had the
+  right bundle id, iOS 17 as the lowest, no microphone, camera or location text, a privacy manifest in the app and in each Google
+  and Firebase part, the licences, and none of the demo text. Since the redesign only the Release type check has run (on every
+  change, and it passes); a new "Phone file" build has not been made.
+- **Looked at**, in the simulator pictures: every screen in Light (first run); Tonight, Assistant, Connections, My NOCTIS, Link
+  NOCTIS, Profile, one setup step, the Welcome screen and the Email sheet in Dark; Tonight and Link NOCTIS at the largest text
+  size; and the five App Store pictures. They are why the sample-data label moved into the page, the Link button was lifted
+  clear of the tab bar, long text wraps instead of running off the screen, and a debug-only switch no longer turns the Welcome
+  text black. The latest pictures are on the branch `ci-screenshots` until the next screenshot run replaces them.
 - **Compiled but never run:** Firebase sign-in and Google sign-in (they need the Firebase file), Sign in with Apple (needs the
   paid programme), the TestFlight workflow, and installing the `.ipa` with Sideloadly (the file builds; installing it needs your
   phone and your PC).
 - **Never looked at:** iOS 17 and 18 (the cloud Mac only has iOS 26 simulators, so the blurred header and surfaces used there
-  were written but never seen), screen sizes other than the iPhone 17 Pro's, and the app with VoiceOver on or the largest text
-  size. It is built for them (labels, scaling fonts, wrapping layouts) but not tested.
+  were written but never seen), screen sizes other than the iPhone 17 Pro's, the app with VoiceOver on, Increase Contrast
+  (the colours are measured by number, never seen), and the other screens in Dark (People, Place, the agreement, the first
+  setup screens). It is built for them (labels, scaling fonts, wrapping layouts, measured colours) but not tested.
 - **Never run on a real iPhone**, and never against a real NOCTIS.

@@ -45,3 +45,6 @@ that matches the sky) and Guitar Wiz (Inclusivity: VoiceOver, Dynamic Type, Incr
 - Glass (`floatingSurface`) is for something that floats above content. A card is `Tile` or a plain grouped surface.
 - Keep the accessibility labels the UI tests look for (`Profile`, `Close`, `NOCTIS: Online`, `Preview, sample data`).
 - Words follow the brief: short, plain, no exclamation marks, no emoji (`Tools/lint/copy_lint.py` checks).
+- The Welcome screen asks for dark itself (`.preferredColorScheme(.dark)`). Nothing outside it may set a colour scheme, not even
+  `nil`: an outer one cancels it and the Welcome text turns black on the night sky. The debug-only screenshot flag
+  `-NOCTIS_APPEARANCE dark` is applied only when it is given (`ForcedAppearance` in `RootView.swift`).
