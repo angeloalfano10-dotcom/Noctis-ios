@@ -7,6 +7,9 @@ public protocol SleepStoring: Sendable {
     func saveNights(_ nights: [SleepNight]) throws
     func loadPlan() -> WakePlan?
     func savePlan(_ plan: WakePlan) throws
+    /// The night being tracked, saved every few minutes so a night survives the app being closed.
+    func loadCurrent() -> SleepNight?
+    func saveCurrent(_ night: SleepNight?) throws
     func clear()
 }
 
@@ -69,6 +72,19 @@ public final class SleepBook {
         try? store.savePlan(new)
     }
 
+    /// Keeps the night in progress, or forgets it once it is finished.
+    public func keepInProgress(_ night: SleepNight?) {
+        guard !showsSamples else { return }
+        try? store.saveCurrent(night)
+    }
+
+    /// A night that was being tracked when the app last closed. Asking forgets it.
+    public func takeInProgress() -> SleepNight? {
+        guard !showsSamples, let night = store.loadCurrent() else { return nil }
+        try? store.saveCurrent(nil)
+        return night
+    }
+
     /// Forgets every night (account deletion, or the owner asked).
     public func eraseAll() {
         nights = []
@@ -89,6 +105,7 @@ public final class MemorySleepStore: SleepStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var nights: [SleepNight] = []
     private var plan: WakePlan?
+    private var current: SleepNight?
 
     public init(nights: [SleepNight] = [], plan: WakePlan? = nil) {
         self.nights = nights
@@ -99,7 +116,9 @@ public final class MemorySleepStore: SleepStoring, @unchecked Sendable {
     public func saveNights(_ n: [SleepNight]) throws { lock.withLock { nights = n } }
     public func loadPlan() -> WakePlan? { lock.withLock { plan } }
     public func savePlan(_ p: WakePlan) throws { lock.withLock { plan = p } }
-    public func clear() { lock.withLock { nights = []; plan = nil } }
+    public func loadCurrent() -> SleepNight? { lock.withLock { current } }
+    public func saveCurrent(_ n: SleepNight?) throws { lock.withLock { current = n } }
+    public func clear() { lock.withLock { nights = []; plan = nil; current = nil } }
 }
 
 // MARK: - Invented nights, for the preview
