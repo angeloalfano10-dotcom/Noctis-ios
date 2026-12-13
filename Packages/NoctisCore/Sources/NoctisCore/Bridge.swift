@@ -19,6 +19,9 @@ public protocol BridgeAPI: Sendable {
     func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState
     /// Tells NOCTIS that now is a light moment inside an alarm's window, so it may ring that alarm now.
     func wake(alarm id: String) async throws
+    /// Sends what is on Apple Calendar for the next days, so NOCTIS can show and read it. `on: false` with no events tells
+    /// NOCTIS that Apple Calendar is off, and it drops what it had.
+    func agenda(_ events: [DeviceEvent], on: Bool, timeZone: TimeZone) async throws -> RemoteState
     func unlink() async throws
     /// Asks NOCTIS's online service to delete everything it holds for the owner (name, email, settings, people, the list of
     /// notes, the Google connection and the calendar feed) and to forget this phone's link. Throws `refused` on a service
@@ -142,6 +145,21 @@ public struct SealedBridge: BridgeAPI {
 
     public func unlink() async throws {
         _ = try await call("unlink", timeout: 8)
+    }
+
+    public func agenda(_ events: [DeviceEvent], on: Bool, timeZone: TimeZone) async throws -> RemoteState {
+        state(try await call("agenda", args: ["on": .bool(on), "list": .array(events.map { Self.agendaRow($0, timeZone) })]))
+    }
+
+    /// A timed event goes as its instant (NOCTIS writes it in its own time zone); an all-day event as its date here.
+    static func agendaRow(_ e: DeviceEvent, _ zone: TimeZone) -> JSON {
+        let title = String(e.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        guard e.allDay else { return ["title": .string(title), "at": .number(e.start.timeIntervalSince1970.rounded())] }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let d = cal.dateComponents([.year, .month, .day], from: e.start)
+        let date = String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+        return ["title": .string(title), "allday": true, "date": .string(date)]
     }
 
     public func forget() async throws {

@@ -183,7 +183,7 @@ for ntfy.sh.
   real characters and trim.
 - **Offline wording** never says "bridge". It says NOCTIS isn't answering and what to check.
 - **Widgets and Live Activities are not built.** They need the paid programme.
-- **Apple Calendar** is shown as "Planned", with nothing behind it.
+- **Apple Calendar** is read on the iPhone with EventKit (read only, asked when the owner taps Connect). The app shows it with Google's events and sends the next two days to the bridge (`agenda`), which adds them to NOCTIS's "Up next" and lets the assistant read them. NOCTIS can't change Apple Calendar events.
 - **The icon is the two eyes.** The crescent stays in the wordmark.
 - **Sign in with Apple** is built and off (`Config/Features.xcconfig`).
 - **iPhone only.**

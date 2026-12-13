@@ -99,6 +99,8 @@ final class FakeNoctis: @unchecked Sendable {
     var errorForNext: String?
     /// A bridge from before 13 Dec 2026 doesn't know `forget`; the cloud bridge does.
     var knowsForget = false
+    /// What the app last sent from Apple Calendar: nil when nothing, or it was turned off.
+    private(set) var agenda: [JSON]?
     private(set) var links: [String: Data] = [:]
     private(set) var ops: [String] = []
     private(set) var lastWho: JSON?
@@ -185,6 +187,9 @@ final class FakeNoctis: @unchecked Sendable {
                 wakes.append(args["id"].stringValue)
             case "unlink":
                 links[channel] = nil
+            case "agenda":
+                agenda = args["on"].boolValue ? args["list"].arrayValue : nil
+                out["state"] = state()
             case "forget" where knowsForget:
                 settings.nickname = ""
                 settings.about = ""
@@ -193,6 +198,7 @@ final class FakeNoctis: @unchecked Sendable {
                 calendar.linked = false; calendar.account = ""
                 gmail.linked = false; gmail.account = ""
                 links[channel] = nil
+                agenda = nil
                 out["forgotten"] = true
             default:
                 out = ["re": .string(id), "ok": false, "error": .string("Unknown request \(op).")]
@@ -325,6 +331,27 @@ struct HookedBridge: BridgeAPI {
     func wake(alarm id: String) async throws { try await base.wake(alarm: id) }
     func unlink() async throws { try await base.unlink() }
     func forget() async throws { try await base.forget() }
+    func agenda(_ events: [DeviceEvent], on: Bool, timeZone: TimeZone) async throws -> RemoteState {
+        try await base.agenda(events, on: on, timeZone: timeZone)
+    }
+}
+
+/// Apple Calendar as the tests want it: what iOS answers when asked, and the events on it.
+@MainActor
+final class FakeDeviceCalendar: DeviceCalendar {
+    var access: CalendarAccess = .notAsked
+    /// What iOS answers the first time the app asks.
+    var grants = true
+    var list: [DeviceEvent] = []
+    private(set) var asked = 0
+
+    func requestAccess() async -> Bool {
+        asked += 1
+        if access == .notAsked { access = grants ? .allowed : .denied }
+        return access == .allowed
+    }
+
+    func events(days: Int) async -> [DeviceEvent] { access == .allowed ? list : [] }
 }
 
 struct HookedProvider: BridgeProviding {
@@ -344,6 +371,7 @@ final class Harness {
     let store: MemoryStore
     let secrets: MemorySecrets
     let weather: FakeWeather
+    let calendar = FakeDeviceCalendar()
 
     init(signedIn: Bool = true, linked: Bool = false, onboarded: Bool = true, sharing: Bool = true,
          provider: ((RelayBridgeProvider) -> any BridgeProviding)? = nil, localData: LocalData? = nil) async throws {
@@ -363,7 +391,7 @@ final class Harness {
         }
         let base = RelayBridgeProvider(relay: relay)
         model = AppModel(account: account, store: store, secrets: secrets, weather: weather,
-                         bridges: provider?(base) ?? base, appleSignInEnabled: true,
+                         bridges: provider?(base) ?? base, deviceCalendar: calendar, appleSignInEnabled: true,
                          timeZoneIdentifier: { "Asia/Nicosia" }, toastSeconds: 0.2, refreshInterval: 0)
     }
 

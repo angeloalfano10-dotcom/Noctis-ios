@@ -39,7 +39,7 @@ bridge's status page checked the day before submitting.
 | **4.8** Login services | Offer an equivalent to Google | Sign in with Apple is built with Apple's own button (`ASAuthorizationAppleIDButton`); switch on with the paid programme. The Google button follows Google's branding guidelines (dark theme, standard "G") | `Config/Features.xcconfig`, `App/NOCTIS/Design/SignInButtons.swift` |
 | **5.1.1(i)** Privacy notice | Link in the app and in App Store Connect; says what, how, who, how long, how to withdraw | Linked in the app (Profile > Privacy notice, Welcome > Privacy). The text is `docs/PRIVACY_POLICY.md` | Row 3 above |
 | **5.1.1(ii)** Consent | Easy way to withdraw | Profile > Privacy > Turn off sharing (also NOCTIS tab > Privacy > Sharing). NOCTIS's service deletes what it holds; the phone is unlinked | |
-| **5.1.1(iv)** Permissions | Minimize permissions | No phone microphone access | Check project.yml |
+| **5.1.1(iv)** Permissions | Minimize permissions, ask in context, say why | No phone microphone access. Calendar full access is asked only when the owner taps Connect on Apple Calendar, with a purpose string that says it only reads; refusing leaves the rest of the app working | Connections > Apple Calendar; project.yml |
 | **2.5.4** Background modes | No background audio | NOCTIS continues independently | Lock the phone during a night |
 | **5.1.1(v)** Account deletion | Delete inside the app, data on the server too. Don't make it only a web form | Profile > Delete account and data (guests: Clear data on this phone). Order: NOCTIS's service deletes the owner record, people, sent-notes list, Google tokens (revoked at Google), calendar feed and the link (`forget`); then the account is deleted (after a fresh sign-in if Firebase asks), then the phone cleared | |
 | **5.1.2(i)** Sharing and AI | Say where personal data goes, including to third-party AI, and get explicit permission first | The first time you link NOCTIS, a sheet shows, fully open, what is shared, who receives it (NOCTIS's own service, xiaozhi.me, Google through NOCTIS's own service), how long it is kept and your choices, and that answers are written by an AI service run by another company. Nothing is ticked in advance; "Agree and continue" and "Not now" are the same size. Nothing is sent before "Agree and continue" | Setup step 1 > Link; Profile > Sharing with NOCTIS |
@@ -114,7 +114,7 @@ Contact: hello@offhours.tech
 | Email address | Yes | Sign-in; the people list |
 | User ID | Yes | The sign-in account |
 | Contacts (the people NOCTIS may write to) | Yes | So NOCTIS can write to them for you |
-| Other user content (what you tell NOCTIS about yourself) | Yes | So NOCTIS answers as you asked |
+| Other user content (what you tell NOCTIS about yourself; and, if Apple Calendar is connected, the titles and times of the next two days' events) | Yes | So NOCTIS answers as you asked and says what's first |
 | Coarse location (the place you chose for the forecast, not the phone's location) | No | The forecast |
 | Other data: room sound levels (a level and a count of short sounds every 30 seconds during a tracked night, never audio) | Yes | NOCTIS sends them through NOCTIS's own server to the owner's phone, which estimates the night. The server passes them on sealed and doesn't keep them |
 

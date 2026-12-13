@@ -22,6 +22,7 @@ enum PreviewMode {
             secrets: SampleSecrets(link: Sample.link(now: start)),
             weather: SampleWeather(),
             bridges: SampleBridges(mode: .online(connected: true), now: start, anyCode: true),
+            deviceCalendar: SampleDeviceCalendar(now: start),
             appleSignInEnabled: false,
             now: now)
     }

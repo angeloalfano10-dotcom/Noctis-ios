@@ -34,6 +34,7 @@ struct NoctisApp: App {
             secrets: KeychainSecretStore(),
             weather: OpenMeteo(),
             bridges: RelayBridgeProvider(),
+            deviceCalendar: EventKitCalendar(),
             appleSignInEnabled: appleEnabled)
         _model = State(initialValue: real)
         _sleep = State(initialValue: SleepSession(book: SleepBook(store: FileSleepStore()), noctis: real))

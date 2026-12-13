@@ -1,7 +1,8 @@
 import SwiftUI
 import NoctisCore
 
-/// Google Calendar and Gmail through NOCTIS, the people it may email, and the place for tomorrow's forecast.
+/// Google Calendar and Gmail through NOCTIS, Apple Calendar from this iPhone, the people NOCTIS may email, and the place
+/// for tomorrow's forecast.
 struct ConnectionsTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.noctisActions) private var actions
@@ -19,6 +20,12 @@ struct ConnectionsTab: View {
                 LabeledSection("Email") { email }
             } else {
                 unlinked
+                LabeledSection("Calendar") {
+                    VStack(spacing: 12) {
+                        AppleCalendarCard()
+                        UpcomingTile()
+                    }
+                }
             }
             LabeledSection("Weather") { weather }
         }
@@ -33,7 +40,7 @@ struct ConnectionsTab: View {
                     Glyph(name: .link, size: 24, color: Ink.accent).frame(width: 30)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Link your NOCTIS first").noctis(.headline).fixedSize(horizontal: false, vertical: true)
-                        Text("Calendar and email connect to NOCTIS, not to this phone.")
+                        Text("Google Calendar and Gmail connect to NOCTIS, not to this phone. Apple Calendar works now, below.")
                             .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -50,18 +57,10 @@ struct ConnectionsTab: View {
             AccountCard(toolkit: .calendar,
                         why: "NOCTIS tells you what’s first in the morning, and adds or moves plans when you ask. It reads titles and times.",
                         glyph: .calendar) {
-                EventList()
+                EmptyView()
             }
-            Tile(padding: 0) {
-                RowItem(glyph: .calendar, title: "Apple Calendar") {
-                    Text("Coming later")
-                        .noctis(.small, .secondary)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 28)
-                        .background(Capsule().fill(Ink.fill))
-                }
-            }
-            .accessibilityElement(children: .combine)
+            AppleCalendarCard()
+            UpcomingTile()
         }
     }
 
@@ -139,7 +138,23 @@ struct ConnectionsTab: View {
 
 // MARK: - The next days on the calendar
 
-/// What's coming up, by day, inside the Google Calendar card.
+/// The next days from every connected calendar, Google's and Apple's together, in a card of its own.
+private struct UpcomingTile: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.remote?.calendar.linked == true || model.appleCalendarOn {
+            Tile {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Coming up").noctis(.label).accessibilityAddTraits(.isHeader)
+                    EventList()
+                }
+            }
+        }
+    }
+}
+
+/// What's coming up, by day.
 private struct EventList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.noctisNow) private var adjustNow
@@ -163,13 +178,8 @@ private struct EventList: View {
     }
 
     var body: some View {
-        if model.remote?.calendar.linked == true {
-            VStack(alignment: .leading, spacing: 14) {
-                Hairline()
-                content
-            }
+        content
             .animation(Pace.state, value: model.events?.count)
-        }
     }
 
     @ViewBuilder private var content: some View {

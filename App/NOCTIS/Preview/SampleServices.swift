@@ -216,4 +216,30 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
 
     func unlink() async throws { try await gate() }
     func forget() async throws { try await gate() }
+    func agenda(_ events: [DeviceEvent], on: Bool, timeZone: TimeZone) async throws -> RemoteState {
+        try await gate()
+        return current()
+    }
+}
+
+/// Apple Calendar in the preview: it says yes when asked, and has two invented events. The phone's real calendar is never read.
+@MainActor
+final class SampleDeviceCalendar: DeviceCalendar {
+    private let now: Date
+    private(set) var access: CalendarAccess = .notAsked
+
+    init(now: Date) { self.now = now }
+
+    func requestAccess() async -> Bool {
+        access = .allowed
+        return true
+    }
+
+    func events(days: Int) async -> [DeviceEvent] {
+        guard access == .allowed else { return [] }
+        let day = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now
+        let swim = Calendar.current.date(bySettingHour: 7, minute: 15, second: 0, of: day) ?? day
+        return [DeviceEvent(title: "Maya’s birthday", start: day, allDay: true),
+                DeviceEvent(title: "Swim before work", start: swim, allDay: false)]
+    }
 }

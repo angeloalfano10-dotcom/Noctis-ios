@@ -20,7 +20,7 @@ Write to us at **hello@offhours.tech**.
 ## The short version
 
 - Your phone never uses its microphone. During a tracked night NOCTIS sends room sound levels, never audio.
-- It never uses your camera, location, contacts or notifications.
+- It never uses your camera, location, contacts or notifications. It reads your calendars only if you connect Apple Calendar.
 - It has no analytics, no ads and no tracking.
 - It sends what you set up to NOCTIS's online services only after you agree, and you can take that back any time in
   **Profile > Privacy > Turn off sharing**.
@@ -63,6 +63,9 @@ you change something, it sends:
 - the names and email addresses of the people it may write to for you;
 - your name and email address, if you signed in;
 - requests to connect or disconnect Google Calendar and Gmail, and to read the next events on your calendar;
+- if you connect **Apple Calendar**: the titles and times of the events on this iPhone's calendars for the next two days
+  (up to 12), sent again when they change. The app asks iOS for calendar access only when you tap Connect, only reads, and
+  never adds, changes or deletes an event. Disconnecting stops it and NOCTIS drops what it had;
 - the alarms you set for NOCTIS (time, days and wake window), and the "light moment" message described above.
 
 All of it is sealed on your phone with a key shared only with NOCTIS's own online service, so nothing on the way can read
@@ -110,6 +113,7 @@ in your Google account under Security > Third-party access.
 | Your account at Firebase | Until you delete your account in the app |
 | At NOCTIS's service: your name, email address, settings, people and Google connection | Until you turn off sharing or delete your account. They are then deleted, and the Google access is revoked at Google. If the service can't be reached at that moment, it keeps them until you write to us, and we remove them |
 | At NOCTIS's service: the last ten notes it sent for you (who to, the subject, when) | The same: deleted when you turn off sharing or delete your account |
+| At NOCTIS's service: the next two days from Apple Calendar, if you connected it | Replaced each time the app sends it; ignored after two days without an update; deleted when you disconnect Apple Calendar, turn off sharing or delete your account |
 | At the relay | Up to 12 hours, in memory, sealed |
 | On NOCTIS | The latest night's readings, until another night starts or it restarts |
 | At Open-Meteo | As in their own notice |

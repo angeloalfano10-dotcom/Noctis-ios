@@ -72,6 +72,82 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(h.noctis.ops, ["hello"])
     }
 
+    // MARK: Apple Calendar
+
+    func testAppleCalendarShowsWithGoogleAndGoesToNoctis() async throws {
+        let h = try await Harness(linked: true)
+        let soon = Date().addingTimeInterval(3 * 3600)
+        h.calendar.list = [DeviceEvent(title: "Swim", start: soon, allDay: false),
+                           DeviceEvent(title: "Mum’s birthday", start: Date(), allDay: true)]
+        h.noctis.calendar = Conn(available: true, linked: true, account: "a@example.com")
+        h.noctis.events = [CalendarEvent(title: "Dentist", start: "2099-01-01 09:30", allDay: false)]
+        await h.start()
+        XCTAssertNil(h.noctis.agenda, "nothing goes to NOCTIS before the owner turns it on")
+
+        let ok = await h.model.connectAppleCalendar()
+        XCTAssertTrue(ok)
+        XCTAssertEqual(h.calendar.asked, 1)
+        XCTAssertTrue(h.model.appleCalendarOn)
+        XCTAssertEqual(h.model.appleEvents?.count, 2)
+        XCTAssertEqual(h.model.events?.map(\.title).last, "Dentist", "both calendars, in time order")
+        XCTAssertTrue(h.model.events?.contains { $0.title == "Swim" } == true)
+        await h.until("sent to NOCTIS") { h.noctis.agenda?.count == 2 }
+        let swim = h.noctis.agenda?.first { $0["title"].stringValue == "Swim" }
+        XCTAssertEqual(swim?["at"].double ?? 0, soon.timeIntervalSince1970.rounded(), accuracy: 1, "a timed event goes as its instant")
+        let birthday = h.noctis.agenda?.first { $0["allday"].boolValue }
+        XCTAssertEqual(birthday?["date"].stringValue.count, 10, "an all-day event goes as its date")
+    }
+
+    func testAnUnchangedAppleCalendarIsNotSentAgain() async throws {
+        let h = try await Harness(linked: true)
+        h.calendar.list = [DeviceEvent(title: "Swim", start: Date().addingTimeInterval(3600), allDay: false)]
+        await h.start()
+        await h.model.connectAppleCalendar()
+        await h.until("sent") { h.noctis.agenda != nil }
+        await h.until("settled") { !h.model.isRefreshing }
+        let sent = h.noctis.ops.filter { $0 == "agenda" }.count
+        h.model.refresh(force: true)
+        await h.until("second look") { !h.model.isRefreshing }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(h.noctis.ops.filter { $0 == "agenda" }.count, sent)
+    }
+
+    func testTurningAppleCalendarOffTellsNoctisOnce() async throws {
+        let h = try await Harness(linked: true)
+        h.calendar.list = [DeviceEvent(title: "Swim", start: Date().addingTimeInterval(3600), allDay: false)]
+        await h.start()
+        await h.model.connectAppleCalendar()
+        await h.until("sent") { h.noctis.agenda != nil }
+        await h.model.disconnectAppleCalendar()
+        XCTAssertNil(h.model.appleEvents)
+        XCTAssertFalse(h.model.appleCalendarOn)
+        XCTAssertNil(h.noctis.agenda, "NOCTIS drops what it had")
+        XCTAssertEqual(h.model.toast, Say.appleCalendarOff)
+    }
+
+    func testRefusedCalendarAccessSendsNothing() async throws {
+        let h = try await Harness(linked: true)
+        h.calendar.grants = false
+        h.calendar.list = [DeviceEvent(title: "Swim", start: Date().addingTimeInterval(3600), allDay: false)]
+        await h.start()
+        let ok = await h.model.connectAppleCalendar()
+        XCTAssertFalse(ok)
+        XCTAssertEqual(h.model.appleCalendarAccess, .denied)
+        XCTAssertFalse(h.model.local.appleCalendar)
+        XCTAssertNil(h.model.appleEvents)
+        XCTAssertEqual(h.model.toast, Say.appleCalendarDenied)
+        XCTAssertFalse(h.noctis.ops.contains("agenda"))
+    }
+
+    func testAppleCalendarWorksWithoutALinkedNoctis() async throws {
+        let h = try await Harness(linked: false)
+        h.calendar.list = [DeviceEvent(title: "Swim", start: Date().addingTimeInterval(3600), allDay: false)]
+        await h.start()
+        await h.model.connectAppleCalendar()
+        XCTAssertEqual(h.model.events?.first?.title, "Swim", "the app shows it even before NOCTIS is linked")
+        XCTAssertEqual(h.noctis.ops, [])
+    }
+
     // MARK: linking
 
     func testLinkingRunsInTheModelAndLandsOnline() async throws {

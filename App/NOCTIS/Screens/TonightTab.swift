@@ -216,9 +216,9 @@ struct TonightTab: View {
 
     @ViewBuilder private var planRow: some View {
         let calendar = model.remote?.calendar
-        if calendar?.linked != true {
+        if calendar?.linked != true && !model.appleCalendarOn {
             Button { actions.tab(.connections) } label: {
-                MorningRow(glyph: .calendar, title: "Your first plan", detail: "Connect Google Calendar and NOCTIS tells you what’s first.")
+                MorningRow(glyph: .calendar, title: "Your first plan", detail: "Connect Apple or Google Calendar and NOCTIS tells you what’s first.")
             }
             .buttonStyle(.plain)
         } else if let events = model.events {

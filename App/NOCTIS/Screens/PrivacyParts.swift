@@ -35,7 +35,7 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
                 Line(glyph: .people, title: "People",
                      detail: "Names and email addresses of the people NOCTIS may write to for you."),
                 Line(glyph: .calendar, title: "Calendar and email",
-                     detail: "Only if you connect Google. NOCTIS reads event titles and times, and sends notes you have approved. It doesn’t read your inbox."),
+                     detail: "Only if you connect them. From Google Calendar or Apple Calendar on this iPhone, NOCTIS gets event titles and times. With Gmail it sends notes you have approved; it doesn’t read your inbox."),
                 Line(glyph: .moon, title: "Alarms and room sound levels",
                      detail: "Alarms sync both ways. During a tracked night NOCTIS sends room sound levels and counts of short sounds, never audio."),
             ]
@@ -47,6 +47,8 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
                      detail: "NOCTIS talks through an online voice and chat service run by another company. Parts of what you share are passed to it so NOCTIS can answer as you asked. Its answers are written by an AI service."),
                 Line(glyph: .link, title: Disclosure.googleService,
                      detail: "If you connect Calendar or Gmail, Google asks you first. The connection is held by NOCTIS’s own service, never by another company, and you can disconnect any time."),
+                Line(glyph: .calendar, title: "Apple Calendar",
+                     detail: "If you connect it, iOS asks you first. This iPhone reads it and sends the next two days’ titles and times to NOCTIS’s own service. Apple isn’t sent anything."),
             ]
         case .kept:
             return [
@@ -61,8 +63,8 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
             return [
                 Line(glyph: .shield, title: "Turn off sharing",
                      detail: "NOCTIS’s service deletes what you told it and your Google connection, and this phone is unlinked."),
-                Line(glyph: .calendar, title: "Disconnect Google",
-                     detail: "In Calendar, email and weather. Access is removed at Google too."),
+                Line(glyph: .calendar, title: "Disconnect a calendar",
+                     detail: "In Calendar, email and weather. Google access is removed at Google too; Apple Calendar events are dropped from NOCTIS."),
                 Line(glyph: .trash, title: "Delete everything",
                      detail: "Profile > Delete account and data. Your account, this phone’s copy and the service’s copy are deleted."),
                 Line(glyph: .mail, title: "Ask us",
