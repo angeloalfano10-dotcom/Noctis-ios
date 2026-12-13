@@ -56,6 +56,9 @@ struct ShareConsentSheet: View {
                             divider
                             RowItem(glyph: .calendar, title: "Calendar and email",
                                     detail: "Only if you connect Google. NOCTIS reads event titles and times, and sends notes you have approved. It doesn’t read your inbox.")
+                            divider
+                            RowItem(glyph: .moon, title: "Alarms, not your nights",
+                                    detail: "The alarms you set, and a nudge when you’re sleeping lightly near one. What the phone hears at night stays on the phone.")
                         }
                     }
                 }

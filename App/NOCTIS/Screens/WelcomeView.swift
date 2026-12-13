@@ -27,8 +27,10 @@ struct WelcomeView: View {
                         Spacer(minLength: 12)
                         DeviceView(wakeUp: true, bloom: 0.6)
                             .frame(width: deviceWidth(in: geo.size))
+                            .background { LampGlow().scaleEffect(1.6) }
                             .frame(maxWidth: .infinity)
-                            .scaleEffect(arrived || reduceMotion ? 1 : 0.94)
+                            .scaleEffect(arrived || reduceMotion ? 1 : 0.9)
+                            .offset(y: arrived || reduceMotion ? 0 : 24)
                             .opacity(arrived ? 1 : 0)
                         Spacer(minLength: 20)
                         words
@@ -121,6 +123,24 @@ struct WelcomeView: View {
                 notice = (AccountError.failed("").message, .error)
             }
         }
+    }
+}
+
+/// The warm light a bedside lamp throws behind NOCTIS, breathing slowly, the way a room's light does at night.
+private struct LampGlow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
+
+    var body: some View {
+        RadialGradient(colors: [Ink.lamp.opacity(breathe ? 0.22 : 0.13), Ink.lamp.opacity(0)], center: .center,
+                       startRadius: 0, endRadius: 200)
+            .blur(radius: 8)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 4.5).repeatForever(autoreverses: true)) { breathe = true }
+            }
     }
 }
 
