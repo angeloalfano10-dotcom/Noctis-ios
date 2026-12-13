@@ -54,7 +54,8 @@ public struct SleepEpoch: Codable, Equatable, Sendable {
 
     public var start: Date
     /// How loud the slice was above the room's quiet, in decibels (0 is the room's own hum).
-    public var level: Double
+    /// Kept to a tenth of a decibel, the precision a night is saved with.
+    public var level: Double { didSet { level = (level * 10).rounded() / 10 } }
     /// Short bursts of sound: a turn, a rustle of the covers.
     public var movements: Int
     /// Sounds recognised in the slice.
@@ -62,7 +63,7 @@ public struct SleepEpoch: Codable, Equatable, Sendable {
 
     public init(start: Date, level: Double = 0, movements: Int = 0, sounds: [SleepSound] = []) {
         self.start = start
-        self.level = level
+        self.level = (level * 10).rounded() / 10
         self.movements = movements
         self.sounds = sounds
     }
