@@ -40,9 +40,7 @@ struct ShareConsentSheet: View {
     }
 
     var body: some View {
-        SheetPage(detail: detail, onClose: { dismiss() }) {
-            SunHeadline(before: mode == .ask ? "Before you" : "Sharing with", sun: mode == .ask ? "link NOCTIS." : "NOCTIS.")
-        } content: {
+        SheetPage(title: mode == .ask ? "Before you link" : "Sharing", detail: detail, onClose: { dismiss() }) {
             VStack(alignment: .leading, spacing: 26) {
                 LabeledSection("What is shared") {
                     Tile(padding: 0) {
@@ -84,7 +82,7 @@ struct ShareConsentSheet: View {
                             Button { openURL(Legal.privacy) } label: {
                                 RowItem(glyph: .info, title: "Privacy notice", detail: "offhours.tech/privacy") { Chevron() }
                             }
-                            .buttonStyle(PressStyle(scale: 0.99))
+                            .buttonStyle(RowPressStyle())
                         }
                     }
                 }
@@ -125,5 +123,5 @@ struct ShareConsentSheet: View {
         }
     }
 
-    private var divider: some View { Hairline().padding(.leading, Metric.rowPadding + 52) }
+    private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 }

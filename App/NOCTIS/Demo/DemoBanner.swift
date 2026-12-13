@@ -5,13 +5,15 @@ import SwiftUI
 struct DemoBanner: View {
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Ink.amber).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text("Demo, sample data").noctis(.small, .amber)
-            Spacer(minLength: 0)
+            Circle().fill(Ink.accent).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text("Demo, sample data").noctis(.small, .primary)
         }
-        .padding(.horizontal, Metric.margin)
-        .frame(minHeight: 30)
-        .background(Ink.night.ignoresSafeArea(edges: .top))
+        .padding(.horizontal, 18)
+        .frame(minHeight: 34)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Ink.separator, lineWidth: 0.5))
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Demo mode. Sample data.")
     }

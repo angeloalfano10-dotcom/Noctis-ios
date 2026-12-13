@@ -10,7 +10,6 @@ struct NoctisApp: App {
     private let connectivity = Connectivity()
 
     init() {
-        Appearance.apply()
         #if DEBUG
         if let scenario = Demo.scenario {
             _model = State(initialValue: Demo.makeModel(scenario))
@@ -44,8 +43,7 @@ struct NoctisApp: App {
                 .id(sample == nil ? "app" : "preview")        // each starts afresh: its own screens, its own sheets
                 .environment(sample ?? model)
                 .environment(\.preview, preview)
-                .preferredColorScheme(.dark)
-                .tint(Ink.amber)
+                .tint(Ink.accent)
                 .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
                 .task {
                     connectivity.start { [model] online in model.connectionChanged(online: online) }

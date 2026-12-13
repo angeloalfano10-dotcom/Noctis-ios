@@ -29,19 +29,19 @@ struct MainView: View {
     var body: some View {
         TabView(selection: $tab) {
             TonightTab()
-                .tabItem { Label { Text("Tonight") } icon: { Image(uiImage: GlyphImage.template(.moon)) } }
+                .tabItem { Label("Tonight", systemImage: "moon.stars") }
                 .tag(MainTab.tonight)
             AssistantTab()
-                .tabItem { Label { Text("Assistant") } icon: { Image(uiImage: GlyphImage.template(.voice)) } }
+                .tabItem { Label("Assistant", systemImage: "waveform") }
                 .tag(MainTab.assistant)
             ConnectionsTab()
-                .tabItem { Label { Text("Connections") } icon: { Image(uiImage: GlyphImage.template(.link)) } }
+                .tabItem { Label("Connections", systemImage: "link") }
                 .tag(MainTab.connections)
             DeviceTab()
                 .tabItem { Label { Text("NOCTIS") } icon: { Image(uiImage: GlyphImage.template(.device)) } }
                 .tag(MainTab.device)
         }
-        .tint(Ink.amber)
+        .tint(Ink.accent)
         .environment(\.noctisActions, actions)
         .onChange(of: tab) { _, _ in Haptics.selection() }
         .sheet(item: $sheet) { which in

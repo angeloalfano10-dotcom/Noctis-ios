@@ -8,18 +8,17 @@ struct TonightTab: View {
     @Environment(\.noctisActions) private var actions
 
     var body: some View {
-        TabPage {
-            greeting
-            deviceCard
+        TabPage(title: "Tonight") {
+            hero
             LabeledSection("Tomorrow morning") { morningCard }
             checklist
             LabeledSection("Try saying") { phrases }
-            LabeledSection("Tonight") {
+            LabeledSection("Before bed") {
                 Tile {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("Leave your phone outside the bedroom.").noctis(.headline).fixedSize(horizontal: false, vertical: true)
                         Text("NOCTIS has your alarm and tomorrow’s plan. Set the alarm on its face, or say “wake me at 6:30”.")
-                            .noctis(.body, .muted)
+                            .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -27,48 +26,42 @@ struct TonightTab: View {
         }
     }
 
-    // MARK: Greeting
+    // MARK: The window onto the night
 
-    private var greeting: some View {
-        TimelineView(.everyMinute) { timeline in
-            let now = adjustNow(timeline.date)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    EyeDots(dot: 7)
-                    Text(Words.nowLine(at: now)).noctis(.label, .muted, tabular: true)
-                }
-                if model.name.isEmpty {
-                    SunHeadline(before: "", sun: Words.greeting(at: now) + ".")
-                } else {
-                    SunHeadline(before: Words.greeting(at: now) + ",", sun: model.name + ".")
+    /// NOCTIS in a window of night sky that follows the real time: its eyes follow a finger, and under it are the greeting
+    /// and how it is.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TimelineView(.everyMinute) { timeline in
+                let now = adjustNow(timeline.date)
+                NightWindow {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            EyeDots(color: .white, dot: 6)
+                            Text(now.formatted(date: .omitted, time: .shortened)).noctis(.small, .nightSecondary, tabular: true)
+                        }
+                        DeviceView(mood: model.eyesAsleep ? .sleep : .rest, bloom: 0.5)
+                            .frame(width: 176)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(greetingLine(at: now))
+                                .noctis(.hero, .night)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            StatusLine(onNight: true)
+                        }
+                    }
+                    .padding(20)
                 }
             }
+            if model.hasPendingChanges { PendingNote().padding(.horizontal, 4) }
         }
     }
 
-    // MARK: NOCTIS
-
-    private var deviceCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { actions.tab(.device) } label: {
-                Tile(padding: 16) {
-                    HStack(spacing: 16) {
-                        DeviceView(mood: model.eyesAsleep ? .sleep : .rest, interactive: false, bloom: 0.3)
-                            .frame(width: 84)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(model.boardName).noctis(.headline)
-                            StatusLine()
-                        }
-                        Spacer(minLength: 8)
-                        Chevron()
-                    }
-                }
-            }
-            .buttonStyle(PressStyle(scale: 0.985))
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens your NOCTIS")
-            if model.hasPendingChanges { PendingNote().padding(.horizontal, 4) }
-        }
+    private func greetingLine(at now: Date) -> String {
+        let greeting = Words.greeting(at: now)
+        return model.name.isEmpty ? greeting + "." : greeting + ", " + model.name + "."
     }
 
     // MARK: Tomorrow
@@ -77,10 +70,10 @@ struct TonightTab: View {
         Tile {
             VStack(alignment: .leading, spacing: 0) {
                 weatherRow
-                Hairline().padding(.vertical, 14)
+                Hairline().padding(.vertical, 14).padding(.leading, 36)
                 planRow
                 Text("NOCTIS reads you this when you wake up.")
-                    .noctis(.small, .muted)
+                    .noctis(.footnote, .secondary)
                     .padding(.top, 14)
             }
         }
@@ -93,8 +86,8 @@ struct TonightTab: View {
             switch model.weatherState {
             case .loading, .ready:
                 HStack(spacing: 14) {
-                    EyesLoader(width: 40, color: Ink.muted).frame(width: 22)
-                    Text("Checking the forecast").noctis(.label, .muted)
+                    EyesLoader(width: 40, color: Ink.secondary).frame(width: 22)
+                    Text("Checking the forecast").noctis(.label, .secondary)
                 }
                 .padding(.vertical, 4)
             case .noPlace:
@@ -129,8 +122,8 @@ struct TonightTab: View {
             MorningRow(glyph: .calendar, title: "Your first plan", detail: "NOCTIS can’t be reached right now.")
         } else {
             HStack(spacing: 14) {
-                EyesLoader(width: 40, color: Ink.muted).frame(width: 22)
-                Text("Looking at your calendar").noctis(.label, .muted)
+                EyesLoader(width: 40, color: Ink.secondary).frame(width: 22)
+                Text("Looking at your calendar").noctis(.label, .secondary)
             }
             .padding(.vertical, 4)
         }
@@ -140,17 +133,18 @@ struct TonightTab: View {
 
     private struct SetupItem: Identifiable {
         let title: String
+        let glyph: GlyphData.Name
         let done: Bool
         let tab: MainTab
         var id: String { title }
     }
 
     private var items: [SetupItem] {
-        [SetupItem(title: "Link your NOCTIS", done: model.linked, tab: .device),
-         SetupItem(title: "Connect Google Calendar", done: model.remote?.calendar.linked == true, tab: .connections),
-         SetupItem(title: "Connect Gmail for notes", done: model.remote?.gmail.linked == true, tab: .connections),
-         SetupItem(title: "Add people NOCTIS can email", done: !model.local.contacts.isEmpty, tab: .connections),
-         SetupItem(title: "Tell NOCTIS about you", done: !model.local.ai.about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, tab: .assistant)]
+        [SetupItem(title: "Link your NOCTIS", glyph: .device, done: model.linked, tab: .device),
+         SetupItem(title: "Connect Google Calendar", glyph: .calendar, done: model.remote?.calendar.linked == true, tab: .connections),
+         SetupItem(title: "Connect Gmail for notes", glyph: .mail, done: model.remote?.gmail.linked == true, tab: .connections),
+         SetupItem(title: "Add people NOCTIS can email", glyph: .people, done: !model.local.contacts.isEmpty, tab: .connections),
+         SetupItem(title: "Tell NOCTIS about you", glyph: .person, done: !model.local.ai.about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, tab: .assistant)]
     }
 
     @ViewBuilder private var checklist: some View {
@@ -161,11 +155,11 @@ struct TonightTab: View {
                 Tile(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(Array(left.prefix(3).enumerated()), id: \.element.id) { index, item in
-                            if index > 0 { Hairline().padding(.leading, Metric.rowPadding + 52) }
+                            if index > 0 { Hairline().padding(.leading, Metric.rowInset) }
                             Button { actions.tab(item.tab) } label: {
-                                RowItem(glyph: .plus, glyphTint: Ink.amber, title: item.title) { Chevron() }
+                                RowItem(glyph: item.glyph, title: item.title) { Chevron() }
                             }
-                            .buttonStyle(PressStyle(scale: 0.99))
+                            .buttonStyle(RowPressStyle())
                         }
                     }
                 }
@@ -202,10 +196,10 @@ private struct MorningRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Glyph(name: glyph, size: 22, color: Ink.dawn).frame(width: 22).padding(.top, 2)
+            Glyph(name: glyph, size: 22, color: Ink.accent).frame(width: 22).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).noctis(.headline).fixedSize(horizontal: false, vertical: true)
-                Text(detail).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                Text(detail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -221,14 +215,13 @@ struct QuoteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Glyph(name: .quote, size: 18, color: Ink.dawn)
+            Glyph(name: .quote, size: 18, color: Ink.accent)
             Text(text).noctis(.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(18)
-        .frame(width: 228, height: 132, alignment: .topLeading)
-        .background(Ink.tile, in: RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous).strokeBorder(Ink.lift, lineWidth: 1))
+        .frame(width: 236, height: 136, alignment: .topLeading)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

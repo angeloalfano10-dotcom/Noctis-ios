@@ -13,7 +13,7 @@ struct Island: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .floatingSurface(Capsule())
-            .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
             .padding(.horizontal, Metric.margin)
             .accessibilityElement(children: .combine)
     }

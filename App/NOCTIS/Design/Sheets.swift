@@ -5,68 +5,61 @@ extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-/// The frame of a sheet: a heading, a close button, the content scrolling, and an optional bar of actions pinned below.
-struct SheetPage<Header: View, Content: View, Bar: View>: View {
+/// The frame of a sheet: the system's own navigation bar with a large title and a close button, the content scrolling
+/// under it, and an optional bar of actions pinned below. It follows Light and Dark like everything else.
+struct SheetPage<Content: View, Bar: View>: View {
+    let title: String
     var detail: String?
     let onClose: () -> Void
-    private let header: Header
     private let content: Content
     private let bar: Bar
 
-    init(detail: String? = nil, onClose: @escaping () -> Void,
-         @ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content, @ViewBuilder bar: () -> Bar) {
+    init(title: String, detail: String? = nil, onClose: @escaping () -> Void,
+         @ViewBuilder content: () -> Content, @ViewBuilder bar: () -> Bar) {
+        self.title = title
         self.detail = detail
         self.onClose = onClose
-        self.header = header()
         self.content = content()
         self.bar = bar()
     }
 
-    /// Where the heading starts when the sheet opens. It is below the soft edge, so at rest nothing is dimmed.
-    private static var restingTop: CGFloat { 34 }
-
     var body: some View {
-        ZStack(alignment: .top) {
-            Ink.night.ignoresSafeArea()
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        header
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.trailing, 56)          // room for the close button, which stays put
-                        if let detail {
-                            Text(detail).noctis(.body, .muted).fixedSize(horizontal: false, vertical: true)
-                        }
+                    if let detail {
+                        Text(detail).noctis(.body, .secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     content
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Metric.margin)
-                .padding(.top, Self.restingTop)
+                .padding(.top, 6)
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
-            SheetTopFade()
-            HStack {
-                Spacer()
-                CloseButton(action: onClose)
+            .background(Ink.page)
+            .safeAreaInset(edge: .bottom, spacing: 0) { bar }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(action: onClose) {
+                        Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
+                    }
+                }
             }
-            .padding(.horizontal, Metric.margin)
-            .padding(.top, 28)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bar }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Ink.night)
-        .preferredColorScheme(.dark)
         .toasts()
     }
 }
 
 extension SheetPage where Bar == EmptyView {
-    init(detail: String? = nil, onClose: @escaping () -> Void,
-         @ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
-        self.init(detail: detail, onClose: onClose, header: header, content: content) { EmptyView() }
+    init(title: String, detail: String? = nil, onClose: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, detail: detail, onClose: onClose, content: content) { EmptyView() }
     }
 }
 
@@ -82,8 +75,7 @@ struct SheetBar<Content: View>: View {
         VStack(spacing: 4) { content }
             .padding(.horizontal, Metric.margin)
             .padding(.vertical, 12)
-            .background {
-                Ink.night.overlay(alignment: .top) { Hairline() }.ignoresSafeArea(edges: .bottom)       // solid: nothing shows through the buttons
-            }
+            .background(.bar)
+            .overlay(alignment: .top) { Hairline() }
     }
 }

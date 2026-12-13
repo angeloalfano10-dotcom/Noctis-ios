@@ -19,6 +19,15 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// A row that opens something dims a little under the finger, the way a plain button does.
+struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 // MARK: - Buttons
 
 enum ButtonIcon {
@@ -27,9 +36,10 @@ enum ButtonIcon {
     case apple
 }
 
-/// The pill buttons. One look for a primary action, one for the choice beside it, one for a quiet way out.
+/// The capsule buttons. One look for the main action, one for the choice beside it, one for a quiet way out.
 struct PillButton: View {
-    enum Kind { case primary, secondary, quiet, destructive }
+    /// `light` is the white button the sign-in providers ask for on a dark screen.
+    enum Kind { case primary, secondary, quiet, destructive, light }
 
     let title: String
     var kind: Kind = .primary
@@ -40,19 +50,20 @@ struct PillButton: View {
 
     @Environment(\.isEnabled) private var isEnabled
 
-    private var ink: Color {
+    private var role: InkRole {
         switch kind {
-        case .primary: return Ink.buttonInk
-        case .secondary: return Ink.cream
-        case .quiet: return Ink.muted
-        case .destructive: return Ink.error
+        case .primary: return .onAccent
+        case .secondary: return .primary
+        case .quiet: return .accent
+        case .destructive: return .error
+        case .light: return .custom(Color(hex: 0x1F1F1F))
         }
     }
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if let icon { iconView(icon) }
                     Text(title)
                         .noctis(.button, role)
@@ -60,9 +71,9 @@ struct PillButton: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .opacity(busy ? 0 : 1)
-                if busy { EyesLoader(width: 46, color: ink) }
+                if busy { EyesLoader(width: 46, color: role.color) }
             }
-            .padding(.horizontal, kind == .quiet ? 12 : 24)
+            .padding(.horizontal, kind == .quiet ? 12 : 22)
             .padding(.vertical, 8)
             .frame(maxWidth: fills ? .infinity : nil, minHeight: kind == .quiet ? 44 : Metric.controlHeight)
             .background { backdrop }
@@ -74,45 +85,38 @@ struct PillButton: View {
         .accessibilityLabel(busy ? "\(title), working" : title)
     }
 
-    private var role: InkRole {
-        switch kind {
-        case .primary: return .buttonInk
-        case .secondary: return .cream
-        case .quiet: return .muted
-        case .destructive: return .error
-        }
-    }
-
     @ViewBuilder private var backdrop: some View {
         switch kind {
         case .primary:
-            Capsule().fill(Ink.button)
+            Capsule().fill(Ink.accent)
         case .secondary:
-            Capsule().fill(Ink.control).overlay(Capsule().strokeBorder(Ink.hair, lineWidth: 1))
+            Capsule().fill(Ink.fill)
         case .quiet:
             Color.clear
         case .destructive:
-            Capsule().fill(Ink.error.opacity(0.10)).overlay(Capsule().strokeBorder(Ink.error.opacity(0.35), lineWidth: 1))
+            Capsule().fill(Ink.red.opacity(0.12))
+        case .light:
+            Capsule().fill(Color.white)
         }
     }
 
     @ViewBuilder private func iconView(_ icon: ButtonIcon) -> some View {
         switch icon {
-        case .glyph(let name): Glyph(name: name, size: 20, color: ink)
+        case .glyph(let name): Glyph(name: name, size: 20, color: role.color)
         case .google: GoogleG(size: 19)
         case .apple:
             Image(systemName: "apple.logo")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(ink)
+                .foregroundStyle(role.color)
                 .accessibilityHidden(true)
         }
     }
 }
 
-/// A smaller pill, for an action that sits inside a card.
+/// A smaller capsule, for an action that sits inside a card. It looks 34 points tall and is 44 to touch.
 struct SmallPill: View {
     let title: String
-    var tone: InkRole = .cream
+    var tone: InkRole = .primary
     var prominent = false
     var busy = false
     let action: () -> Void
@@ -123,17 +127,17 @@ struct SmallPill: View {
         Button(action: action) {
             ZStack {
                 Text(title)
-                    .noctis(.label, prominent ? .buttonInk : tone)
+                    .noctis(.eyebrow, prominent ? .onAccent : tone)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)      // a button's word is never broken across lines
                     .opacity(busy ? 0 : 1)
-                if busy { EyesLoader(width: 34, color: prominent ? Ink.buttonInk : Ink.cream) }
+                if busy { EyesLoader(width: 34, color: prominent ? Ink.onAccent : Ink.secondary) }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 34)
+            .background(Capsule().fill(prominent ? Ink.accent : Ink.fill))
             .frame(minHeight: 44)
-            .background(Capsule().fill(prominent ? Ink.button : Ink.control))
-            .overlay(Capsule().strokeBorder(prominent ? Color.clear : Ink.hair, lineWidth: 1))
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(haptic: true))
         .disabled(busy)
@@ -144,7 +148,7 @@ struct SmallPill: View {
 
 // MARK: - Surfaces
 
-/// A card: the site's tile, with a rim of light along its top edge.
+/// A card: a rounded group on the page, one step lighter than it, the way Settings and Health group their rows.
 struct Tile<Content: View>: View {
     var selected = false
     var padding: CGFloat = Metric.cardPadding
@@ -162,25 +166,24 @@ struct Tile<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Ink.pebble : Ink.tile, in: shape)
-            .overlay(shape.strokeBorder(
-                LinearGradient(colors: [Color.white.opacity(selected ? 0.16 : 0.10), Color.white.opacity(0.03)],
-                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .background(Ink.card, in: shape)
+            .overlay { if selected { shape.strokeBorder(Ink.accent, lineWidth: 2) } }
+            .clipShape(shape)
     }
 }
 
 struct Hairline: View {
     @Environment(\.displayScale) private var displayScale
     var body: some View {
-        Rectangle().fill(Ink.rule).frame(height: 1 / displayScale).accessibilityHidden(true)
+        Rectangle().fill(Ink.separator).frame(height: 1 / displayScale).accessibilityHidden(true)
     }
 }
 
-/// The small heading above a group of cards, in the site's dawn colour.
+/// The heading above a group of cards.
 struct SectionLabel: View {
     let title: String
     var body: some View {
-        Text(title).noctis(.eyebrow, .dawn).accessibilityAddTraits(.isHeader)
+        Text(title).noctis(.section).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -189,11 +192,12 @@ struct RowItem<Trailing: View>: View {
     let glyph: GlyphData.Name?
     let title: String
     var detail: String?
-    var tone: InkRole = .cream
-    var glyphTint: Color = Ink.dawn
+    var tone: InkRole = .primary
+    var glyphTint: Color = Ink.accent
     private let trailing: Trailing
+    @ScaledMetric(relativeTo: .body) private var glyphWidth: CGFloat = 30
 
-    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.dawn, title: String, detail: String? = nil, tone: InkRole = .cream,
+    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.accent, title: String, detail: String? = nil, tone: InkRole = .primary,
          @ViewBuilder trailing: () -> Trailing) {
         self.glyph = glyph
         self.glyphTint = glyphTint
@@ -206,35 +210,38 @@ struct RowItem<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 14) {
             if let glyph {
-                Glyph(name: glyph, size: 21, color: glyphTint)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Ink.control))
+                Glyph(name: glyph, size: 23, color: glyphTint).frame(width: glyphWidth)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).noctis(.label, tone).fixedSize(horizontal: false, vertical: true)
                 if let detail, !detail.isEmpty {
-                    Text(detail).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .padding(.horizontal, Metric.rowPadding)
-        .frame(minHeight: 56)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
 }
 
 extension RowItem where Trailing == EmptyView {
-    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.dawn, title: String, detail: String? = nil, tone: InkRole = .cream) {
+    init(glyph: GlyphData.Name? = nil, glyphTint: Color = Ink.accent, title: String, detail: String? = nil, tone: InkRole = .primary) {
         self.init(glyph: glyph, glyphTint: glyphTint, title: title, detail: detail, tone: tone) { EmptyView() }
     }
 }
 
 /// The chevron at the end of a row that opens something.
 struct Chevron: View {
-    var body: some View { Glyph(name: .back, size: 18, color: Ink.ash).rotationEffect(.degrees(180)) }
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Ink.tertiary)
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: - Notices
@@ -245,10 +252,13 @@ struct Notice: View {
     var kind: Kind = .info
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Glyph(name: .info, size: 18, color: kind == .error ? Ink.error : Ink.ash)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: kind == .error ? "exclamationmark.circle.fill" : "info.circle")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(kind == .error ? Ink.red : Ink.secondary)
+                .accessibilityHidden(true)
             Text(text)
-                .noctis(.small, kind == .error ? .error : .muted)
+                .noctis(.small, kind == .error ? .error : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,6 +275,8 @@ struct Notice: View {
 struct StatusDot: View {
     enum Condition { case online, resting, working, away }
     let condition: Condition
+    /// On the night window the ring is white; on a page it is grey.
+    var onNight = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
@@ -272,13 +284,13 @@ struct StatusDot: View {
         ZStack {
             switch condition {
             case .online:
-                Circle().fill(Ink.ok)
+                Circle().fill(Ink.green)
             case .resting:
-                Circle().fill(Ink.amber)
+                Circle().fill(onNight ? Ink.lamp : Ink.accent)
             case .working:
-                Circle().fill(Ink.amber).opacity(pulse ? 0.35 : 1)
+                Circle().fill(onNight ? Ink.lamp : Ink.accent).opacity(pulse ? 0.35 : 1)
             case .away:
-                Circle().strokeBorder(Ink.ash, lineWidth: 1.5)
+                Circle().strokeBorder(onNight ? Color.white.opacity(0.6) : Ink.secondary, lineWidth: 1.5)
             }
         }
         .frame(width: 9, height: 9)
@@ -298,12 +310,15 @@ struct Avatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Ink.control)
-            Circle().strokeBorder(Ink.hair, lineWidth: 1)
+            Circle().fill(Ink.fill)
             if initial.isEmpty {
-                Glyph(name: .person, size: size * 0.5, color: Ink.cream)
+                Image(systemName: "person.fill")
+                    .font(.system(size: size * 0.46, weight: .medium))
+                    .foregroundStyle(Ink.secondary)
             } else {
-                Text(initial.prefix(1).uppercased()).noctis(.label)
+                Text(initial.prefix(1).uppercased())
+                    .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Ink.primary)
             }
         }
         .frame(width: size, height: size)
@@ -311,12 +326,15 @@ struct Avatar: View {
     }
 }
 
-/// "offhours": the lowercase wordmark with its amber crescent.
+/// "offhours": the lowercase wordmark with its amber crescent. The one thing set in Manrope.
 struct OffhoursMark: View {
     var body: some View {
         HStack(spacing: 6) {
-            CrescentShape().fill(Ink.amber).frame(width: 19, height: 19)
-            Text("offhours").noctis(.mark)
+            CrescentShape().fill(Ink.accent).frame(width: 19, height: 19)
+            Text("offhours")
+                .font(.custom(ManropeWeight.bold.fontName, size: 19, relativeTo: .title3))
+                .tracking(-0.6)
+                .foregroundStyle(Ink.primary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("offhours")
@@ -334,7 +352,7 @@ struct StepBar: View {
         HStack(spacing: 6) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(i <= current ? Ink.amber : Ink.control)
+                    .fill(i <= current ? Ink.accent : Ink.fill)
                     .frame(height: 4)
             }
         }
@@ -346,39 +364,20 @@ struct StepBar: View {
 
 // MARK: - Choices
 
-/// A row of two or three choices with a pill that glides to the one picked.
+/// Two or three choices side by side: the system's own segmented control.
 struct Segmented: View {
     let items: [String]
     @Binding var selection: Int
-    @Namespace private var glide
+    var title = "Choose one"
 
     var body: some View {
-        HStack(spacing: 4) {
+        Picker(title, selection: $selection) {
             ForEach(items.indices, id: \.self) { i in
-                Button {
-                    guard selection != i else { return }
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { selection = i }
-                } label: {
-                    Text(items[i])
-                        .noctis(.label, selection == i ? .buttonInk : .muted)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
-                            if selection == i {
-                                Capsule().fill(Ink.button).matchedGeometryEffect(id: "pill", in: glide)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == i ? .isSelected : [])
+                Text(items[i]).tag(i)
             }
         }
-        .padding(4)
-        .background(Capsule().fill(Ink.control))
-        .overlay(Capsule().strokeBorder(Ink.hair, lineWidth: 1))
+        .pickerStyle(.segmented)
+        .onChange(of: selection) { _, _ in Haptics.selection() }
     }
 }
 
@@ -405,11 +404,11 @@ struct NoctisField<Tag: Hashable>: View {
     var body: some View {
         let isFocused = focus.wrappedValue == tag
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).noctis(.small, .muted).accessibilityHidden(true)
+            Text(title).noctis(.small, .secondary).accessibilityHidden(true)
             HStack(spacing: 6) {
                 entry
                     .noctis(.body)
-                    .tint(Ink.amber)
+                    .tint(Ink.accent)
                     .focused(focus, equals: tag)
                     .keyboardType(keyboard)
                     .textContentType(contentType)
@@ -424,7 +423,7 @@ struct NoctisField<Tag: Hashable>: View {
                         revealed.toggle()
                         if wasFocused { DispatchQueue.main.async { focus.wrappedValue = tag } }
                     } label: {
-                        Glyph(name: revealed ? .eyeOff : .eye, size: 21, color: Ink.ash).frame(width: 44, height: 44)
+                        Glyph(name: revealed ? .eyeOff : .eye, size: 21, color: Ink.secondary).frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(revealed ? "Hide password" : "Show password")
@@ -432,9 +431,9 @@ struct NoctisField<Tag: Hashable>: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, secure ? 6 : 16)
-            .frame(minHeight: 54)
-            .background(Ink.tile, in: shape)
-            .overlay(shape.strokeBorder(isFocused ? Ink.amber.opacity(0.85) : Ink.lift, lineWidth: isFocused ? 1.5 : 1))
+            .frame(minHeight: Metric.controlHeight)
+            .background(Ink.card, in: shape)
+            .overlay(shape.strokeBorder(isFocused ? Ink.accent : Color.clear, lineWidth: 2))
             .animation(.easeOut(duration: 0.15), value: isFocused)
             .contentShape(shape)
             .onTapGesture { focus.wrappedValue = tag }
@@ -443,9 +442,9 @@ struct NoctisField<Tag: Hashable>: View {
 
     @ViewBuilder private var entry: some View {
         if secure && !revealed {
-            SecureField("", text: $text, prompt: Text(prompt).foregroundColor(Ink.ash))
+            SecureField("", text: $text, prompt: Text(prompt).foregroundColor(Ink.tertiary))
         } else {
-            TextField("", text: $text, prompt: Text(prompt).foregroundColor(Ink.ash))
+            TextField("", text: $text, prompt: Text(prompt).foregroundColor(Ink.tertiary))
         }
     }
 }
@@ -466,7 +465,7 @@ struct NoctisTextBox: View {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
                     .noctis(.body)
-                    .tint(Ink.amber)
+                    .tint(Ink.accent)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
                     .padding(.horizontal, 12)
@@ -475,15 +474,15 @@ struct NoctisTextBox: View {
                     .accessibilityLabel(title)
                 if text.isEmpty {
                     Text(prompt)
-                        .noctis(.body, .ash)
+                        .noctis(.body, .tertiary)
                         .padding(.horizontal, 17)
                         .padding(.vertical, 16)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .background(Ink.tile, in: shape)
-            .overlay(shape.strokeBorder(focused ? Ink.amber.opacity(0.85) : Ink.lift, lineWidth: focused ? 1.5 : 1))
+            .background(Ink.card, in: shape)
+            .overlay(shape.strokeBorder(focused ? Ink.accent : Color.clear, lineWidth: 2))
             .animation(.easeOut(duration: 0.15), value: focused)
             .onChange(of: text) { _, now in
                 if now.count > limit { text = String(now.prefix(limit)) }
@@ -491,7 +490,7 @@ struct NoctisTextBox: View {
             HStack {
                 Spacer()
                 Text("\(text.count) of \(limit)")
-                    .noctis(.small, text.count >= limit ? .dawn : .ash, tabular: true)
+                    .noctis(.footnote, text.count >= limit ? .accent : .secondary, tabular: true)
                     .accessibilityLabel("\(text.count) of \(limit) characters")
             }
         }

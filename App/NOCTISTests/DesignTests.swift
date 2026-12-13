@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import NOCTIS
@@ -21,22 +22,52 @@ final class DesignTests: XCTestCase {
         }
     }
 
-    func testTextStaysReadableOnEveryBackground() {
-        let pairs: [(String, UIColor, UIColor, Double)] = [
-            ("cream on night", UIColor(Ink.cream), UIColor(Ink.night), 12),
-            ("muted on night", UIColor(Ink.muted), UIColor(Ink.night), 4.5),
-            ("muted on tile", UIColor(Ink.muted), UIColor(Ink.tile), 4.5),
-            ("muted on selected card", UIColor(Ink.muted), UIColor(Ink.pebble), 4.0),
-            ("dawn on tile", UIColor(Ink.dawn), UIColor(Ink.tile), 7),
-            ("button text on button", UIColor(Ink.buttonInk), UIColor(Ink.button), 12),
-            ("error on night", UIColor(Ink.error), UIColor(Ink.night), 4.5),
-            ("error on tile", UIColor(Ink.error), UIColor(Ink.tile), 4.5),
-            ("increased-contrast muted on tile", UIColor(Ink.mutedStrong), UIColor(Ink.tile), 7),
-        ]
-        for (name, foreground, background, needed) in pairs {
-            let ratio = Self.contrast(foreground, background)
-            XCTAssertGreaterThanOrEqual(ratio, needed, "\(name): contrast \(String(format: "%.2f", ratio)) is under \(needed)")
+    private static func traits(dark: Bool, increased: Bool = false) -> UITraitCollection {
+        let style = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        guard increased else { return style }
+        return UITraitCollection(traitsFrom: [style, UITraitCollection(accessibilityContrast: .high)])
+    }
+
+    /// The words and the surfaces they sit on, as the phone resolves them in Light and Dark, with Increase Contrast off and on.
+    func testTextStaysReadableInLightAndDark() {
+        for dark in [false, true] {
+            for increased in [false, true] {
+                let traits = Self.traits(dark: dark, increased: increased)
+                let mode = (dark ? "Dark" : "Light") + (increased ? ", Increase Contrast" : "")
+                let page = UIColor.systemGroupedBackground.resolvedColor(with: traits)
+                let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: traits)
+                let accent = InkUI.accent.resolvedColor(with: traits)
+                let pairs: [(String, UIColor, UIColor, Double)] = [
+                    ("primary on page", .label, page, 12),
+                    ("primary on card", .label, card, 12),
+                    ("secondary on page", InkUI.secondary, page, 4.5),
+                    ("secondary on card", InkUI.secondary, card, 4.5),
+                    ("hints on card", InkUI.tertiary, card, 3.0),
+                    ("accent on page", accent, page, 4.5),
+                    ("accent on card", accent, card, 4.5),
+                    ("error on page", InkUI.red, page, 4.5),
+                    ("error on card", InkUI.red, card, 4.5),
+                    ("the words on the main button", InkUI.onAccent.resolvedColor(with: traits), accent, 4.5),
+                ]
+                for (name, foreground, background, needed) in pairs {
+                    let ratio = Self.contrast(foreground.resolvedColor(with: traits), background)
+                    XCTAssertGreaterThanOrEqual(ratio, needed, "\(mode), \(name): contrast \(String(format: "%.2f", ratio)) is under \(needed)")
+                }
+            }
         }
+    }
+
+    /// The window onto the night is dark in Light mode too, and what is written on it is white.
+    func testWordsOnTheNightStayReadable() {
+        let night = UIColor(red: 0x0B / 255, green: 0x0A / 255, blue: 0x0C / 255, alpha: 1)
+        XCTAssertGreaterThanOrEqual(Self.contrast(.white, night), 12)
+        // The dimmed white is 72 per cent white over the night.
+        let alpha: CGFloat = 0.72
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        night.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let dimmed = UIColor(red: alpha + r * (1 - alpha), green: alpha + g * (1 - alpha), blue: alpha + b * (1 - alpha), alpha: 1)
+        XCTAssertGreaterThanOrEqual(Self.contrast(dimmed, night), 7, "Dimmed white on the night must stay readable")
+        XCTAssertEqual(InkRole.night.color, Color.white)
     }
 
     func testLicenceAndPrivacyManifestShipInTheApp() {

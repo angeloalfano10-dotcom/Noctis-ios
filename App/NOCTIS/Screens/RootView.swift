@@ -8,7 +8,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Ink.night.ignoresSafeArea()
+            Ink.page.ignoresSafeArea()
             if model.loaded { content }
         }
         .animation(.easeInOut(duration: 0.45), value: model.gate)

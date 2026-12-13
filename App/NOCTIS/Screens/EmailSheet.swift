@@ -20,20 +20,10 @@ struct EmailSheet: View {
     private var creating: Bool { mode == 1 }
 
     var body: some View {
-        ZStack {
-            Ink.night.ignoresSafeArea()
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    HStack(alignment: .top) {
-                        if creating {
-                            SunHeadline(before: "Create your", sun: "account.")
-                        } else {
-                            SunHeadline(before: "Sign in with", sun: "email.")
-                        }
-                        Spacer(minLength: 12)
-                        CloseButton { dismiss() }
-                    }
-                    Segmented(items: ["Sign in", "Create account"], selection: $mode)
+                    Segmented(items: ["Sign in", "Create account"], selection: $mode, title: "Sign in or create an account")
                     VStack(spacing: 16) {
                         if creating {
                             NoctisField(title: "First name", text: $name, tag: Tag.name, focus: $focus, prompt: "What NOCTIS calls you",
@@ -50,30 +40,34 @@ struct EmailSheet: View {
                     if !creating {
                         PillButton(title: "Forgot your password?", kind: .quiet, busy: sendingReset, fills: false) { sendReset() }
                     } else {
-                        Text("We’ll send a link to confirm your email. Your account only identifies you: your settings stay on this phone and your NOCTIS.")
-                            .noctis(.small, .muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Footnote("We’ll send a link to confirm your email. Your account only identifies you: your settings stay on this phone and your NOCTIS.")
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Metric.margin)
-                .padding(.top, 28)
+                .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PillButton(title: creating ? "Create account" : "Sign in", busy: busy) { submit() }
-                .padding(.horizontal, Metric.margin)
-                .padding(.vertical, 12)
-                .background(Ink.night.overlay(alignment: .top) { Hairline() })
+            .background(Ink.page)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SheetBar {
+                    PillButton(title: creating ? "Create account" : "Sign in", busy: busy) { submit() }
+                }
+            }
+            .navigationTitle("Email")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Label("Close", systemImage: "xmark").labelStyle(.iconOnly) }
+                }
+            }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: mode)
         .onChange(of: mode) { _, _ in notice = nil }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Ink.night)
-        .preferredColorScheme(.dark)
     }
 
     private func submit() {
@@ -129,22 +123,5 @@ struct EmailSheet: View {
                 notice = (AccountError.failed("").message, .error)
             }
         }
-    }
-}
-
-/// The round close button at the corner of a sheet.
-struct CloseButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Glyph(name: .close, size: 20, color: Ink.cream)
-                .frame(width: 44, height: 44)
-                .background { Circle().fill(Ink.night); Circle().fill(Ink.control) }
-                .overlay(Circle().strokeBorder(Ink.hair, lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel("Close")
     }
 }

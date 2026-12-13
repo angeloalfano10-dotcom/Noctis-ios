@@ -18,10 +18,8 @@ struct PlaceSheet: View {
     private var trimmedQuery: String { query.trimmed }
 
     var body: some View {
-        SheetPage(detail: "Search for the town or city you wake up in. This sets the forecast in this app.",
+        SheetPage(title: "Weather", detail: "Search for the town or city you wake up in. This sets the forecast in this app.",
                   onClose: { dismiss() }) {
-            SunHeadline(before: "Weather for", sun: "your morning.")
-        } content: {
             VStack(alignment: .leading, spacing: 22) {
                 if let place = model.local.place { CurrentPlace(name: place.name) }
                 NoctisField(title: "Place", text: $query, tag: Tag.query, focus: $focus, prompt: "Search for a town or city",
@@ -68,11 +66,11 @@ struct PlaceSheet: View {
     @ViewBuilder private var outcome: some View {
         switch phase {
         case .idle:
-            Text("Type at least two letters, then tap the place.").noctis(.small, .muted)
+            Text("Type at least two letters, then tap the place.").noctis(.small, .secondary)
         case .searching:
             HStack(spacing: 12) {
-                EyesLoader(width: 40, color: Ink.muted)
-                Text("Searching").noctis(.small, .muted)
+                EyesLoader(width: 40, color: Ink.secondary)
+                Text("Searching").noctis(.small, .secondary)
             }
             .accessibilityElement(children: .combine)
         case .failed:
@@ -83,19 +81,19 @@ struct PlaceSheet: View {
         case .found:
             if results.isEmpty {
                 Text("No places match “\(trimmedQuery)”. Try the nearest city, or check the spelling.")
-                    .noctis(.small, .muted)
+                    .noctis(.small, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Tile(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, place in
-                            if index > 0 { Hairline().padding(.leading, Metric.rowPadding + 52) }
+                            if index > 0 { Hairline().padding(.leading, Metric.rowInset) }
                             Button { choose(place) } label: {
                                 RowItem(glyph: .pin, title: place.name, detail: place.detail) {
-                                    if place == model.local.place { Glyph(name: .check, size: 20, color: Ink.amber) }
+                                    if place == model.local.place { Glyph(name: .check, size: 20, color: Ink.accent) }
                                 }
                             }
-                            .buttonStyle(PressStyle(scale: 0.99))
+                            .buttonStyle(RowPressStyle())
                             .accessibilityElement(children: .combine)
                         }
                     }
@@ -117,13 +115,12 @@ private struct CurrentPlace: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Glyph(name: .pin, size: 17, color: Ink.dawn)
+            Glyph(name: .pin, size: 17, color: Ink.accent)
             Text("Now: \(name)").noctis(.label)
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
-        .background(Capsule().fill(Ink.control))
-        .overlay(Capsule().strokeBorder(Ink.hair, lineWidth: 1))
+        .background(Capsule().fill(Ink.fill))
         .accessibilityElement(children: .combine)
     }
 }

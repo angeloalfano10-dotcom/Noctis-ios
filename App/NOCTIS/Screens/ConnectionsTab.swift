@@ -7,9 +7,8 @@ struct ConnectionsTab: View {
     @Environment(\.noctisActions) private var actions
 
     var body: some View {
-        TabPage {
-            PageTitle(before: "Connected to", sun: "what matters.",
-                      detail: "Say “move my dentist to Friday” or “tell Maya I’m late”. NOCTIS uses these to do it. Disconnect any time.")
+        TabPage(title: "Connections") {
+            PageIntro("Say “move my dentist to Friday” or “tell Maya I’m late”. NOCTIS uses these to do it. Disconnect any time.")
             if model.linked {
                 if model.reach == .offline {
                     Notice(text: "\(model.reachNote ?? "NOCTIS isn’t answering right now.") Connecting waits until it’s back.")
@@ -29,13 +28,11 @@ struct ConnectionsTab: View {
         Tile {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 14) {
-                    Glyph(name: .link, size: 22, color: Ink.dawn)
-                        .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.control))
+                    Glyph(name: .link, size: 24, color: Ink.accent).frame(width: 30)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Link your NOCTIS first").noctis(.headline).fixedSize(horizontal: false, vertical: true)
                         Text("Calendar and email connect to NOCTIS, not to this phone.")
-                            .noctis(.small, .muted)
+                            .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -56,10 +53,10 @@ struct ConnectionsTab: View {
             Tile(padding: 0) {
                 RowItem(glyph: .calendar, title: "Apple Calendar") {
                     Text("Planned")
-                        .noctis(.small, .muted)
+                        .noctis(.small, .secondary)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 28)
-                        .background(Capsule().fill(Ink.control))
+                        .background(Capsule().fill(Ink.fill))
                 }
             }
             .accessibilityElement(children: .combine)
@@ -76,7 +73,7 @@ struct ConnectionsTab: View {
                 peopleRow
                 if let notes = model.remote?.notes, !notes.isEmpty, model.remote?.gmail.linked == true {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Recent notes").noctis(.label, .muted)
+                        Text("Recent notes").noctis(.eyebrow, .secondary)
                         ForEach(Array(notes.prefix(5).enumerated()), id: \.offset) { _, note in
                             NoteRow(note: note)
                         }
@@ -89,12 +86,10 @@ struct ConnectionsTab: View {
     private var peopleRow: some View {
         Button(action: actions.people) {
             HStack(spacing: 14) {
-                Glyph(name: .people, size: 21, color: Ink.dawn)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Ink.control))
+                Glyph(name: .people, size: 23, color: Ink.accent).frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("People NOCTIS can email").noctis(.label).fixedSize(horizontal: false, vertical: true)
-                    Text(peopleLine).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                    Text(peopleLine).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Chevron()
@@ -102,7 +97,7 @@ struct ConnectionsTab: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 14)
             .frame(minHeight: 56)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.control.opacity(0.7)))
+            .background(Ink.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressStyle(scale: 0.985))
@@ -132,13 +127,10 @@ struct ConnectionsTab: View {
                                 ?? "For tomorrow’s forecast in this app") { Chevron() }
                 }
             }
-            .buttonStyle(PressStyle(scale: 0.99))
+            .buttonStyle(RowPressStyle())
             .accessibilityElement(children: .combine)
             .accessibilityHint("Choose where the forecast is for")
-            Text("Forecasts come from Open-Meteo. Only the place’s coordinates are sent. NOCTIS finds its own weather.")
-                .noctis(.small, .muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+            Footnote("Forecasts come from Open-Meteo. Only the place’s coordinates are sent. NOCTIS finds its own weather.")
         }
     }
 }
@@ -181,15 +173,15 @@ private struct EventList: View {
     @ViewBuilder private var content: some View {
         if let events = model.events {
             if events.isEmpty {
-                Text("Nothing in the next week.").noctis(.small, .muted)
+                Text("Nothing in the next week.").noctis(.small, .secondary)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(days(events)) { day in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(Words.dayLabel(day.key, now: adjustNow(Date()))).noctis(.eyebrow, .dawn)
+                            Text(Words.dayLabel(day.key, now: adjustNow(Date()))).noctis(.eyebrow, .accent)
                             ForEach(day.events) { event in
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text(event.time).noctis(.small, .muted, tabular: true)
+                                    Text(event.time).noctis(.small, .secondary, tabular: true)
                                         .frame(width: timeWidth, alignment: .leading)
                                     Text(event.title).noctis(.label).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
@@ -201,11 +193,11 @@ private struct EventList: View {
                 }
             }
         } else if model.reach == .offline {
-            Text("Can’t reach NOCTIS right now.").noctis(.small, .muted)
+            Text("Can’t reach NOCTIS right now.").noctis(.small, .secondary)
         } else {
             HStack(spacing: 12) {
-                EyesLoader(width: 40, color: Ink.muted)
-                Text("Looking at your calendar").noctis(.small, .muted)
+                EyesLoader(width: 40, color: Ink.secondary)
+                Text("Looking at your calendar").noctis(.small, .secondary)
             }
             .accessibilityElement(children: .combine)
         }
@@ -222,7 +214,7 @@ private struct NoteRow: View {
                 .noctis(.small)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Text(note.at).noctis(.small, .muted, tabular: true)
+            Text(note.at).noctis(.small, .secondary, tabular: true)
         }
         .accessibilityElement(children: .combine)
     }

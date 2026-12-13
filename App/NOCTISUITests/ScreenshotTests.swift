@@ -15,19 +15,25 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Opens a scenario and keeps a picture of it. With `pages` above one, scrolls down and keeps one more picture each time.
-    private func capture(_ scenario: String, pages: Int = 1, settle: TimeInterval = 2.5, file: StaticString = #filePath, line: UInt = #line) {
+    /// `dark` opens it with the phone in Dark mode and `text` with a larger text size (both as the person would set them in Settings).
+    private func capture(_ scenario: String, pages: Int = 1, settle: TimeInterval = 2.5, dark: Bool = false, text: String? = nil,
+                         file: StaticString = #filePath, line: UInt = #line) {
         let app = XCUIApplication()
-        app.launchArguments = ["-NOCTIS_DEMO", scenario, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        var arguments = ["-NOCTIS_DEMO", scenario, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        if let text { arguments += ["-UIPreferredContentSizeCategoryName", text] }
+        app.launchArguments = arguments
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "The app didn't start for \(scenario)", file: file, line: line)
         Thread.sleep(forTimeInterval: settle)          // let the first animations finish
-        keep(scenario)
+        let name = scenario + (dark ? "-dark" : "") + (text == nil ? "" : "-bigtext")
+        keep(name)
         if pages > 1 {
             for page in 2...pages {
                 let scroll = app.scrollViews.firstMatch
                 if scroll.exists { scroll.swipeUp(velocity: .slow) }
                 Thread.sleep(forTimeInterval: 1.0)
-                keep("\(scenario)-\(page)")
+                keep("\(name)-\(page)")
             }
         }
         app.terminate()
@@ -53,4 +59,15 @@ final class ScreenshotTests: XCTestCase {
     func testPreview() { capture("preview", pages: 2) }
     func testProfile() { capture("profile", pages: 2) }
     func testDesign() { capture("design", pages: 6) }
+
+    // The same screens with the phone in Dark mode, and with large text.
+    func testTonightDark() { capture("tonight", pages: 2, dark: true) }
+    func testAssistantDark() { capture("assistant", pages: 2, dark: true) }
+    func testConnectionsDark() { capture("connections", pages: 2, dark: true) }
+    func testDeviceDark() { capture("device", pages: 2, dark: true) }
+    func testUnlinkedDark() { capture("unlinked", dark: true) }
+    func testProfileDark() { capture("profile", pages: 2, dark: true) }
+    func testSetupVoiceDark() { capture("setup2", dark: true) }
+    func testTonightLargeText() { capture("tonight", pages: 2, text: "UICTContentSizeCategoryAccessibilityXL") }
+    func testUnlinkedLargeText() { capture("unlinked", text: "UICTContentSizeCategoryAccessibilityXL") }
 }

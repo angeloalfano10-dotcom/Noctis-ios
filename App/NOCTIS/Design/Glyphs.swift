@@ -63,20 +63,62 @@ struct GlyphShape: Shape {
     }
 }
 
-/// An icon, drawn with the app's thin round line. It grows a little with Dynamic Type and is hidden from VoiceOver:
-/// whatever it sits beside carries the words.
+extension GlyphData.Name {
+    /// The SF Symbol that stands for it. Only the device has none: it is NOCTIS's own shape, drawn with its path.
+    var symbol: String? {
+        switch self {
+        case .back: return "chevron.left"
+        case .chevron: return "chevron.right"
+        case .close: return "xmark"
+        case .plus: return "plus"
+        case .check: return "checkmark"
+        case .calendar: return "calendar"
+        case .mail: return "envelope"
+        case .voice: return "waveform"
+        case .moon: return "moon.stars"
+        case .device: return nil
+        case .person: return "person"
+        case .people: return "person.2"
+        case .sun: return "sun.max"
+        case .pin: return "mappin.and.ellipse"
+        case .trash: return "trash"
+        case .eye: return "eye"
+        case .eyeOff: return "eye.slash"
+        case .link: return "link"
+        case .shield: return "checkmark.shield"
+        case .info: return "info.circle"
+        case .refresh: return "arrow.clockwise"
+        case .signOut: return "rectangle.portrait.and.arrow.right"
+        case .lock: return "lock"
+        case .quote: return "quote.opening"
+        case .send: return "paperplane"
+        case .wifi: return "wifi"
+        }
+    }
+}
+
+/// An icon: an SF Symbol, so it sits with the system's own and follows the text size, or for the device NOCTIS's own shape.
+/// It is hidden from VoiceOver: whatever it sits beside carries the words.
 struct Glyph: View {
     let name: GlyphData.Name
     var size: CGFloat = 22
-    var color: Color = Ink.cream
+    var color: Color = Ink.primary
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
         let side = size * min(scale, 1.5)
-        GlyphShape(name: name)
-            .stroke(color, style: StrokeStyle(lineWidth: GlyphData.strokeWidth * side / GlyphData.gridSize, lineCap: .round, lineJoin: .round))
-            .frame(width: side, height: side)
-            .accessibilityHidden(true)
+        Group {
+            if let symbol = name.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: side * 0.86, weight: .medium))
+                    .foregroundStyle(color)
+            } else {
+                GlyphShape(name: name)
+                    .stroke(color, style: StrokeStyle(lineWidth: GlyphData.strokeWidth * side / GlyphData.gridSize * 1.1, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
 }
 
@@ -120,7 +162,7 @@ enum GlyphImage {
             let cg = ctx.cgContext
             cg.scaleBy(x: points / GlyphData.gridSize, y: points / GlyphData.gridSize)
             cg.setStrokeColor(UIColor.black.cgColor)
-            cg.setLineWidth(GlyphData.strokeWidth)
+            cg.setLineWidth(GlyphData.strokeWidth * 1.15)
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             cg.addPath((GlyphCache.paths[name] ?? Path()).cgPath)

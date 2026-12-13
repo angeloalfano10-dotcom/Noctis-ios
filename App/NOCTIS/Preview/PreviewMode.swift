@@ -45,17 +45,18 @@ extension EnvironmentValues {
     }
 }
 
-/// The strip across the top of every screen while the preview is on.
+/// The pill that says "this is not real" on every screen while the preview is on: above the tab bar on the tabs, under the
+/// status bar on the screens before them.
 struct PreviewBanner: View {
     @Environment(\.preview) private var preview
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Ink.amber).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text("Preview, sample data").noctis(.small, .amber)
+            Circle().fill(Ink.accent).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text("Preview, sample data").noctis(.small, .primary)
             Spacer(minLength: 8)
             Button { preview.leave() } label: {
-                Text("Leave").noctis(.label)
+                Text("Leave").noctis(.eyebrow, .accent)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
                     .contentShape(Capsule())
@@ -63,18 +64,20 @@ struct PreviewBanner: View {
             .buttonStyle(PressStyle())
             .accessibilityLabel("Leave preview")
         }
-        .padding(.leading, Metric.margin)
-        .padding(.trailing, Metric.margin - 8)
-        .frame(minHeight: 44)
-        .background(Ink.night.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { Hairline() }
+        .padding(.leading, 18)
+        .padding(.trailing, 4)
+        .frame(minHeight: 46)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Ink.separator, lineWidth: 0.5))
+        .padding(.horizontal, Metric.margin)
+        .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
     }
 }
 
-/// Whichever strip says "this is not real": the preview's, or in a debug build the demo's. The pages of a tab carry it inside their
-/// own pinned header, because a TabView's pages don't make room for a strip placed around the TabView (it covered the avatar
-/// and so the way to the profile). Every other screen gets it from the root.
+/// Whichever pill says "this is not real": the preview's, or in a debug build the demo's. The pages of a tab carry it themselves,
+/// above the tab bar, because a TabView's pages don't make room for a strip placed around the TabView. Every other screen
+/// gets it from the root.
 struct SampleBanner: View {
     @Environment(\.preview) private var preview
 
@@ -98,7 +101,7 @@ struct LookAround: View {
     var body: some View {
         if !preview.isOn {
             VStack(alignment: .leading, spacing: 10) {
-                Text("No NOCTIS with you?").noctis(.small, .muted)
+                Text("No NOCTIS with you?").noctis(.small, .secondary)
                 SmallPill(title: "Look around with sample data") { preview.start() }
                     .accessibilityHint("Opens the app with invented people and plans. Nothing is sent or saved.")
             }

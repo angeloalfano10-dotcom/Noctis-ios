@@ -1,18 +1,16 @@
 import SwiftUI
 import NoctisCore
 
-/// A round mark that is filled when the choice is the one picked.
+/// A round mark that is filled with a tick when the choice is the one picked.
 struct Radio: View {
     let on: Bool
 
     var body: some View {
-        ZStack {
-            Circle().fill(on ? Ink.amber : Ink.control)
-            if on { Glyph(name: .check, size: 15, color: Ink.buttonInk) }
-        }
-        .frame(width: 24, height: 24)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: on)
-        .accessibilityHidden(true)
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .font(.title3)
+            .foregroundStyle(on ? Ink.accent : Ink.tertiary)
+            .symbolEffect(.bounce, value: on)
+            .accessibilityHidden(true)
     }
 }
 
@@ -41,7 +39,7 @@ struct PersonalityPicker: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             ForEach(Personality.allCases) { p in
                 let on = p == selected
                 Button {
@@ -51,24 +49,24 @@ struct PersonalityPicker: View {
                 } label: {
                     Tile(selected: on) {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .center, spacing: 12) {
+                            HStack(alignment: .top, spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.rawValue).noctis(.headline)
-                                    Text(Self.summary(p)).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                                    Text(Self.summary(p)).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer(minLength: 8)
                                 Radio(on: on)
                             }
-                            HStack(alignment: .top, spacing: 8) {
-                                Glyph(name: .quote, size: 16, color: on ? Ink.dawn : Ink.ash)
-                                Text(Self.sample(p, name: name))
-                                    .noctis(.small, on ? .dawn : .muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                            // How it sounds, as NOCTIS would say it.
+                            Text(Self.sample(p, name: name))
+                                .noctis(.small, on ? .primary : .secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(on ? Ink.accent.opacity(0.14) : Ink.fill,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous)
-                        .strokeBorder(Ink.amber, lineWidth: on ? 1.5 : 0))
                 }
                 .buttonStyle(PressStyle(scale: 0.985))
                 .accessibilityElement(children: .ignore)
@@ -98,29 +96,27 @@ struct VoicePicker: View {
         Tile(padding: 0) {
             VStack(spacing: 0) {
                 ForEach(Voice.allCases) { v in
-                    if v != Voice.allCases.first { Hairline().padding(.leading, Metric.rowPadding + 50) }
+                    if v != Voice.allCases.first { Hairline().padding(.leading, Metric.rowInset) }
                     Button {
                         guard v != selected else { return }
                         Haptics.selection()
                         onPick(v)
                     } label: {
                         HStack(spacing: 14) {
-                            Glyph(name: .voice, size: 19, color: v == selected ? Ink.amber : Ink.muted)
-                                .frame(width: 36, height: 36)
-                                .background(Circle().fill(v == selected ? Ink.amber.opacity(0.16) : Ink.control))
+                            Glyph(name: .voice, size: 23, color: v == selected ? Ink.accent : Ink.secondary).frame(width: 30)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(v.rawValue).noctis(.label)
-                                Text(Self.detail(v)).noctis(.small, .muted)
+                                Text(Self.detail(v)).noctis(.small, .secondary)
                             }
                             Spacer(minLength: 8)
                             Radio(on: v == selected)
                         }
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 10)
                         .padding(.horizontal, Metric.rowPadding)
-                        .frame(minHeight: 60)
+                        .frame(minHeight: 56)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(PressStyle(scale: 0.99))
+                    .buttonStyle(RowPressStyle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(v.rawValue), \(Self.detail(v))")
                     .accessibilityAddTraits(v == selected ? [.isButton, .isSelected] : .isButton)

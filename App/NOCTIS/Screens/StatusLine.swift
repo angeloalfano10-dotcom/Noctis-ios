@@ -5,6 +5,8 @@ import NoctisCore
 struct StatusLine: View {
     @Environment(AppModel.self) private var model
     var centered = false
+    /// Set in white, for the night window.
+    var onNight = false
 
     private var condition: StatusDot.Condition {
         switch model.reach {
@@ -23,10 +25,16 @@ struct StatusLine: View {
         }
     }
 
+    private var textRole: InkRole {
+        let lit = model.reach == .online
+        if onNight { return lit ? .night : .nightSecondary }
+        return lit ? .primary : .secondary
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            StatusDot(condition: condition)
-            Text(text).noctis(.small, model.reach == .online ? .cream : .muted)
+            StatusDot(condition: condition, onNight: onNight)
+            Text(text).noctis(.small, textRole)
         }
         .frame(maxWidth: centered ? .infinity : nil, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .combine)
@@ -45,7 +53,7 @@ struct PendingNote: View {
         HStack(spacing: 10) {
             StatusDot(condition: .working)
             Text("Saved on this phone. It reaches NOCTIS when it’s back online.")
-                .noctis(.small, .muted)
+                .noctis(.small, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

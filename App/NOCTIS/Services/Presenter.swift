@@ -26,8 +26,6 @@ struct SafariView: UIViewControllerRepresentable {
         let configuration = SFSafariViewController.Configuration()
         configuration.entersReaderIfAvailable = false
         let controller = SFSafariViewController(url: url, configuration: configuration)
-        controller.preferredBarTintColor = UIColor(Ink.night)
-        controller.preferredControlTintColor = UIColor(Ink.amber)
         controller.dismissButtonStyle = .close
         controller.delegate = context.coordinator
         return controller

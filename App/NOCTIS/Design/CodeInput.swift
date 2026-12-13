@@ -82,17 +82,16 @@ struct CodeInput: View {
         let digit = filled ? String(code[code.index(code.startIndex, offsetBy: i)]) : ""
         return ZStack {
             DomeShape()
-                .fill(filled ? Ink.cream : Ink.control)
+                .fill(filled ? Ink.primary : Ink.card)
             DomeShape()
-                .stroke(isNext ? Ink.amber : (phase == .failed ? Ink.error.opacity(0.8) : Ink.hair), lineWidth: isNext ? 2 : 1)
+                .stroke(isNext ? Ink.accent : (phase == .failed ? Ink.red : Ink.separator), lineWidth: isNext ? 2.5 : 1)
             Text(digit)
-                .noctis(.code, .buttonInk, tabular: true)
+                .noctis(.code, .custom(Color(uiColor: .systemBackground)), tabular: true)
                 .scaleEffect(filled ? 1 : 0.6)
                 .opacity(filled ? 1 : 0)
         }
         .aspectRatio(0.82, contentMode: .fit)
         .frame(maxWidth: .infinity)
-        .shadow(color: filled ? Ink.cream.opacity(0.22) : .clear, radius: 12)
         .opacity(phase == .working && filled && breathing ? 0.55 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: filled)
         .animation(.easeOut(duration: 0.15), value: isNext)

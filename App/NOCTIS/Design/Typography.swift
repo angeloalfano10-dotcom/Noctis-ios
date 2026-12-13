@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Manrope, the one typeface. Five fixed weights cut from the variable font (see Tools/fonts), picked by name.
+/// Manrope, which now sets one thing only: the "offhours" wordmark. Everything else is the system font, so Dynamic Type, Bold
+/// Text and the user's language behave the way they do in every other app. Five fixed weights are cut from the variable font
+/// (see Tools/fonts) and picked by name.
 enum ManropeWeight: CaseIterable {
     case regular, medium, semibold, bold, extrabold
 
@@ -14,48 +16,40 @@ enum ManropeWeight: CaseIterable {
         }
     }
 
-    /// One step heavier, for Bold Text in Settings.
-    var heavier: ManropeWeight {
-        switch self {
-        case .regular: return .semibold
-        case .medium: return .semibold
-        case .semibold: return .bold
-        case .bold, .extrabold: return .extrabold
-        }
-    }
-
     static let fileNames = allCases.map { $0.fontName + ".ttf" }
 }
 
-/// One step of the type scale. Sizes and spacing are the Android app's (and the site's): tight headings, calm body.
+/// One step of the type scale: one of the system's text styles, so it grows and shrinks with the reader's text size. The
+/// weights are Regular up to Bold; the thin ones are hard to read at night and never used.
 struct TypeSpec {
-    let size: CGFloat
-    let weight: ManropeWeight
-    /// In em: -0.05 means a twentieth of the size, tighter.
-    let tracking: CGFloat
-    /// Line height in points at the base size. Nil keeps the font's own.
-    let lineHeight: CGFloat?
-    /// The system style whose Dynamic Type curve this follows.
     let style: Font.TextStyle
-    /// Large headings stop growing at this multiple of their size (the page would stop being readable); reading text never does.
-    let maxScale: CGFloat
+    var weight: Font.Weight = .regular
+    /// Rounded is SF Pro's friendlier cut, used for the big numerals and greetings, which echo the round eyes.
+    var design: Font.Design = .default
 
-    static let display = TypeSpec(size: 44, weight: .bold, tracking: -0.035, lineHeight: 47, style: .largeTitle, maxScale: 1.45)
-    static let title = TypeSpec(size: 30, weight: .bold, tracking: -0.025, lineHeight: 35, style: .title, maxScale: 1.6)
-    static let headline = TypeSpec(size: 21, weight: .semibold, tracking: -0.015, lineHeight: 26, style: .title3, maxScale: 2.0)
-    static let body = TypeSpec(size: 16, weight: .regular, tracking: -0.01, lineHeight: 23, style: .body, maxScale: 99)
-    static let small = TypeSpec(size: 14, weight: .regular, tracking: -0.005, lineHeight: 20, style: .footnote, maxScale: 99)
-    static let label = TypeSpec(size: 15, weight: .semibold, tracking: -0.01, lineHeight: 20, style: .subheadline, maxScale: 99)
-    static let eyebrow = TypeSpec(size: 14, weight: .semibold, tracking: -0.005, lineHeight: 18, style: .footnote, maxScale: 99)
-    static let button = TypeSpec(size: 16, weight: .semibold, tracking: -0.01, lineHeight: 20, style: .body, maxScale: 1.8)
-    static let mark = TypeSpec(size: 19, weight: .bold, tracking: -0.035, lineHeight: nil, style: .title3, maxScale: 1.3)
-    static let big = TypeSpec(size: 56, weight: .semibold, tracking: -0.03, lineHeight: 58, style: .largeTitle, maxScale: 1.3)
-    static let code = TypeSpec(size: 30, weight: .bold, tracking: 0, lineHeight: nil, style: .title, maxScale: 1.4)
+    var font: Font { Font.system(style, design: design, weight: weight) }
 
-    /// Manrope's own line height (hhea ascent 2132, descent 600, on 2000 units).
-    static let naturalLine: CGFloat = 1.366
-
-    func scaled(_ size: CGFloat) -> CGFloat { min(size, self.size * maxScale) }
+    /// The first line of a screen that welcomes: 34 pt at the default size.
+    static let display = TypeSpec(style: .largeTitle, weight: .bold, design: .rounded)
+    /// The greeting inside the night window: 28 pt at the default size.
+    static let hero = TypeSpec(style: .title, weight: .bold, design: .rounded)
+    /// The heading of a sheet, or of a short explanation.
+    static let title = TypeSpec(style: .title2, weight: .bold)
+    /// The heading above a group of rows.
+    static let section = TypeSpec(style: .title3, weight: .semibold)
+    static let headline = TypeSpec(style: .headline, weight: .semibold)
+    static let body = TypeSpec(style: .body)
+    /// A row's name, or a person's.
+    static let label = TypeSpec(style: .body)
+    /// The second line of a row, and short explanations.
+    static let small = TypeSpec(style: .subheadline)
+    /// The small print under a group.
+    static let footnote = TypeSpec(style: .footnote)
+    static let eyebrow = TypeSpec(style: .subheadline, weight: .semibold)
+    static let button = TypeSpec(style: .body, weight: .semibold)
+    static let big = TypeSpec(style: .largeTitle, weight: .semibold, design: .rounded)
+    /// A digit of the code NOCTIS reads out.
+    static let code = TypeSpec(style: .title, weight: .bold, design: .rounded)
 }
 
 struct NoctisTextStyle: ViewModifier {
@@ -63,70 +57,36 @@ struct NoctisTextStyle: ViewModifier {
     let role: InkRole
     let tabular: Bool
 
-    @Environment(\.legibilityWeight) private var legibility
-    @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric private var scaledSize: CGFloat
-
-    init(_ spec: TypeSpec, role: InkRole, tabular: Bool) {
-        self.spec = spec
-        self.role = role
-        self.tabular = tabular
-        _scaledSize = ScaledMetric(wrappedValue: spec.size, relativeTo: spec.style)
-    }
-
     func body(content: Content) -> some View {
-        let size = spec.scaled(scaledSize)
-        let weight = legibility == .bold ? spec.weight.heavier : spec.weight
-        let natural = size * TypeSpec.naturalLine
-        let target = spec.lineHeight.map { $0 / spec.size * size } ?? natural
-        let font: Font = tabular ? Font.custom(weight.fontName, fixedSize: size).monospacedDigit() : Font.custom(weight.fontName, fixedSize: size)
         content
-            .font(font)
-            .tracking(spec.tracking * size)
-            .lineSpacing(target - natural)
-            .foregroundStyle(role.style(highContrast: contrast == .increased))
+            .font(tabular ? spec.font.monospacedDigit() : spec.font)
+            .foregroundStyle(role.color)
     }
 }
 
 extension View {
-    /// Sets text in a step of the type scale, in an ink.
-    func noctis(_ spec: TypeSpec, _ role: InkRole = .cream, tabular: Bool = false) -> some View {
-        modifier(NoctisTextStyle(spec, role: role, tabular: tabular))
+    /// Sets text in a step of the type scale, in a colour.
+    func noctis(_ spec: TypeSpec, _ role: InkRole = .primary, tabular: Bool = false) -> some View {
+        modifier(NoctisTextStyle(spec: spec, role: role, tabular: tabular))
     }
 }
 
-/// A heading with one phrase in the sun gradient, the way the site does "out loud." Reads as one heading to VoiceOver.
-///
-/// The two phrases are separate lines of text, and a line of text on its own keeps the font's tall natural height, so the
-/// space between them is pulled in to the type scale's line height.
-struct SunHeadline: View {
-    let before: String
-    let sun: String
+/// The heading of a sheet or of an explanation: plain text, in the title style. Reads as a heading to VoiceOver.
+struct PageHeading: View {
+    let text: String
     var spec: TypeSpec = .title
-    @ScaledMetric private var scaled: CGFloat
+    var role: InkRole = .primary
 
-    init(before: String, sun: String, spec: TypeSpec = .title) {
-        self.before = before
-        self.sun = sun
+    init(_ text: String, spec: TypeSpec = .title, role: InkRole = .primary) {
+        self.text = text
         self.spec = spec
-        _scaled = ScaledMetric(wrappedValue: spec.size, relativeTo: spec.style)
-    }
-
-    /// Negative: how much closer the second line sits than the font would put it.
-    private var pull: CGFloat {
-        guard let line = spec.lineHeight else { return 0 }
-        let size = spec.scaled(scaled)
-        return line / spec.size * size - size * TypeSpec.naturalLine
+        self.role = role
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: before.isEmpty ? 0 : pull) {
-            if !before.isEmpty { Text(before).noctis(spec) }
-            Text(sun).noctis(spec, .sun)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(before.isEmpty ? sun : "\(before) \(sun)")
-        .accessibilityAddTraits(.isHeader)
+        Text(text)
+            .noctis(spec, role)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }

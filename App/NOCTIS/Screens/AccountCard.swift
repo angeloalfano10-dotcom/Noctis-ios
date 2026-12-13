@@ -38,18 +38,18 @@ struct AccountCard<Extra: View>: View {
     }
 
     private var glyphBox: some View {
-        Glyph(name: glyph, size: 22, color: Ink.cream)
+        Glyph(name: glyph, size: 22, color: Ink.accent)
             .frame(width: 44, height: 44)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.control))
+            .background(Ink.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func words(oneLine: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(toolkit.title).noctis(.label)
             if oneLine {
-                Text(subtitle).noctis(.small, .muted).lineLimit(1).truncationMode(.middle).fixedSize(horizontal: true, vertical: false)
+                Text(subtitle).noctis(.small, .secondary).lineLimit(1).truncationMode(.middle).fixedSize(horizontal: true, vertical: false)
             } else {
-                Text(subtitle).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -85,7 +85,7 @@ struct AccountCard<Extra: View>: View {
                         Spacer(minLength: 0)
                     }
                 }
-                Text(why).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                Text(why).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
                 if let error { Notice(text: error, kind: .error) }
                 extra
             }
@@ -101,7 +101,7 @@ struct AccountCard<Extra: View>: View {
             }
         }
         .fullScreenCover(item: $web, onDismiss: { model.signInSheetClosed() }) { link in
-            SafariView(url: link.url) { web = nil }.ignoresSafeArea().background(Ink.night)
+            SafariView(url: link.url) { web = nil }.ignoresSafeArea().background(Ink.page)
         }
         .confirmationDialog("Disconnect \(toolkit.title)?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { disconnect() }
@@ -171,23 +171,20 @@ struct GoogleExplainer: View {
 
     var body: some View {
         ZStack {
-            Ink.night.ignoresSafeArea()
+            Ink.page.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {
                         GoogleG(size: 22)
-                        Text("Connect \(toolkit.title)").noctis(.label, .muted)
+                        Text("Connect \(toolkit.title)").noctis(.label, .secondary)
                     }
-                    Text("Google may show a warning first")
-                        .noctis(.title)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                    PageHeading("Google may show a warning first")
                     Text("NOCTIS’s connection to Google is still going through Google’s review, so the next page may say Google hasn’t verified this app. That’s expected. Tap Advanced, then the link at the bottom, to carry on.")
-                        .noctis(.body, .muted)
+                        .noctis(.body, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(asks).noctis(.body, .muted).fixedSize(horizontal: false, vertical: true)
+                    Text(asks).noctis(.body, .secondary).fixedSize(horizontal: false, vertical: true)
                     Text("You can disconnect any time, here or in your Google account.")
-                        .noctis(.small, .muted)
+                        .noctis(.small, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     VStack(spacing: 4) {
                         PillButton(title: "Continue", action: onContinue)
@@ -203,7 +200,5 @@ struct GoogleExplainer: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Ink.night)
-        .preferredColorScheme(.dark)
     }
 }

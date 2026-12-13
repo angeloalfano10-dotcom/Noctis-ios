@@ -13,35 +13,40 @@ struct DesignGallery: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 36) {
+            VStack(alignment: .leading, spacing: 32) {
                 OffhoursMark().padding(.top, 8)
                 group("Type") {
-                    SunHeadline(before: "Own your", sun: "off hours.", spec: .display)
+                    Text("Own your off hours.").noctis(.display)
                     Text("A title looks like this").noctis(.title)
+                    Text("A section heading").noctis(.section)
                     Text("A headline, for a card").noctis(.headline)
-                    Text("Body text is calm and sits at sixteen points, with room to breathe between its lines.").noctis(.body, .muted)
-                    Text("Small text for the second line of a row").noctis(.small, .muted)
-                    Text("A label, for a button or a name").noctis(.label)
-                    Text("21:14 · 2 of 5 · 0123456789").noctis(.label, .muted, tabular: true)
+                    Text("Body text is the system’s own, at seventeen points, with room to breathe between its lines.").noctis(.body, .secondary)
+                    Text("Small text for the second line of a row").noctis(.small, .secondary)
+                    Text("The small print under a group of rows").noctis(.footnote, .secondary)
+                    Text("9:14 PM · 2 of 5 · 0123456789").noctis(.label, .secondary, tabular: true)
                 }
                 group("Colour") { swatches }
                 group("NOCTIS") {
-                    HStack(spacing: 16) {
-                        DeviceView(mood: .rest, interactive: false, bloom: 0.4).frame(maxWidth: .infinity)
-                        DeviceView(mood: .think, interactive: false, bloom: 0.4, seed: 3).frame(maxWidth: .infinity)
-                        DeviceView(mood: .sleep, interactive: false, bloom: 0.2, seed: 5).frame(maxWidth: .infinity)
+                    NightWindow {
+                        HStack(spacing: 12) {
+                            DeviceView(mood: .rest, interactive: false, bloom: 0.5).frame(maxWidth: .infinity)
+                            DeviceView(mood: .think, interactive: false, bloom: 0.5, seed: 3).frame(maxWidth: .infinity)
+                            DeviceView(mood: .sleep, interactive: false, bloom: 0.3, seed: 5).frame(maxWidth: .infinity)
+                        }
+                        .padding(20)
                     }
                     HStack(spacing: 24) {
-                        EyesLoader(width: 56, color: Ink.cream)
-                        EyeDots(color: Ink.amber, dot: 10)
-                        Glyph(name: .moon, size: 28, color: Ink.dawn)
-                        Glyph(name: .voice, size: 28, color: Ink.dawn)
-                        Glyph(name: .link, size: 28, color: Ink.dawn)
-                        Glyph(name: .device, size: 28, color: Ink.dawn)
+                        EyesLoader(width: 56, color: Ink.primary)
+                        EyeDots(color: Ink.accent, dot: 10)
+                        Glyph(name: .moon, size: 28, color: Ink.accent)
+                        Glyph(name: .voice, size: 28, color: Ink.accent)
+                        Glyph(name: .link, size: 28, color: Ink.accent)
+                        Glyph(name: .device, size: 28, color: Ink.accent)
                     }
                 }
                 group("Buttons") {
-                    PillButton(title: "Continue with Google", icon: .google) {}
+                    PillButton(title: "Continue") {}
+                    PillButton(title: "Continue with Google", kind: .light, icon: .google) {}
                     PillButton(title: "Continue with email", kind: .secondary, icon: .glyph(.mail)) {}
                     PillButton(title: "Unlink NOCTIS", kind: .destructive) {}
                     PillButton(title: "Working", busy: true) {}
@@ -55,7 +60,7 @@ struct DesignGallery: View {
                 group("Fields") {
                     NoctisField(title: "First name", text: $text, tag: Tag.plain, focus: $focus, prompt: "What NOCTIS calls you")
                     NoctisField(title: "Password", text: $secret, tag: Tag.secret, focus: $focus, prompt: "Your password", secure: true)
-                    Segmented(items: ["One sentence", "Short", "More detail"], selection: $choice)
+                    Segmented(items: ["One sentence", "Short", "More detail"], selection: $choice, title: "Answer length")
                 }
                 group("Code") { CodeStates() }
                 group("State") {
@@ -73,14 +78,14 @@ struct DesignGallery: View {
                     Tile(padding: 0) {
                         VStack(spacing: 0) {
                             RowItem(glyph: .calendar, title: "Google Calendar", detail: "sam@example.com") { Chevron() }
-                            Hairline().padding(.leading, Metric.rowPadding + 52)
+                            Hairline().padding(.leading, Metric.rowInset)
                             RowItem(glyph: .mail, title: "Gmail", detail: "Not connected") { Chevron() }
-                            Hairline().padding(.leading, Metric.rowPadding + 52)
-                            RowItem(glyph: .trash, glyphTint: Ink.error, title: "Delete account and data", tone: .error)
+                            Hairline().padding(.leading, Metric.rowInset)
+                            RowItem(glyph: .trash, glyphTint: Ink.red, title: "Delete account and data", tone: .error)
                         }
                     }
                     Tile(selected: true) {
-                        Text("A selected card is a shade lighter.").noctis(.label)
+                        Text("A chosen card has an amber edge.").noctis(.label)
                     }
                     HStack {
                         Avatar(initial: "Sam", size: 44)
@@ -92,7 +97,7 @@ struct DesignGallery: View {
             .padding(.horizontal, Metric.margin)
             .padding(.bottom, 40)
         }
-        .background { PageBackground() }
+        .background(Ink.page)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -104,14 +109,14 @@ struct DesignGallery: View {
     private func label<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 8) {
             content()
-            Text(title).noctis(.small, .muted)
+            Text(title).noctis(.small, .secondary)
         }
     }
 
     private var swatches: some View {
         let colours: [(String, Color)] = [
-            ("Night", Ink.night), ("Tile", Ink.tile), ("Pebble", Ink.pebble), ("Cream", Ink.cream),
-            ("Muted", Ink.muted), ("Amber", Ink.amber), ("Dawn", Ink.dawn), ("Error", Ink.error),
+            ("Page", Ink.page), ("Card", Ink.card), ("Fill", Ink.fill), ("Accent", Ink.accent),
+            ("Night", Ink.night), ("Sky", Ink.sky), ("Lamp", Ink.lamp), ("Red", Ink.red),
         ]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], alignment: .leading, spacing: 10) {
             ForEach(colours, id: \.0) { item in
@@ -119,8 +124,8 @@ struct DesignGallery: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(item.1)
                         .frame(height: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.hair, lineWidth: 1))
-                    Text(item.0).noctis(.small, .muted)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.separator, lineWidth: 1))
+                    Text(item.0).noctis(.small, .secondary)
                 }
             }
         }

@@ -16,11 +16,10 @@ struct AssistantTab: View {
     private var trimmedAbout: String { about.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        TabPage {
-            VStack(alignment: .leading, spacing: 14) {
-                PageTitle(before: "Make it", sun: "yours.",
-                          detail: model.linked ? "Changes reach NOCTIS right away and start from your next conversation."
-                                               : "Saved on this phone. They reach NOCTIS once it’s linked.")
+        TabPage(title: "Assistant") {
+            VStack(alignment: .leading, spacing: 12) {
+                PageIntro(model.linked ? "Changes reach NOCTIS right away and start from your next conversation."
+                                       : "Saved on this phone. They reach NOCTIS once it’s linked.")
                 if model.hasPendingChanges { PendingNote() }
             }
 
@@ -40,18 +39,15 @@ struct AssistantTab: View {
                         model.saveAi(next, confirm: "Voice set to \(v.rawValue). It starts next conversation")
                     }
                     if let remote = model.remote, !remote.voiceConsole {
-                        Text("NOCTIS can’t switch voices at the moment, so it keeps its current one. Your choice is saved.")
-                            .noctis(.small, .muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 4)
+                        Footnote("NOCTIS can’t switch voices at the moment, so it keeps its current one. Your choice is saved.")
                     }
                 }
             }
 
             LabeledSection("Answers") {
                 VStack(alignment: .leading, spacing: 10) {
-                    Segmented(items: AnswerLength.allCases.map(\.title), selection: lengthSelection)
-                    Text(lengthHint).noctis(.small, .muted).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+                    Segmented(items: AnswerLength.allCases.map(\.title), selection: lengthSelection, title: "Answer length")
+                    Footnote(lengthHint)
                 }
             }
 
@@ -74,9 +70,9 @@ struct AssistantTab: View {
                     Tile(padding: 0) {
                         VStack(spacing: 0) {
                             ForEach(Array(TrySaying.all.enumerated()), id: \.offset) { index, phrase in
-                                if index > 0 { Hairline().padding(.leading, Metric.rowPadding + 26) }
-                                HStack(alignment: .top, spacing: 10) {
-                                    Glyph(name: .quote, size: 16, color: Ink.dawn).padding(.top, 3)
+                                if index > 0 { Hairline().padding(.leading, Metric.rowPadding + 28) }
+                                HStack(alignment: .top, spacing: 12) {
+                                    Glyph(name: .quote, size: 16, color: Ink.accent).frame(width: 16).padding(.top, 4)
                                     Text(phrase).noctis(.body).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
                                 }
@@ -86,10 +82,7 @@ struct AssistantTab: View {
                             }
                         }
                     }
-                    Text("Hold NOCTIS’s face, double-tap it, or say “Hey Willow” first.")
-                        .noctis(.small, .muted)
-                        .padding(.horizontal, 4)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Footnote("Hold NOCTIS’s face, double-tap it, or say “Hey Willow” first.")
                 }
             }
         }
@@ -126,10 +119,7 @@ struct AssistantTab: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
-            Text("NOCTIS keeps this in mind when it helps, and never reads it out unprompted. It’s shared with NOCTIS’s assistant service to answer you.")
-                .noctis(.small, .muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+            Footnote("NOCTIS keeps this in mind when it helps, and never reads it out unprompted. It’s shared with NOCTIS’s assistant service to answer you.")
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: changed)
     }

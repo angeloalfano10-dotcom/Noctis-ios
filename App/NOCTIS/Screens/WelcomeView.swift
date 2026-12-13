@@ -17,7 +17,7 @@ struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            PageBackground()
+            NightSky(strength: 2.2).ignoresSafeArea()
             GeometryReader { geo in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +25,7 @@ struct WelcomeView: View {
                             .padding(.top, 12)
                             .opacity(arrived ? 1 : 0)
                         Spacer(minLength: 12)
-                        DeviceView(wakeUp: true)
+                        DeviceView(wakeUp: true, bloom: 0.6)
                             .frame(width: deviceWidth(in: geo.size))
                             .frame(maxWidth: .infinity)
                             .scaleEffect(arrived || reduceMotion ? 1 : 0.94)
@@ -44,6 +44,7 @@ struct WelcomeView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $showEmail) { EmailSheet().toasts() }
         .onAppear {
             guard !arrived else { return }
@@ -58,14 +59,17 @@ struct WelcomeView: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                EyeDots(color: Ink.cream, dot: 7)
+                EyeDots(color: .white, dot: 7)
                 TimelineView(.everyMinute) { timeline in
-                    Text(Words.nowLine(at: adjustNow(timeline.date))).noctis(.label, .muted, tabular: true)
+                    Text(Words.nowLine(at: adjustNow(timeline.date))).noctis(.small, .nightSecondary, tabular: true)
                 }
             }
-            SunHeadline(before: "Own your", sun: "off hours.", spec: .display)
+            Text("Own your off hours.")
+                .noctis(.display, .night)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text("Set up NOCTIS, choose how it talks to you, and connect your calendar and email. Then put your phone to bed in another room.")
-                .noctis(.body, .muted)
+                .noctis(.body, .nightSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -74,14 +78,11 @@ struct WelcomeView: View {
         VStack(spacing: 10) {
             if let notice { Notice(text: notice.text, kind: notice.kind).padding(.bottom, 2) }
             if model.appleSignInEnabled {
-                PillButton(title: "Continue with Apple", kind: .primary, icon: .apple, busy: busy == .apple) { start(.apple) }
-                    .disabled(busy != nil)
-                PillButton(title: "Continue with Google", kind: .secondary, icon: .google, busy: busy == .google) { start(.google) }
-                    .disabled(busy != nil)
-            } else {
-                PillButton(title: "Continue with Google", kind: .primary, icon: .google, busy: busy == .google) { start(.google) }
+                PillButton(title: "Continue with Apple", kind: .light, icon: .apple, busy: busy == .apple) { start(.apple) }
                     .disabled(busy != nil)
             }
+            PillButton(title: "Continue with Google", kind: .light, icon: .google, busy: busy == .google) { start(.google) }
+                .disabled(busy != nil)
             PillButton(title: "Continue with email", kind: .secondary, icon: .glyph(.mail)) {
                 notice = nil
                 showEmail = true
@@ -90,7 +91,7 @@ struct WelcomeView: View {
             HStack(spacing: 4) {
                 PillButton(title: "Use without an account", kind: .quiet, fills: false) { model.continueAsGuest() }
                     .disabled(busy != nil)
-                Text("·").noctis(.small, .ash).accessibilityHidden(true)
+                Text("·").noctis(.small, .secondary).accessibilityHidden(true)
                 PillButton(title: "Privacy", kind: .quiet, fills: false) { openURL(Legal.privacy) }
             }
             .frame(maxWidth: .infinity)
@@ -99,7 +100,7 @@ struct WelcomeView: View {
         .padding(.top, 12)
         .padding(.bottom, 6)
         .background {
-            LinearGradient(colors: [Ink.night.opacity(0), Ink.night.opacity(0.92)], startPoint: .top, endPoint: .center)
+            LinearGradient(colors: [Ink.night.opacity(0), Ink.night.opacity(0.9)], startPoint: .top, endPoint: .center)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
         }

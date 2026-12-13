@@ -39,7 +39,7 @@ struct EyesView: View {
 /// Two eyes that look from side to side: what the app shows while it waits, in place of a spinner.
 struct EyesLoader: View {
     var width: CGFloat = 64
-    var color: Color = Ink.cream
+    var color: Color = Ink.secondary
     @State private var controller = EyesController(mood: .think, seed: 3)
 
     var body: some View {
@@ -50,7 +50,7 @@ struct EyesLoader: View {
 
 /// The two small dots the site puts in front of its first line.
 struct EyeDots: View {
-    var color: Color = Ink.cream
+    var color: Color = Ink.primary
     var dot: CGFloat = 8
 
     var body: some View {

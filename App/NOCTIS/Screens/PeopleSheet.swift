@@ -28,10 +28,8 @@ struct PeopleSheet: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            SheetPage(detail: "Say “tell Maya I’m running late” and NOCTIS writes a short note from your Gmail. It only writes to people here, reads the note back and waits for your yes.",
+            SheetPage(title: "People", detail: "Say “tell Maya I’m running late” and NOCTIS writes a short note from your Gmail. It only writes to people here, reads the note back and waits for your yes.",
                       onClose: close) {
-                SunHeadline(before: "Who NOCTIS", sun: "can email.")
-            } content: {
                 people
                 addForm.id("add")
                 if !fits { Notice(text: WireBudget.tooMuch, kind: .error) }
@@ -61,7 +59,7 @@ struct PeopleSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Nobody yet").noctis(.headline)
                         Text("Add the people you message most. NOCTIS won’t write to anyone else.")
-                            .noctis(.small, .muted)
+                            .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -69,7 +67,7 @@ struct PeopleSheet: View {
                 Tile(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { index, contact in
-                            if index > 0 { Hairline().padding(.leading, Metric.rowPadding + 52) }
+                            if index > 0 { Hairline().padding(.leading, Metric.rowInset) }
                             PersonRow(contact: contact) { remove(contact) }
                                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
                         }
@@ -163,11 +161,11 @@ private struct PersonRow: View {
             Avatar(initial: contact.name, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(contact.name).noctis(.label).fixedSize(horizontal: false, vertical: true)
-                Text(contact.email).noctis(.small, .muted).lineLimit(1).truncationMode(.middle)
+                Text(contact.email).noctis(.small, .secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
             Button(action: remove) {
-                Glyph(name: .trash, size: 20, color: Ink.ash)
+                Glyph(name: .trash, size: 20, color: Ink.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

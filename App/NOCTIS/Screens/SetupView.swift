@@ -19,7 +19,7 @@ struct SetupView: View {
 
     var body: some View {
         ZStack {
-            PageBackground()
+            Ink.page.ignoresSafeArea()
             VStack(spacing: 0) {
                 topBar
                 ZStack {
@@ -59,7 +59,7 @@ struct SetupView: View {
         VStack(spacing: 10) {
             HStack {
                 Button { go(step - 1) } label: {
-                    Glyph(name: .back, size: 22, color: Ink.cream)
+                    Glyph(name: .back, size: 22, color: Ink.accent)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -69,7 +69,7 @@ struct SetupView: View {
                 .accessibilityLabel("Back")
                 .accessibilityHidden(step == 0)
                 Spacer()
-                Text("Step \(step + 1) of \(Self.steps)").noctis(.small, .muted, tabular: true)
+                Text("Step \(step + 1) of \(Self.steps)").noctis(.small, .secondary, tabular: true)
                     .accessibilityHidden(true)
             }
             StepBar(count: Self.steps, current: step)
@@ -84,15 +84,17 @@ struct SetupView: View {
     @ViewBuilder private var content: some View {
         switch step {
         case 0:
-            DeviceView(hopSignal: hop, bloom: 0.5)
-                .frame(width: 148)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-            LinkPanel(flow: flow, focus: $codeFocus) { go(1) }
+            NightWindow {
+                DeviceView(hopSignal: hop, bloom: 0.55)
+                    .frame(width: 128)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+            }
+            LinkPanel(flow: flow, focus: $codeFocus, headingSpec: .display) { go(1) }
         case 1:
-            SunHeadline(before: "How should it", sun: "talk to you?")
+            PageHeading("How should it talk to you?", spec: .display)
             Text("You can change this any time, or just ask NOCTIS to be calmer.")
-                .noctis(.body, .muted)
+                .noctis(.body, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             NoctisField(title: "What should NOCTIS call you?", text: $name, tag: NameTag.name, focus: $nameFocus,
                         prompt: "Your first name", contentType: .givenName, capitalization: .words, submitLabel: .done) { nameFocus = nil }
@@ -102,9 +104,9 @@ struct SetupView: View {
                 model.saveAi(ai, confirm: nil)
             }
         case 2:
-            SunHeadline(before: "Pick a", sun: "voice.")
+            PageHeading("Pick a voice.", spec: .display)
             Text("NOCTIS speaks in this voice from your next conversation.")
-                .noctis(.body, .muted)
+                .noctis(.body, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VoicePicker(selected: model.local.ai.voice) { v in
                 var ai = model.local.ai
@@ -112,9 +114,9 @@ struct SetupView: View {
                 model.saveAi(ai, confirm: nil)
             }
         default:
-            SunHeadline(before: "Your day,", sun: "out loud.")
+            PageHeading("Your day, out loud.", spec: .display)
             Text("Connect your calendar and email so NOCTIS can tell you what’s first and send a quick note when you ask.")
-                .noctis(.body, .muted)
+                .noctis(.body, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             AccountCard(toolkit: .calendar, why: "What’s first in the morning, and plans added by voice.", glyph: .calendar)
             AccountCard(toolkit: .gmail, why: "Short notes to people you choose, read back before sending.", glyph: .mail)
@@ -123,37 +125,31 @@ struct SetupView: View {
 
     // MARK: Bottom
 
-    @ViewBuilder private var bottomBar: some View {
-        VStack(spacing: 4) {
-            switch step {
-            case 0:
-                if model.linked && !flow.celebrating {
-                    PillButton(title: "Continue") { go(1) }
-                } else {
-                    LinkButton(flow: flow)
-                    PillButton(title: "Do this later", kind: .quiet) { go(1) }
-                }
-            case 1:
-                PillButton(title: "Continue") {
-                    saveName()
-                    go(2)
-                }
-            case 2:
-                PillButton(title: "Continue") {
-                    if model.linked { go(3) } else { finish() }
-                }
-            default:
-                PillButton(title: "Finish") { finish() }
-                PillButton(title: "Skip for now", kind: .quiet) { finish() }
+    private var bottomBar: some View {
+        SheetBar { stepButtons }
+    }
+
+    @ViewBuilder private var stepButtons: some View {
+        switch step {
+        case 0:
+            if model.linked && !flow.celebrating {
+                PillButton(title: "Continue") { go(1) }
+            } else {
+                LinkButton(flow: flow)
+                PillButton(title: "Do this later", kind: .quiet) { go(1) }
             }
-        }
-        .padding(.horizontal, Metric.margin)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
-        .background {
-            LinearGradient(colors: [Ink.night.opacity(0), Ink.night.opacity(0.94)], startPoint: .top, endPoint: .center)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
+        case 1:
+            PillButton(title: "Continue") {
+                saveName()
+                go(2)
+            }
+        case 2:
+            PillButton(title: "Continue") {
+                if model.linked { go(3) } else { finish() }
+            }
+        default:
+            PillButton(title: "Finish") { finish() }
+            PillButton(title: "Skip for now", kind: .quiet) { finish() }
         }
     }
 

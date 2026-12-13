@@ -15,15 +15,10 @@ struct DeviceTab: View {
     private var isLinking: Bool { !model.linked || flow.celebrating }
 
     var body: some View {
-        TabPage {
-            // While linking, "Link your NOCTIS." is the heading, and the device is smaller, so the six boxes for the code
-            // end above the tab bar and can be tapped without scrolling.
-            if !isLinking { SunHeadline(before: "", sun: model.boardName, spec: .title) }
-            DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop)
-                .frame(maxWidth: isLinking ? 214 : 300)
-                .frame(maxWidth: .infinity)
-                .padding(.top, isLinking ? 0 : -12)
-                .animation(.easeInOut(duration: 0.35), value: isLinking)
+        TabPage(title: "NOCTIS") {
+            // While linking, the device is smaller, so the six boxes for the code end above the tab bar and can be tapped
+            // without scrolling.
+            hero
             if isLinking {
                 VStack(alignment: .leading, spacing: 18) {
                     if let note = model.reachNote, !flow.celebrating { Notice(text: note, kind: .info) }
@@ -43,14 +38,37 @@ struct DeviceTab: View {
         }
     }
 
+    // MARK: The window
+
+    /// NOCTIS in the night: its eyes follow a finger, and a tap makes them hop.
+    private var hero: some View {
+        NightWindow {
+            VStack(spacing: 14) {
+                DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop, bloom: 0.55)
+                    .frame(maxWidth: isLinking ? 150 : 250)
+                    .animation(.easeInOut(duration: 0.35), value: isLinking)
+                if !isLinking {
+                    VStack(spacing: 6) {
+                        if model.boardName != "NOCTIS" {
+                            Text(model.boardName).noctis(.hero, .night)
+                        }
+                        StatusLine(centered: true, onNight: true)
+                    }
+                }
+            }
+            .padding(.vertical, isLinking ? 16 : 24)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     // MARK: Linked
 
     @ViewBuilder private var linkedContent: some View {
         VStack(spacing: 12) {
-            StatusLine(centered: true)
             if model.reach == .offline {
                 Text("\(model.reachNote ?? "NOCTIS isn’t answering.") NOCTIS needs to be on and connected to Wi-Fi.")
-                    .noctis(.small, .muted)
+                    .noctis(.small, .secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -104,7 +122,7 @@ struct DeviceTab: View {
             .padding(.top, 4)
     }
 
-    private var divider: some View { Hairline().padding(.leading, Metric.rowPadding + 52) }
+    private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 
     private var assistantLine: String {
         guard let remote = model.remote else { return "Unknown" }

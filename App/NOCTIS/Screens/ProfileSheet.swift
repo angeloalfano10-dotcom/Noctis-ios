@@ -19,9 +19,8 @@ struct ProfileSheet: View {
     private var person: Person? { model.person }
 
     var body: some View {
-        SheetPage(onClose: { dismiss() }) {
-            header
-        } content: {
+        SheetPage(title: "Profile", onClose: { dismiss() }) {
+            Tile { header }
             LabeledSection("Account") { account }
             LabeledSection("Privacy") { privacy }
             LabeledSection("About") { about }
@@ -59,11 +58,12 @@ struct ProfileSheet: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            Avatar(initial: person.map { $0.name.isEmpty ? $0.email : $0.name } ?? "", size: 76)
+            Avatar(initial: person.map { $0.name.isEmpty ? $0.email : $0.name } ?? "", size: 64)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).noctis(.headline).fixedSize(horizontal: false, vertical: true)
-                Text(subtitle).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
@@ -107,12 +107,12 @@ struct ProfileSheet: View {
                         tapRow(.signOut, "Sign out") { confirmSignOut = true }
                         divider
                         tapRow(.trash, "Delete account and data", detail: "Removes your account and everything here, and asks NOCTIS to forget you.",
-                               tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
+                               tone: .error, tint: Ink.red, busy: model.isDeleting) { confirmDelete = true }
                     } else {
                         tapRow(.person, "Sign in", detail: "With Google or email. Optional.") { Task { await model.signOut() } }
                         divider
                         tapRow(.trash, "Clear data on this phone", detail: "Removes everything here, and asks NOCTIS to forget you.",
-                               tone: .error, tint: Ink.error, busy: model.isDeleting) { confirmDelete = true }
+                               tone: .error, tint: Ink.red, busy: model.isDeleting) { confirmDelete = true }
                     }
                 }
             }
@@ -184,7 +184,7 @@ struct ProfileSheet: View {
             Text("NOCTIS is not a medical device. Sleep and snoring are estimates from room sensing.")
             Text("© 2026 offhours. Own your off hours.")
         }
-        .noctis(.small, .ash)
+        .noctis(.footnote, .secondary)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
@@ -193,17 +193,17 @@ struct ProfileSheet: View {
 
     // MARK: Pieces
 
-    private var divider: some View { Hairline().padding(.leading, Metric.rowPadding + 52) }
+    private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 
-    private func tapRow(_ glyph: GlyphData.Name, _ title: String, detail: String? = nil, tone: InkRole = .cream,
-                        tint: Color = Ink.dawn, trailing: Bool = false, busy: Bool = false,
+    private func tapRow(_ glyph: GlyphData.Name, _ title: String, detail: String? = nil, tone: InkRole = .primary,
+                        tint: Color = Ink.accent, trailing: Bool = false, busy: Bool = false,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
             RowItem(glyph: glyph, glyphTint: tint, title: title, detail: detail, tone: tone) {
-                if busy { EyesLoader(width: 34, color: Ink.error) } else if trailing { Chevron() }
+                if busy { EyesLoader(width: 34, color: Ink.red) } else if trailing { Chevron() }
             }
         }
-        .buttonStyle(PressStyle(scale: 0.99))
+        .buttonStyle(RowPressStyle())
         .disabled(busy)
     }
 
@@ -233,19 +233,17 @@ struct ReauthSheet: View {
     @FocusState private var focus: Tag?
 
     var body: some View {
-        SheetPage(detail: "For safety, confirm it’s you first. Then your account and everything on this phone is deleted.",
+        SheetPage(title: "Confirm it’s you", detail: "For safety, confirm it’s you first. Then your account and everything on this phone is deleted.",
                   onClose: { dismiss() }) {
-            SunHeadline(before: "Confirm", sun: "it’s you.")
-        } content: {
             VStack(alignment: .leading, spacing: 16) {
                 switch provider {
                 case .password:
                     NoctisField(title: "Password", text: $password, tag: Tag.password, focus: $focus, prompt: "Your password",
                                 secure: true, contentType: .password, submitLabel: .go, onSubmit: confirm)
                 case .google:
-                    Text("You’ll sign in with Google once more.").noctis(.body, .muted)
+                    Text("You’ll sign in with Google once more.").noctis(.body, .secondary)
                 case .apple:
-                    Text("You’ll sign in with Apple once more.").noctis(.body, .muted)
+                    Text("You’ll sign in with Apple once more.").noctis(.body, .secondary)
                 }
                 if let error { Notice(text: error, kind: .error) }
             }
@@ -313,11 +311,9 @@ struct LicencesSheet: View {
     ]
 
     var body: some View {
-        SheetPage(detail: "NOCTIS is built on open work. Thank you to the people who made it.", onClose: { dismiss() }) {
-            SunHeadline(before: "Made with", sun: "open work.")
-        } content: {
+        SheetPage(title: "Licences", detail: "NOCTIS is built on open work. Thank you to the people who made it.", onClose: { dismiss() }) {
             LabeledSection("Typeface") {
-                licenceCard(id: "manrope", title: "Manrope", detail: "The Manrope Project Authors. SIL Open Font License 1.1.", text: Licences.ofl)
+                licenceCard(id: "manrope", title: "Manrope", detail: "For the offhours wordmark. The Manrope Project Authors. SIL Open Font License 1.1.", text: Licences.ofl)
             }
             LabeledSection("Software") {
                 VStack(spacing: 12) {
@@ -336,7 +332,7 @@ struct LicencesSheet: View {
             LabeledSection("Weather") {
                 Tile {
                     Text("Forecasts and place search: Open-Meteo.com, under the Creative Commons Attribution 4.0 licence. Place names come from GeoNames.")
-                        .noctis(.small, .muted)
+                        .noctis(.small, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -357,12 +353,12 @@ struct LicencesSheet: View {
                         Chevron().rotationEffect(.degrees(isOpen ? 90 : 0))
                     }
                 }
-                .buttonStyle(PressStyle(scale: 0.99))
+                .buttonStyle(RowPressStyle())
                 .accessibilityHint(isOpen ? "Hides the full text" : "Shows the full text")
                 if isOpen {
                     Hairline()
                     Text(text)
-                        .noctis(.small, .muted)
+                        .noctis(.footnote, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(Metric.rowPadding)
                         .frame(maxWidth: .infinity, alignment: .leading)

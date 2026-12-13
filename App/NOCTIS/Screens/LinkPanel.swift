@@ -34,6 +34,8 @@ struct LinkPanel: View {
     @Environment(AppModel.self) private var model
     @Bindable var flow: LinkFlow
     var focus: FocusState<Bool>.Binding
+    /// How big the heading is: `.display` on the first-run screen, where it is the heading of the page.
+    var headingSpec: TypeSpec = .title
     let onLinked: () -> Void
 
     private var phase: CodeInput.Phase {
@@ -52,21 +54,19 @@ struct LinkPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 20) {
             if model.linked && !flow.celebrating {
-                SunHeadline(before: "Linked to", sun: model.boardName + ".")
+                PageHeading("Linked to \(model.boardName).", spec: headingSpec)
                 Text("This phone can change NOCTIS’s settings. You can unlink it any time in the NOCTIS tab.")
-                    .noctis(.body, .muted)
+                    .noctis(.body, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                if flow.celebrating {
-                    SunHeadline(before: "Linked to", sun: model.boardName + ".")
-                } else {
-                    SunHeadline(before: "Link your", sun: "NOCTIS.")
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    Instruction(number: 1, title: "Say “Hey Willow, link my phone.”", detail: "Or double-tap its face and ask.")
-                    Instruction(number: 2, title: "NOCTIS reads out a six-digit code.", detail: "Type it here. It works for 10 minutes.")
+                PageHeading(flow.celebrating ? "Linked to \(model.boardName)." : "Link your NOCTIS.", spec: headingSpec)
+                Tile {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Instruction(number: 1, title: "Say “Hey Willow, link my phone.”", detail: "Or double-tap its face and ask.")
+                        Instruction(number: 2, title: "NOCTIS reads out a six-digit code.", detail: "Type it here. It works for 10 minutes.")
+                    }
                 }
                 CodeInput(code: $flow.code, phase: phase, focus: focus) { _ in flow.submit(model) }
                 if let errorText { Notice(text: errorText, kind: .error) }
@@ -114,13 +114,13 @@ private struct Instruction: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .noctis(.small, .dawn, tabular: true)
+                .noctis(.eyebrow, .onAccent, tabular: true)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Ink.control))
+                .background(Circle().fill(Ink.accent))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).noctis(.label).fixedSize(horizontal: false, vertical: true)
-                Text(detail).noctis(.small, .muted).fixedSize(horizontal: false, vertical: true)
+                Text(detail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     /// 0xRRGGBB, in sRGB.
@@ -8,70 +9,98 @@ extension Color {
     }
 }
 
-/// The offhours.tech palette, value for value (its CSS custom properties).
-enum Ink {
-    static let night = Color(hex: 0x0B0A0C)          // --bg
-    static let tile = Color(hex: 0x16131A)           // --tile
-    static let pebble = Color(hex: 0x2A2529)         // selected card
-    static let cream = Color(hex: 0xF5F2EC)          // --fg
-    static let button = Color(hex: 0xF6EFE6)         // primary button
-    static let buttonInk = Color(hex: 0x140E0B)      // text on the primary button
-    static let muted = Color(hex: 0x9D958D)          // --muted
-    static let mutedStrong = Color(hex: 0xC9C2BA)    // muted text with Increase Contrast on
-    static let ash = Color(hex: 0x8C847C)            // icons and placeholders
-    static let rule = Color(hex: 0xF5EBE1, alpha: 0.12)
-    static let hair = Color(hex: 0xF5EBE1, alpha: 0.14)
-    static let lift = Color(hex: 0xFFF0E1, alpha: 0.06)       // card rim
-    static let control = Color(hex: 0xF5EBE1, alpha: 0.10)
-    static let controlOn = Color(hex: 0xF5EBE1, alpha: 0.16)
-    static let amber = Color(hex: 0xFFB36B)          // accent
-    static let dawn = Color(hex: 0xFFD2A2)           // section labels
-    static let error = Color(hex: 0xFF7A6E)
-    static let ok = Color(hex: 0x9FD8A8)
-    static let sunBlue = Color(hex: 0x6F8CFF)
-}
-
-/// The sun gradient: `linear-gradient(95deg, #6f8cff 0%, #9fb1ff 30%, #ffd2a2 62%, #ffb36b 82%, #ff9d48 100%)`.
-/// One phrase per screen, never as decoration.
-extension LinearGradient {
-    static let sun = LinearGradient(
-        stops: [.init(color: Color(hex: 0x6F8CFF), location: 0), .init(color: Color(hex: 0x9FB1FF), location: 0.30),
-                .init(color: Color(hex: 0xFFD2A2), location: 0.62), .init(color: Color(hex: 0xFFB36B), location: 0.82),
-                .init(color: Color(hex: 0xFF9D48), location: 1)],
-        startPoint: .leading, endPoint: .trailing)
-}
-
-/// Which ink a piece of text is set in. Muted text gets lighter when Increase Contrast is on.
-enum InkRole {
-    case cream, muted, ash, dawn, amber, error, buttonInk
-    /// The sun gradient: one phrase per screen.
-    case sun
-    case custom(Color)
-
-    func style(highContrast: Bool) -> AnyShapeStyle {
-        switch self {
-        case .cream: return AnyShapeStyle(Ink.cream)
-        case .muted: return AnyShapeStyle(highContrast ? Ink.mutedStrong : Ink.muted)
-        case .ash: return AnyShapeStyle(highContrast ? Ink.muted : Ink.ash)
-        case .dawn: return AnyShapeStyle(Ink.dawn)
-        case .amber: return AnyShapeStyle(Ink.amber)
-        case .error: return AnyShapeStyle(Ink.error)
-        case .buttonInk: return AnyShapeStyle(Ink.buttonInk)
-        case .sun: return AnyShapeStyle(LinearGradient.sun)
-        case .custom(let c): return AnyShapeStyle(c)
+/// NOCTIS's own colours as UIColors, which are what the phone resolves for Light, Dark and Increase Contrast. `Ink` wraps them for
+/// SwiftUI; the tests measure them.
+enum InkUI {
+    /// One colour for Light and one for Dark, each with a stronger version for Increase Contrast. The system's own colours
+    /// (labels, backgrounds, separators) already do this; this is for the few colours that are NOCTIS's own.
+    static func dynamic(light: UInt32, dark: UInt32, lightContrast: UInt32? = nil, darkContrast: UInt32? = nil) -> UIColor {
+        UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let strong = traits.accessibilityContrast == .high
+            let hex: UInt32
+            if isDark {
+                hex = strong ? (darkContrast ?? dark) : dark
+            } else {
+                hex = strong ? (lightContrast ?? light) : light
+            }
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         }
     }
 
-    func color(highContrast: Bool) -> Color {
+    /// The grey of second lines and small print. The system's own secondary label is only 3.4 to 1 on a white card in Light, which
+    /// is too faint for words people have to read; this is 5.7 to 1, and stronger again with Increase Contrast on.
+    static let secondary = dynamic(light: 0x66666C, dark: 0x9D9DA5, lightContrast: 0x48484E, darkContrast: 0xC4C4CC)
+    /// For what is only a hint: the arrow at the end of a row, the words in an empty field.
+    static let tertiary = dynamic(light: 0x7C7C84, dark: 0x7F7F87, lightContrast: 0x626268, darkContrast: 0xA6A6AE)
+
+    /// The one colour that says "this does something": amber in the dark, a deeper amber on a light page. Each is at least
+    /// 4.5 to 1 against its card, so it can carry words as well as fills.
+    static let accent = dynamic(light: 0xB34A00, dark: 0xFFB36B, lightContrast: 0x8F3A00, darkContrast: 0xFFC58F)
+    /// Text and icons on an accent fill.
+    static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x1B1005)
+    /// Errors and the ways to delete: the system's red is under 4.5 to 1 as text on white, so this is a touch deeper in Light.
+    static let red = dynamic(light: 0xC4261D, dark: 0xFF7A6E, lightContrast: 0x9E1B14, darkContrast: 0xFF9A90)
+}
+
+/// The colours of the app. Almost all of them are the system's own, so Light, Dark, Increase Contrast and the grouped
+/// look of Settings come for free. What belongs to NOCTIS is one accent, a warm amber like a bedside lamp, and the night
+/// that its window and its first screen are always set in.
+enum Ink {
+    // MARK: The page and what sits on it
+
+    /// The page behind everything, the grouped background Settings and Health use.
+    static let page = Color(uiColor: .systemGroupedBackground)
+    /// A group of rows or a card, one step above the page.
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    /// A soft chip, a segment, the background of a quiet button.
+    static let fill = Color(uiColor: .tertiarySystemFill)
+    static let separator = Color(uiColor: .separator)
+
+    // MARK: Text
+
+    static let primary = Color(uiColor: .label)
+    static let secondary = Color(uiColor: InkUI.secondary)
+    static let tertiary = Color(uiColor: InkUI.tertiary)
+
+    // MARK: The accent
+
+    /// The one colour that says "this does something".
+    static let accent = Color(uiColor: InkUI.accent)
+    /// Text and icons on an accent fill.
+    static let onAccent = Color(uiColor: InkUI.onAccent)
+
+    // MARK: Status
+
+    static let red = Color(uiColor: InkUI.red)
+    static let green = Color(uiColor: .systemGreen)
+
+    // MARK: The night, which stays the night in Light too
+
+    static let night = Color(hex: 0x0B0A0C)
+    static let sky = Color(hex: 0x6F8CFF)
+    static let lamp = Color(hex: 0xFFB36B)
+    static let moonlight = Color(hex: 0xF5F2EC)
+}
+
+/// Which colour a piece of text is set in.
+enum InkRole {
+    case primary, secondary, tertiary, accent, error, onAccent
+    /// On the night: white, and white a little dimmer.
+    case night, nightSecondary
+    case custom(Color)
+
+    var color: Color {
         switch self {
-        case .cream: return Ink.cream
-        case .muted: return highContrast ? Ink.mutedStrong : Ink.muted
-        case .ash: return highContrast ? Ink.muted : Ink.ash
-        case .dawn: return Ink.dawn
-        case .amber: return Ink.amber
-        case .error: return Ink.error
-        case .buttonInk: return Ink.buttonInk
-        case .sun: return Ink.amber
+        case .primary: return Ink.primary
+        case .secondary: return Ink.secondary
+        case .tertiary: return Ink.tertiary
+        case .accent: return Ink.accent
+        case .error: return Ink.red
+        case .onAccent: return Ink.onAccent
+        case .night: return .white
+        case .nightSecondary: return Color.white.opacity(0.72)
         case .custom(let c): return c
         }
     }
@@ -79,10 +108,14 @@ enum InkRole {
 
 /// Distances used everywhere.
 enum Metric {
-    static let margin: CGFloat = 20          // the page's side margins
-    static let cardRadius: CGFloat = 18      // --r-card
-    static let cardPadding: CGFloat = 20
-    static let rowPadding: CGFloat = 18      // inside a card that holds rows
+    /// The page's side margins.
+    static let margin: CGFloat = 20
+    static let cardRadius: CGFloat = 22
+    static let cardPadding: CGFloat = 18
+    /// Inside a card that holds rows.
+    static let rowPadding: CGFloat = 16
+    /// Where a row's words start when it has an icon: the divider between rows starts here.
+    static let rowInset: CGFloat = 60
     static let fieldRadius: CGFloat = 14
-    static let controlHeight: CGFloat = 54
+    static let controlHeight: CGFloat = 52
 }

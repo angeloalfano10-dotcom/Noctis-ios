@@ -15,9 +15,17 @@ on:
         type: boolean
         default: true
       device:
-        description: "Simulator for the screenshots. iPhone 17 Pro Max gives the size the App Store asks for."
+        description: "Simulator for the screenshots. The default, iPhone 17 Pro, is the size the App Store asks for (1206 x 2622)."
         type: string
         default: "iPhone 17 Pro"
+      unit:
+        description: "Run the unit tests too (about 2 minutes)"
+        type: boolean
+        default: true
+      tests:
+        description: "Which UI tests to run, comma separated, for example NOCTISUITests/ScreenshotTests/testTonight. Empty runs all of them."
+        type: string
+        default: ""
 
 concurrency:
   group: app-${{ github.ref }}
@@ -156,6 +164,7 @@ jobs:
             | sed 's#.*/Build/#Build/#' | sort | uniq | head -200
 
       - name: Unit tests
+        if: inputs.unit
         run: |
           set -o pipefail
           xcodebuild test-without-building \
@@ -166,13 +175,22 @@ jobs:
 
       - name: Screenshots (UI tests)
         continue-on-error: true
+        env:
+          UI_TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
+          ONLY=()
+          if [ -z "$UI_TESTS" ]; then
+            ONLY=(-only-testing:NOCTISUITests)
+          else
+            IFS=',' read -ra NAMES <<< "$UI_TESTS"
+            for name in "${NAMES[@]}"; do ONLY+=("-only-testing:$(echo "$name" | xargs)"); done
+          fi
           xcodebuild test-without-building \
             -project NOCTIS.xcodeproj -scheme NOCTIS \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            -derivedDataPath "$DERIVED" -only-testing:NOCTISUITests -parallel-testing-enabled NO \
-            -resultBundlePath build/ui.xcresult 2>&1 | tee build/ui.log | grep -E "Test Case|Executed|error:|failed" | tail -80
+            -derivedDataPath "$DERIVED" "${ONLY[@]}" -parallel-testing-enabled NO \
+            -resultBundlePath build/ui.xcresult 2>&1 | tee build/ui.log | grep -E "Test Case|Executed|error:|failed" | tail -120
 
       - name: Collect the screenshots
         if: always()
