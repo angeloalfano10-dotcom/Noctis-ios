@@ -32,7 +32,7 @@ that matches the sky) and Guitar Wiz (Inclusivity: VoiceOver, Dynamic Type, Incr
 | Controls are at least 44 x 44 pt, with space between them | Accessibility | Buttons are 52 pt tall (`Metric.controlHeight`). `SmallPill` looks 34 pt tall and is 44 pt to tap. |
 | Layouts work at large text sizes, with little cut-off text | Typography | System styles that wrap. The screenshot tests include large-text pictures. |
 | Respect Reduce Motion | Accessibility | The eyes following the finger, the shake on a wrong code and the page slides become still or plain fades. |
-| Onboarding is quick, and a permission is asked for only where it is needed | [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) | The first screen has three ways in and no tour. The microphone is asked for only when you first tap Start sleep, with a sentence that says what it is for; never for the camera or location. |
+| Onboarding is quick, and a permission is asked for only where it is needed | [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) | The first screen has three ways in and no tour. The phone uses no microphone, camera or location permission. |
 
 ## Keeping it that way
 

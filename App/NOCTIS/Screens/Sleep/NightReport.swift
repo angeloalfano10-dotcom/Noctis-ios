@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import NoctisCore
 
@@ -20,7 +21,7 @@ struct NightReport: View {
                     }
                 }
             }
-            LabeledSection("Heard in the night") { sounds }
+            LabeledSection("Room activity") { sounds }
             Footnote("Estimated from the sound of the room: patterns, not measurements. NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition.")
         }
     }
@@ -30,7 +31,7 @@ struct NightReport: View {
         return Tile(padding: 0) {
             VStack(spacing: 0) {
                 if heard.isEmpty {
-                    RowItem(glyph: .moon, title: "A quiet night", detail: "No snoring, talking or coughing was heard.")
+                    RoomActivity(night: night).padding(18)
                 } else {
                     ForEach(Array(heard.enumerated()), id: \.offset) { index, item in
                         if index > 0 { Hairline().padding(.leading, Metric.rowInset) }
@@ -137,5 +138,35 @@ extension SleepNight {
         if days <= 0 { return "Last night" }
         if days < 7 { return evening.formatted(.dateTime.weekday(.wide)) + " night" }
         return evening.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+}
+
+/// Keep the time axis continuous even when there were no usable readings.
+private struct RoomActivity: View {
+    let night: SleepNight
+
+    var body: some View {
+        let bursts = night.epochs.reduce(0) { $0 + $1.movements }
+        let missing = max(0, Int(night.inBed / 30) - night.epochs.count)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("\(bursts) short sound bursts").noctis(.headline)
+            Chart(night.epochs, id: \.start) { slice in
+                RectangleMark(xStart: .value("Start", slice.start),
+                              xEnd: .value("End", slice.start.addingTimeInterval(30)),
+                              yStart: .value("Floor", 0.0),
+                              yEnd: .value("Above quiet", max(0.7, slice.level)))
+                    .foregroundStyle(slice.movements > 0 ? Ink.accent : Color(hex: 0x879EFF))
+            }
+            .chartXScale(domain: night.start...max(night.end, night.start.addingTimeInterval(30)))
+            .chartYAxis(.hidden)
+            .frame(height: 90)
+            .accessibilityHidden(true)
+            Text("Taller bars mean a louder room. Amber marks short bursts. Gaps are missing readings.")
+                .noctis(.small, .secondary)
+            if missing > 0 {
+                Text("\(sleepDuration(Double(missing) * 30)) without readings").noctis(.small, .secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

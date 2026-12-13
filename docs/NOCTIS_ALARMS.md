@@ -1,12 +1,12 @@
 # Alarms from the phone: what NOCTIS has to accept
 
-The app sets NOCTIS's alarms and, while it tracks a night, tells NOCTIS when a light moment comes inside an alarm's wake
-window. **The phone never rings.** NOCTIS keeps the alarms and rings them, with or without the phone.
+The owner phone uses the sealed app channel. NOCTIS keeps and rings alarms even if the phone and bridge disconnect. The bridge adds a second authenticated channel to the board. A new pairing alone does not grant alarm or sleep access.
 
-The NOCTIS software in the handoff (`server/noctis_bridge.py`) doesn't know any of this yet. Until it does, the app shows
-"This NOCTIS can't take alarms from the phone yet" and offers nothing it can't do. To turn it on, NOCTIS (or the cloud
-service that stands in for the bridge) needs the three things below. They travel over the same sealed channel as every
-other request, in the same shape (`{"id", "op", "args"}` in, `{"re", "ok", ...}` back).
+The updated app includes the last confirmed `revision` in a replace request. NOCTIS rejects stale revisions. State adds `boardZone`, optional `date` and `omit` (YYYYMMDD) per alarm, and `bedside` when available. Legacy clients can still send the original list. The bridge uses the last revision it returned to that channel. Refresh before editing. A one-off leaves the list after ringing.
+
+`start` returns the UTC start second. `finish` takes that start and returns it with `wake` (UTC second or zero) and `data` (base64, one byte per 30 seconds, maximum 1920). The upper nibble is the relative level in 2 dB steps. The lower nibble counts bursts. FF means missing. A retry of finish returns the same report until restart or the next session. The production app never opens a microphone. The board evaluates stirring locally. The original wake command below remains for compatibility.
+
+Each alarm may include `tone` (0 Chimes, 1 Birds, 2 Rain, 3 Waves) and `light` (0, 5, 10 or 20 minutes). Missing properties preserve existing settings. State can also include `night` as a UTC start second and `tracking` as a Boolean. A completed night started on the device can be fetched on the next refresh with finish.
 
 ## 1. Say that alarms can be set: `alarms` in the state
 
@@ -21,7 +21,7 @@ Add the list to the state that `hello`, `settings`, `contacts` and the others al
 
 - `id`: any short string, made by the phone for a new alarm. Keep it as it is.
 - `time`: 24-hour `HH:MM`, in NOCTIS's own time zone (the one in `now`).
-- `days`: 1 is Monday, 7 is Sunday. An empty list means once, at the next `time`, and then the alarm turns itself off.
+- `days`: 1 is Monday, 7 is Sunday. An empty list means once, at the next `time`, and then it leaves the list.
 - `window`: minutes before `time` in which NOCTIS may ring early (0, 10, 20, 30 or 45). 0 means exactly at `time`.
 - `on`: whether it rings.
 

@@ -6,8 +6,7 @@ public enum MicrophoneAccess: Sendable, Equatable {
     case notAsked, allowed, refused
 }
 
-/// Hears the room through the night. The phone's microphone today; NOCTIS's own microphone can stand in later behind the
-/// same calls. Nothing heard is kept: only how loud each moment was and which sounds were recognised.
+/// Synthetic input used by demo, preview and tests only.
 @MainActor
 public protocol SleepListening: AnyObject {
     var access: MicrophoneAccess { get }
@@ -72,7 +71,7 @@ public final class SleepSession {
     /// A night still running after this long was forgotten: it ends by itself.
     public static let longest: TimeInterval = 16 * 3600
 
-    @ObservationIgnored private let listener: any SleepListening
+    @ObservationIgnored private let listener: (any SleepListening)?
     @ObservationIgnored private weak var noctis: (any NoctisWaking)?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
@@ -83,7 +82,7 @@ public final class SleepSession {
     @ObservationIgnored private var signalled: String?
     @ObservationIgnored private var lastTry: Date?
 
-    public init(book: SleepBook, listener: any SleepListening, noctis: (any NoctisWaking)?,
+    public init(book: SleepBook, listener: (any SleepListening)? = nil, noctis: (any NoctisWaking)?,
                 now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
         self.book = book
         self.listener = listener
@@ -95,7 +94,15 @@ public final class SleepSession {
 
     /// A night that was being tracked when the app was closed is kept as it was.
     private func recover() {
-        guard let night = book.takeInProgress(), let last = night.epochs.last else { return }
+        guard let night = book.takeInProgress() else { return }
+        if listener == nil && night.epochs.isEmpty {
+            nightID = night.id
+            started = night.start
+            state = .tracking
+            book.keepInProgress(night)
+            return
+        }
+        guard let last = night.epochs.last else { return }
         let end = last.start.addingTimeInterval(SleepEpoch.seconds)
         guard end.timeIntervalSince(night.start) >= Self.shortest else { return }
         book.add(SleepNight(id: night.id, start: night.start, end: end, epochs: night.epochs, lightWake: night.lightWake,
@@ -118,10 +125,33 @@ public final class SleepSession {
 
     // MARK: Going to bed
 
-    /// Starts the night. Asks for the microphone first if it hasn't been asked.
+    public var canStart: Bool { listener != nil || (noctis as? AppModel)?.remote?.bedside == true }
+    public private(set) var syncing = false
+    public private(set) var syncError: String?
+
+    /// Production uses only the board. The injectable listener is for samples and tests.
     public func start() async {
         guard state == .idle else { return }
         problem = nil
+        guard let listener else {
+            guard let device = noctis as? AppModel, !syncing else { return }
+            syncing = true
+            syncError = nil
+            defer { syncing = false }
+            do {
+                let reply = try await device.nightCommand("start")
+                guard let stamp = reply["start"].int, stamp > 0 else { throw BridgeError.unreadable }
+                let begin = Date(timeIntervalSince1970: Double(stamp))
+                nightID = UUID()
+                started = begin
+                lightWake = nil
+                book.keepInProgress(SleepNight(id: nightID, start: begin, end: begin, epochs: []))
+                state = .tracking
+            } catch {
+                syncError = "Start wasn’t confirmed. Check NOCTIS and try again to resume."
+            }
+            return
+        }
         switch listener.access {
         case .refused:
             problem = .microphoneOff
@@ -174,6 +204,7 @@ public final class SleepSession {
     /// Looks at the clock. The app calls this now and then, so a forgotten night ends by itself.
     public func tick() {
         guard state == .tracking else { return }
+        guard listener != nil else { return }
         if elapsed() >= Self.longest {
             wakeUp()
             return
@@ -205,6 +236,33 @@ public final class SleepSession {
     /// "I'm up": ends the night and keeps it.
     public func wakeUp() {
         guard state == .tracking else { return }
+        guard let listener else {
+            guard !syncing, let started, let device = noctis as? AppModel else { return }
+            syncing = true
+            syncError = nil
+            Task {
+                defer { syncing = false }
+                do {
+                    let reply = try await device.nightCommand("finish", start: started)
+                    guard self.started == started, state == .tracking else { return }
+                    let night = try Self.decodeNight(reply, id: nightID, start: started)
+                    if let channel = device.link?.channel {
+                        UserDefaults.standard.set(started.timeIntervalSince1970,
+                                                  forKey: "night.received." + String(channel.suffix(12)))
+                    }
+                    lightWake = night.lightWake
+                    finishedTooShort = night.epochs.count < 20
+                    if !finishedTooShort { book.add(night) }
+                    book.keepInProgress(nil)
+                    finished = night
+                    self.started = nil
+                    state = .morning
+                } catch {
+                    syncError = "No report yet. Check NOCTIS and the bridge, then hold again to retry."
+                }
+            }
+            return
+        }
         listener.stop()
         if let last = builder.finish() { slices.append(last) }
         let begin = started ?? now()
@@ -238,13 +296,52 @@ public final class SleepSession {
 
     /// Forgets every night and stops listening (account deletion, or the owner asked).
     public func eraseAll() {
-        listener.stop()
+        listener?.stop()
         state = .idle
         started = nil
         slices = []
         finished = nil
         book.keepInProgress(nil)
         book.eraseAll()
+    }
+
+    /// Discover a night started on the device. Never end an active night by opening the phone.
+    public func receiveBoardNight(_ remote: RemoteState?) {
+        guard listener == nil, !syncing, state != .morning, let remote, let begin = remote.night,
+              let model = noctis as? AppModel, let link = model.link else { return }
+        let receipt = "night.received." + String(link.channel.suffix(12))
+        if state == .idle {
+            guard UserDefaults.standard.double(forKey: receipt) != begin.timeIntervalSince1970,
+                  !book.nights.contains(where: { $0.start == begin }) else { return }
+            nightID = UUID()
+            started = begin
+            state = .tracking
+            book.keepInProgress(SleepNight(id: nightID, start: begin, end: begin, epochs: []))
+        }
+        if !remote.tracking && started == begin { wakeUp() }
+    }
+
+    public func leaveReport() {
+        guard !syncing else { return }
+        started = nil
+        state = .idle
+        syncError = nil
+        book.keepInProgress(nil)
+    }
+
+    static func decodeNight(_ reply: JSON, id: UUID, start: Date) throws -> SleepNight {
+        guard reply["start"].double == start.timeIntervalSince1970,
+              let text = reply["data"].string, let bytes = Data(base64Encoded: text),
+              bytes.count <= 1920 else { throw BridgeError.unreadable }
+        let epochs = bytes.enumerated().compactMap { index, value -> SleepEpoch? in
+            guard value != 255 else { return nil }
+            return SleepEpoch(start: start.addingTimeInterval(Double(index) * 30),
+                              level: Double(value >> 4) * 2, movements: Int(value & 15))
+        }
+        let end = start.addingTimeInterval(Double(bytes.count) * 30)
+        let wake = reply["wake"].double.map { Date(timeIntervalSince1970: $0) }
+        return SleepNight(id: id, start: start, end: end, epochs: epochs,
+                          lightWake: wake.flatMap { $0 >= start && $0 <= end ? $0 : nil })
     }
 
     private func saveProgress() {

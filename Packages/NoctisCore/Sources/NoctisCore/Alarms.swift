@@ -1,7 +1,6 @@
 import Foundation
 
-/// An alarm on NOCTIS. NOCTIS keeps and rings it; the phone only sets it, and while it tracks the night it can tell NOCTIS that
-/// a light moment has come inside the alarm's window, so NOCTIS wakes you then instead of in the middle of deep sleep.
+/// NOCTIS stores alarms, evaluates wake windows and rings independently of the phone.
 ///
 /// On the wire (op `alarms`, and `alarms` in NOCTIS's state): `{"id": "a1", "time": "06:30", "days": [1, 2, 3, 4, 5],
 /// "window": 30, "on": true}`. Days count from Monday (1) to Sunday (7); no days means once, at the next 06:30.
@@ -14,6 +13,13 @@ public struct DeviceAlarm: Equatable, Hashable, Sendable, Identifiable {
     /// Minutes before the time in which a light moment may wake you. 0: exactly at the time.
     public var window: Int
     public var on: Bool
+    public var date: String?
+    public var omit: String?
+    public var zone: String?
+    public var tone: Int?
+    public var sunrise: Int?
+    public static let tones = ["Chimes", "Birds", "Rain", "Waves"]
+    public static let lights = [0, 5, 10, 20]
 
     /// The windows on offer.
     public static let windows = [0, 10, 20, 30, 45]
@@ -36,11 +42,18 @@ public struct DeviceAlarm: Equatable, Hashable, Sendable, Identifiable {
               (0...23).contains(h), (0...59).contains(m) else { return nil }
         self.init(id: j["id"].stringValue, hour: h, minute: m, days: j["days"].arrayValue.compactMap(\.int),
                   window: j["window"].int ?? 0, on: j["on"].bool ?? true)
+        date = j["date"].string
+        omit = j["omit"].string
+        if let n = j["tone"].int, Self.tones.indices.contains(n) { tone = n }
+        if let n = j["light"].int, Self.lights.contains(n) { sunrise = n }
     }
 
     public var json: JSON {
-        ["id": .string(id), "time": .string(String(format: "%02d:%02d", hour, minute)),
+        var fields: [String: JSON] = ["id": .string(id), "time": .string(String(format: "%02d:%02d", hour, minute)),
          "days": .array(days.map { .number(Double($0)) }), "window": .number(Double(window)), "on": .bool(on)]
+        if let tone { fields["tone"] = .number(Double(tone)) }
+        if let sunrise { fields["light"] = .number(Double(sunrise)) }
+        return .object(fields)
     }
 
     public static func list(_ j: JSON) -> [DeviceAlarm] {
@@ -52,10 +65,23 @@ public struct DeviceAlarm: Equatable, Hashable, Sendable, Identifiable {
     /// The next time it rings after a moment, nil when it is off.
     public func next(after now: Date, calendar: Calendar = .current) -> Date? {
         guard on else { return nil }
+        var calendar = calendar
+        if let zone, let tz = TimeZone(identifier: zone) { calendar.timeZone = tz }
         let today = calendar.startOfDay(for: now)
-        for ahead in 0...7 {
+        if days.isEmpty, let date, date.count == 8 {
+            let parts = DateComponents(year: Int(date.prefix(4)), month: Int(date.dropFirst(4).prefix(2)),
+                                       day: Int(date.suffix(2)), hour: hour, minute: minute)
+            guard let at = calendar.date(from: parts), at > now else { return nil }
+            return at
+        }
+        for ahead in 0...14 {
             guard let day = calendar.date(byAdding: .day, value: ahead, to: today),
                   let at = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day), at > now else { continue }
+            if let omit {
+                let key = String(format: "%04d%02d%02d", calendar.component(.year, from: day),
+                                 calendar.component(.month, from: day), calendar.component(.day, from: day))
+                if key == omit { continue }
+            }
             if days.isEmpty || days.contains(Self.mondayFirst(calendar.component(.weekday, from: day))) { return at }
         }
         return nil

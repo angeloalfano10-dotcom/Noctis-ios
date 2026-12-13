@@ -41,7 +41,7 @@ struct SleepTab: View {
                     .padding(.top, 8)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Your first night shows here").noctis(.hero, .night).fixedSize(horizontal: false, vertical: true)
-                    Text("At bedtime, tap Start sleep on the Tonight tab and leave your phone by the bed. In the morning you’ll see how long you slept and how the night went.")
+                    Text("Swipe down on NOCTIS and tap Start sleep. In the morning, tap I’m up on your alarm or End sleep on NOCTIS. Your estimate will sync here.")
                         .noctis(.body, .nightSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -151,7 +151,7 @@ struct NightPage: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It’s removed from this phone. Nothing about your nights is kept anywhere else.")
+            Text("It’s removed from this phone. NOCTIS holds the last readings until it restarts or another night begins.")
         }
     }
 }
@@ -162,14 +162,14 @@ private struct HowItWorks: View {
         LabeledSection("How it works") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    RowItem(glyph: .moon, title: "It listens to the room",
-                            detail: "Turning over, snoring and talking each sound different. The quiet between them is sleep.")
+                    RowItem(glyph: .moon, title: "NOCTIS measures room sound",
+                            detail: "Quiet stretches and short bursts help estimate sleep. Other people and pets can affect the result.")
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .shield, title: "Nothing is recorded",
-                            detail: "Sound is measured on this phone and let go. Only the night’s summary is kept, here.")
+                            detail: "Every 30 seconds NOCTIS keeps a sound level and a count of bursts. Your phone gets those numbers in the morning.")
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .device, title: "NOCTIS wakes you gently",
-                            detail: "Give an alarm a wake window, and NOCTIS wakes you at a light moment inside it.")
+                            detail: "A wake window lets NOCTIS ring early when it hears stirring.")
                 }
             }
         }

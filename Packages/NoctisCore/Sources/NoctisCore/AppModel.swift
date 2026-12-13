@@ -559,6 +559,7 @@ public final class AppModel {
     /// Takes NOCTIS's state. Settings changed by voice ("be calmer") come back to the app this way, unless the owner
     /// has changes of their own still on their way.
     private func adopt(_ state: RemoteState) {
+        if state.bedside { alarmsConfirmedAt = now() }
         remote = state
         mutate { d in
             if !d.aiPending, var s = state.settings {
@@ -633,6 +634,7 @@ public final class AppModel {
     public var alarms: [DeviceAlarm]? { remote?.alarms }
 
     /// True while new alarms are on their way to NOCTIS.
+    public private(set) var alarmsConfirmedAt: Date?
     public private(set) var isSavingAlarms = false
 
     /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
@@ -641,10 +643,17 @@ public final class AppModel {
     public func saveAlarms(_ list: [DeviceAlarm]) async -> Bool {
         guard let l = link else { say(BridgeError.notLinked.message); return false }
         guard alarms != nil else { say(Say.alarmsNotYet); return false }
+        guard !isSavingAlarms, list.count <= DeviceAlarm.limit else { return false }
         isSavingAlarms = true
         defer { isSavingAlarms = false }
         do {
-            let state = try await bridges.bridge(for: l).alarms(Array(list.prefix(DeviceAlarm.limit)))
+            let bridge = bridges.bridge(for: l)
+            let state: RemoteState
+            if let device = bridge as? SealedBridge, let revision = remote?.revision {
+                state = try await device.replace(list, revision: revision)
+            } else {
+                state = try await bridge.alarms(list)
+            }
             guard link?.channel == l.channel else { return false }
             adopt(state)
             say(Say.alarmsSet)
@@ -657,7 +666,15 @@ public final class AppModel {
         }
     }
 
-    /// Tells NOCTIS that this is a light moment inside an alarm's window. True when NOCTIS took it.
+    /// The sleep endpoint is available only through the linked, sealed channel.
+    func nightCommand(_ op: String, start: Date? = nil) async throws -> JSON {
+        guard let link, let bridge = bridges.bridge(for: link) as? SealedBridge else { throw BridgeError.notLinked }
+        let args: JSON = start.map { JSON.object(["start": .number($0.timeIntervalSince1970)]) } ?? [:]
+        let reply = try await bridge.call(op, args: args)
+        guard self.link?.channel == link.channel else { throw BridgeError.notLinked }
+        return reply
+    }
+
     public func wakeNow(alarm: DeviceAlarm) async -> Bool {
         guard let l = link, alarms != nil else { return false }
         do {

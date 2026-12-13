@@ -58,7 +58,7 @@ public struct SealedBridge: BridgeAPI {
     }
 
     /// One request. Throws `BridgeError`, or `CancellationError` when the task is cancelled.
-    func call(_ op: String, args: JSON = [:], who: JSON? = nil, timeout: TimeInterval = 20) async throws -> JSON {
+    func call(_ op: String, args: JSON = [:], who: JSON? = nil, timeout: TimeInterval = 40) async throws -> JSON {
         let id = Topics.nonce()
         let up = Topics.up(channel: link.channel), dn = Topics.down(channel: link.channel)
         var request: [String: JSON] = ["id": .string(id), "op": .string(op), "args": args]
@@ -126,6 +126,10 @@ public struct SealedBridge: BridgeAPI {
 
     public func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState {
         state(try await call("alarms", args: ["list": .array(list.map(\.json))]))
+    }
+
+    func replace(_ list: [DeviceAlarm], revision: Int) async throws -> RemoteState {
+        state(try await call("alarms", args: ["list": .array(list.map(\.json)), "revision": .number(Double(revision))]))
     }
 
     public func wake(alarm id: String) async throws {

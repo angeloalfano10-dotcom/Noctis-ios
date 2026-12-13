@@ -7,7 +7,6 @@ struct TonightTab: View {
     @Environment(SleepSession.self) private var sleep
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.noctisActions) private var actions
-    @Environment(\.openURL) private var openURL
     @State private var starting = false
 
     var body: some View {
@@ -40,26 +39,40 @@ struct TonightTab: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-                if let problem = sleep.problem {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Notice(text: problem == .microphoneOff
-                               ? "The microphone is off for NOCTIS. Turn it on in Settings to track a night."
-                               : "The microphone is busy, maybe with a call. Try again in a moment.", kind: .error)
-                        if problem == .microphoneOff, let url = URL(string: UIApplication.openSettingsURLString) {
-                            SmallPill(title: "Open Settings") { openURL(url) }
+                if let next = sleep.nextAlarm {
+                    DawnWindow(at: next.at, minutes: next.alarm.window)
+                }
+                if let confirmed = model.alarmsConfirmedAt, model.remote?.bedside == true {
+                    Button { model.refresh(force: true) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: model.reach == .offline ? "wifi.slash" : "checkmark.circle.fill")
+                            Text("Last confirmed \(confirmed.formatted(date: .abbreviated, time: .shortened))")
+                                .noctis(.small, .secondary)
+                            Spacer()
+                            Image(systemName: "arrow.clockwise")
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Checks the alarms on NOCTIS again")
+                }
+                if let error = sleep.syncError { Notice(text: error, kind: .error) }
+                if sleep.canStart {
+                    PillButton(title: "Start sleep on NOCTIS", icon: .glyph(.moon), busy: starting) {
+                        starting = true
+                        Task {
+                            await sleep.start()
+                            starting = false
                         }
                     }
+                    Label("Leave your phone outside. Swipe down on NOCTIS, then tap Start sleep. Your report syncs when you return.", systemImage: "moon.stars")
+                        .noctis(.footnote, .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if model.linked {
+                    SmallPill(title: "Refresh NOCTIS") { model.refresh(force: true) }
+                    Footnote("Swipe down on NOCTIS to start sleep offline. Come back here to sync the report.")
+                } else {
+                    SmallPill(title: "Link NOCTIS") { actions.tab(.device) }
                 }
-                PillButton(title: "Start sleep", icon: .glyph(.moon), busy: starting) {
-                    starting = true
-                    Task {
-                        await sleep.start()
-                        starting = false
-                    }
-                }
-                Text("The phone listens to the room while you sleep. Nothing is recorded.")
-                    .noctis(.footnote, .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -70,17 +83,18 @@ struct TonightTab: View {
             return next.alarm.window > 0 ? "NOCTIS wakes you by \(at)" : "NOCTIS rings at \(at)"
         }
         if !model.linked { return "Track tonight’s sleep" }
-        if model.alarms == nil { return "Alarms are set on NOCTIS" }
+        if model.alarms == nil { return "Alarms haven’t synced" }
         return "No alarm on NOCTIS"
     }
 
     private var alarmDetail: String {
+        if model.remote?.boardOffline == true { return "NOCTIS didn’t answer. Saved alarms still ring on the device." }
         if let next = sleep.nextAlarm {
             guard next.alarm.window > 0 else { return "Add a wake window to the alarm and NOCTIS can wake you at a light moment." }
             let from = next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)
-            return "At a light moment after \(from), if you start sleep before bed."
+            return "From \(from) if NOCTIS hears you stir during a tracked night."
         }
-        if !model.linked { return "Link NOCTIS and it can wake you at a light moment, too." }
+        if !model.linked { return "Your bedside device estimates sleep. This phone shows your nights." }
         if model.alarms == nil { return "Swipe up on its face, or say “wake me at 6:30”." }
         return "Set one in the NOCTIS tab, or say “wake me at 6:30”."
     }
@@ -266,6 +280,41 @@ struct TonightTab: View {
         .contentMargins(.horizontal, Metric.margin, for: .scrollContent)
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Metric.margin)
+    }
+}
+
+/// Show the earliest and latest possible wake time as a single accessible interval.
+private struct DawnWindow: View {
+    let at: Date
+    let minutes: Int
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(at.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .noctis(.small, .secondary)
+                Spacer()
+                Text(minutes == 0 ? "Exact" : "\(minutes) min window").noctis(.small, .secondary)
+            }
+            Capsule()
+                .fill(LinearGradient(colors: [Color(hex: 0x6F8CFF), Color(hex: 0x9FB1FF),
+                                              Color(hex: 0xFFD2A2), Color(hex: 0xFF9D48)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 5)
+                .overlay(alignment: .trailing) {
+                    Circle().fill(Ink.lamp).frame(width: 14, height: 14)
+                        .shadow(color: Ink.lamp.opacity(0.55), radius: 5)
+                }
+            HStack {
+                if minutes > 0 {
+                    Text(at.addingTimeInterval(-Double(minutes) * 60), style: .time)
+                        .noctis(.headline, .secondary, tabular: true)
+                }
+                Spacer()
+                Text(at, style: .time).noctis(.title, .primary, tabular: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

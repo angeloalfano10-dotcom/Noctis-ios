@@ -67,9 +67,6 @@ targets:
         UIRequiredDeviceCapabilities:
           - arm64
         ITSAppUsesNonExemptEncryption: false
-        NSMicrophoneUsageDescription: "While you track a night, NOCTIS listens to the room on this phone to estimate your sleep phases and hear snoring. Nothing is recorded or sent."
-        UIBackgroundModes:
-          - audio
         NoctisSignInWithApple: $(SIGN_IN_WITH_APPLE)
     settings:
       base:

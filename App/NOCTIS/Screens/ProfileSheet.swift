@@ -51,7 +51,7 @@ struct ProfileSheet: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every tracked night is removed from this phone. They aren’t kept anywhere else, so this can’t be undone.")
+            Text("Every tracked night is removed from this phone. NOCTIS holds the latest readings until another night starts or it restarts.")
         }
         .sheet(isPresented: $needsRecentSignIn) {
             ReauthSheet(provider: person?.provider ?? .password) { delete() }
@@ -169,7 +169,7 @@ struct ProfileSheet: View {
                 tapRow(.lock, "Sharing with NOCTIS", detail: sharingLine, trailing: true) { showSharing = true }
                 divider
                 RowItem(glyph: .eye, title: "The microphone",
-                        detail: "Used only while a night is tracked, on this phone. Nothing is recorded or sent. No camera, no location, no analytics, ads or tracking.")
+                        detail: "Your phone never listens. NOCTIS sends numbers through your bridge for sleep estimates. Voice conversations are separate.")
                 if !sleep.book.nights.isEmpty && !sleep.book.showsSamples {
                     divider
                     tapRow(.trash, "Erase sleep history", detail: "\(sleep.book.nights.count) on this phone", tone: .error, tint: Ink.red) {
@@ -198,7 +198,7 @@ struct ProfileSheet: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
-            Text("NOCTIS is not a medical device. Sleep phases and snoring are estimates from the sound of the room.")
+            Text("NOCTIS is not a medical device. Sleep phases are estimates from the sound of the room.")
             Text("© 2026 offhours. Own your off hours.")
         }
         .noctis(.footnote, .secondary)

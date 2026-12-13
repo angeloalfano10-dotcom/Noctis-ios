@@ -36,7 +36,7 @@ struct NoctisApp: App {
             bridges: RelayBridgeProvider(),
             appleSignInEnabled: appleEnabled)
         _model = State(initialValue: real)
-        _sleep = State(initialValue: SleepSession(book: SleepBook(store: FileSleepStore()), listener: SleepListener(), noctis: real))
+        _sleep = State(initialValue: SleepSession(book: SleepBook(store: FileSleepStore()), noctis: real))
     }
 
     private var preview: PreviewControl {
@@ -62,6 +62,9 @@ struct NoctisApp: App {
                 .environment(sampleSleep ?? sleep)
                 .environment(\.preview, preview)
                 .tint(Ink.accent)
+                .onChange(of: model.alarmsConfirmedAt) { _, _ in
+                    if sample == nil { sleep.receiveBoardNight(model.remote) }
+                }
                 .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
                 .task {
                     connectivity.start { [model] online in model.connectionChanged(online: online) }

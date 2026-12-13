@@ -40,18 +40,26 @@ private struct NightView: View {
                 DeviceView(mood: .sleep, bloom: 0.25)
                     .frame(width: 150)
                     .padding(.top, 28)
-                RoomMeter(loudness: sleep.loudness)
-                    .frame(height: 46)
-                    .padding(.horizontal, 40)
-                    .padding(.top, 22)
+                if let error = sleep.syncError {
+                    Text(error).noctis(.small, .night).multilineTextAlignment(.center).padding()
+                    Button("Leave without report") { sleep.leaveReport() }
+                        .foregroundStyle(Ink.lamp)
+                    Text("NOCTIS stops automatically after 16 hours.").noctis(.footnote, .nightSecondary)
+                }
                 Spacer(minLength: 12)
                 wakeLine
                     .padding(.horizontal, 32)
                     .padding(.bottom, 20)
-                HoldButton(title: "Hold to end the night", done: "I’m up") { sleep.wakeUp() }
+                Group {
+                    if sleep.syncing {
+                        ProgressView("Bringing your night home").tint(Ink.lamp)
+                    } else {
+                        HoldButton(title: "Hold to end the night", done: "I’m up") { sleep.wakeUp() }
+                    }
+                }
                     .padding(.horizontal, 32)
                     .padding(.bottom, 12)
-                Text("Leave the phone by your bed, plugged in. Face down is fine.")
+                Text("You can lock your phone. NOCTIS keeps the numbers for up to 16 hours.")
                     .noctis(.footnote, .nightSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -84,7 +92,9 @@ private struct NightView: View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             HStack(spacing: 8) {
                 PulseDot()
-                Text("Listening, \(sleepDuration(sleep.elapsed(at: timeline.date)))")
+                Text(sleep.elapsed(at: timeline.date) >= SleepSession.longest
+                     ? "16 hours reached · Collect report"
+                     : "On NOCTIS · \(sleepDuration(sleep.elapsed(at: timeline.date)))")
                     .noctis(.small, .night, tabular: true)
                     .contentTransition(.numericText())
             }
@@ -117,7 +127,7 @@ private struct NightView: View {
         if let next = sleep.nextAlarm {
             let at = next.at.formatted(date: .omitted, time: .shortened)
             let line = next.alarm.window > 0
-                ? "NOCTIS wakes you at a light moment between \(next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)) and \(at)."
+                ? "NOCTIS may wake you between \(next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)) and \(at)."
                 : "NOCTIS rings at \(at)."
             Label {
                 Text(line).noctis(.small, .night).fixedSize(horizontal: false, vertical: true)
@@ -126,7 +136,7 @@ private struct NightView: View {
             }
             .frame(maxWidth: .infinity)
         } else {
-            Text("No alarm on NOCTIS for tonight. The night is tracked all the same.")
+            Text("Check NOCTIS for your next alarm.")
                 .noctis(.small, .nightSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +144,7 @@ private struct NightView: View {
     }
 }
 
-/// A soft dot that breathes while the phone listens.
+/// A soft dot for the active bedside session.
 private struct PulseDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on = false
@@ -149,35 +159,6 @@ private struct PulseDot: View {
                 withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { on = true }
             }
             .accessibilityHidden(true)
-    }
-}
-
-/// The room's sound as three soft lines that swell when it gets louder: a sign the phone is hearing, with nothing recorded.
-private struct RoomMeter: View {
-    let loudness: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { context, size in
-                let amp = CGFloat(min(1, 0.08 + loudness / 22)) * size.height / 2
-                for line in 0..<3 {
-                    var path = Path()
-                    let phase = t * (0.8 + Double(line) * 0.35) + Double(line)
-                    for x in stride(from: CGFloat(0), through: size.width, by: 2) {
-                        let p = Double(x / size.width)
-                        let envelope = sin(p * .pi)                // still at both ends
-                        let y = size.height / 2 + CGFloat(sin(p * 9 + phase) * envelope) * amp * (1 - CGFloat(line) * 0.28)
-                        if x == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
-                    }
-                    context.stroke(path, with: .color(Ink.lamp.opacity(0.55 - Double(line) * 0.15)), lineWidth: 1.5)
-                }
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("The room’s sound")
-        .accessibilityValue(loudness < 3 ? "Quiet" : loudness < 10 ? "Some sound" : "Loud")
     }
 }
 
@@ -234,7 +215,7 @@ private struct MorningView: View {
                 if let night = sleep.finished {
                     if sleep.finishedTooShort {
                         Tile {
-                            Text("That was under ten minutes, so it isn’t kept. Start sleep again at bedtime.")
+                            Text("NOCTIS needs ten minutes of room readings to estimate a night.")
                                 .noctis(.body)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

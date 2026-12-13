@@ -21,9 +21,10 @@ struct AlarmsSection: View {
         LabeledSection("Alarms") {
             if model.alarms == nil {
                 Tile(padding: 0) {
-                    RowItem(glyph: .moon, title: "Set on NOCTIS for now",
-                            detail: "This NOCTIS can’t take alarms from the phone yet. Swipe up on its face, or say “wake me at 6:30 on weekdays”.")
+                    RowItem(glyph: .moon, title: model.remote?.boardOffline == true ? "NOCTIS didn’t answer" : "Set on NOCTIS for now",
+                            detail: "Check the owner link and bridge, or swipe up on NOCTIS to set an alarm.")
                 }
+                SmallPill(title: "Refresh alarms") { model.refresh(force: true) }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     if !list.isEmpty {
@@ -40,16 +41,28 @@ struct AlarmsSection: View {
                     }
                     if list.count < DeviceAlarm.limit {
                         SmallPill(title: list.isEmpty ? "Add an alarm" : "Add another") {
-                            editing = Editing(alarm: DeviceAlarm(), isNew: true)
+                            var alarm = DeviceAlarm()
+                            alarm.tone = 0
+                            alarm.sunrise = 10
+                            editing = Editing(alarm: alarm, isNew: true)
                         }
                     }
-                    Footnote("NOCTIS rings them, with its sunrise light, even when your phone is off. Give one a wake window and track your sleep, and NOCTIS wakes you at a light moment inside it.")
+                    if model.isSavingAlarms {
+                        ProgressView("Saving on NOCTIS")
+                    } else {
+                        SmallPill(title: "Refresh alarms") { model.refresh(force: true) }
+                    }
+                    Footnote("Times follow the clock on NOCTIS. Once saved, alarms ring even if your phone is off.")
                 }
+                .disabled(model.isSavingAlarms)
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: list)
             }
         }
         .sheet(item: $editing) { e in
             AlarmSheet(alarm: e.alarm, isNew: e.isNew) { result in
+                if !e.isNew && list.first(where: { $0.id == e.id }) != e.alarm {
+                    return false
+                }
                 var next = list
                 switch result {
                 case .save(let a):
@@ -98,6 +111,14 @@ private struct AlarmRow: View {
                         .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(alarm.on ? Ink.primary : Ink.secondary)
+                    if let tone = alarm.tone {
+                        Label(DeviceAlarm.tones[tone], systemImage: "speaker.wave.2")
+                            .noctis(.small, .secondary)
+                    }
+                    if let day = alarm.date, alarm.days.isEmpty {
+                        Text("On \(day.prefix(4))-\(day.dropFirst(4).prefix(2))-\(day.suffix(2))").noctis(.small, .secondary)
+                    }
+                    if alarm.omit != nil { Text("Next occurrence skipped or already rung").noctis(.small, .secondary) }
                     Text(alarm.daysText + (alarm.window > 0 ? ", wakes you up to \(alarm.window) min early" : ""))
                         .noctis(.small, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -130,6 +151,7 @@ struct AlarmSheet: View {
     @State private var alarm: DeviceAlarm
     @State private var time: Date
     @State private var busy = false
+    @State private var unconfirmed = false
     @State private var confirmDelete = false
 
     init(alarm: DeviceAlarm, isNew: Bool, commit: @escaping (Result) async -> Bool) {
@@ -160,16 +182,28 @@ struct AlarmSheet: View {
                 DayPicker(days: $alarm.days)
             }
 
+            LabeledSection("Sound on NOCTIS") {
+                Segmented(items: DeviceAlarm.tones, selection: Binding(
+                    get: { alarm.tone ?? 0 }, set: { alarm.tone = $0 }), title: "Alarm sound")
+            }
+            LabeledSection("Sunrise before alarm") {
+                Segmented(items: ["Off", "5 min", "10 min", "20 min"], selection: Binding(
+                    get: { DeviceAlarm.lights.firstIndex(of: alarm.sunrise ?? 10) ?? 2 },
+                    set: { alarm.sunrise = DeviceAlarm.lights[$0] }), title: "Sunrise")
+            }
             LabeledSection("Wake window") {
                 VStack(alignment: .leading, spacing: 10) {
                     Segmented(items: DeviceAlarm.windows.map { $0 == 0 ? "Off" : "\($0) min" }, selection: windowIndex,
                               title: "Wake window")
                     Footnote(alarm.window == 0
                              ? "NOCTIS rings at the time exactly."
-                             : "While your phone tracks your sleep, NOCTIS may wake you up to \(alarm.window) minutes early, at a light moment, so you wake up less groggy. It still rings at the time if no light moment comes.")
+                             : "During a tracked night, NOCTIS may wake you up to \(alarm.window) minutes early, if it hears you stir. Otherwise it rings at the set time.")
                 }
             }
 
+            if unconfirmed {
+                Notice(text: "Save wasn’t confirmed. Close this sheet and refresh alarms before editing again.", kind: .error)
+            }
             if !isNew {
                 PillButton(title: "Delete alarm", kind: .destructive) { confirmDelete = true }
             }
@@ -196,6 +230,7 @@ struct AlarmSheet: View {
         busy = true
         let ok = await commit(result)
         busy = false
+        unconfirmed = !ok
         if ok { dismiss() }
     }
 }

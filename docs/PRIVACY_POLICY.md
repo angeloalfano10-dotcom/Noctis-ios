@@ -18,7 +18,7 @@ Write to us at **hello@offhours.tech**.
 
 ## The short version
 
-- The app uses your phone's microphone only while you track a night, and only on the phone: nothing is recorded, kept or sent.
+- Your phone never uses its microphone for sleep. NOCTIS sends numbers through the bridge.
 - It never uses your camera, location, contacts or notifications.
 - It has no analytics, no ads and no tracking.
 - It sends what you set up to NOCTIS's online services only after you agree, and you can take that back any time in
@@ -39,23 +39,11 @@ Uninstalling the app removes the file. The key is removed the next time the app 
 
 ## Sleep tracking, and the microphone
 
-Sleep tracking is something you start, each night, with **Start sleep**. Only then does the app use the microphone, and it
-stops when you tap **I'm up** (or after 16 hours if you forget). The phone shows that the microphone is on while it is.
+Tap **Start sleep** on the bedside device or start from Tonight on the phone. For each 30-second interval, the bedside device keeps a relative sound level and a count of short bursts. It does not record or send audio for sleep tracking. Voice conversations are a separate feature.
 
-While it listens, the app measures how loud the room is ten times a second, and Apple's sound classifier, which runs on the
-phone, says when it hears snoring, talking or a cough. The sound itself is let go straight away: **it is never recorded,
-saved or sent anywhere**, not to us and not to NOCTIS.
+The device stops after 16 hours or when it receives the end request. It keeps the latest readings in volatile memory until another night starts or it restarts. When you end a night, the bridge decrypts the numbers and encrypts them again for the owner phone. The relay may temporarily cache encrypted messages. The bridge keeps hashes of request IDs for replay protection.
 
-What is kept is the night's summary: for each 30 seconds, how loud it was, how many short rustles there were and which of
-those three sounds were heard, and from that the estimated phases (awake, light, deep and dream sleep). Up to 90 nights are
-kept, in the app's private storage on this phone only, out of backups. You can delete one night, or all of them in
-**Profile > Erase sleep history**, and they are deleted with your account.
-
-If an alarm on NOCTIS has a wake window, the app tells your NOCTIS "now is a light moment" once in the window. That message
-carries only which alarm it is; nothing about your night goes with it.
-
-The phases are estimates from sound, not measurements. NOCTIS is not a medical device and doesn't diagnose or treat any
-sleep condition.
+The app estimates sleep from these readings and keeps up to 90 nights on the phone, excluded from backups. Delete individual nights in Sleep or all nights under **Profile > Erase sleep history**. This clears the phone’s copy. Sleep stages are estimates. Room sound alone cannot identify sleep stages reliably.
 
 ## Your account (optional)
 

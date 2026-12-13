@@ -2,9 +2,7 @@
 
 The phone app for **NOCTIS**, the bedside companion by [offhours](https://offhours.tech). It sets NOCTIS up and makes it
 yours: what it calls you, how it talks, a female or male voice, its alarms, who it may email for you, your calendar and email,
-and the place for tomorrow's forecast. At bedtime it tracks your sleep from the sound of the room and shows how the night
-went: time asleep, light, deep and dream (REM) sleep, snoring and talking. It is not an alarm app: alarms live on NOCTIS,
-and the phone only tells NOCTIS when you are sleeping lightly inside an alarm's wake window, so it can wake you gently.
+and the place for tomorrow's forecast. At bedtime the linked bedside device estimates room activity. The app displays sleep estimates and keeps the history. NOCTIS stores and rings alarms locally, including early wake decisions.
 
 Three tabs: **Tonight** (the evening, Start sleep, tomorrow morning), **Sleep** (last night, the week, every night before)
 and **NOCTIS** (the device, its alarms, how it talks, calendar, email and weather).
@@ -129,17 +127,10 @@ the code: nothing secret is in it, and the Firebase file stays out of it (it rea
 
 ## Sleep tracking, and alarms on NOCTIS
 
-- **Start sleep** (Tonight) asks for the microphone the first time, after saying what it is for. While a night is tracked the
-  phone measures how loud the room is ten times a second, and Apple's on-device sound classifier says when it hears snoring,
-  talking or a cough. Nothing is recorded: each 30 seconds becomes three numbers, and those are all that is kept, on the phone.
-- The phases are worked out the way wrist trackers do it (stillness means sleep), with the 90-minute rhythm of sleep cycles
-  deciding where deep and dream sleep can fall. They are estimates and the app says so; NOCTIS is not a medical device.
-- The night goes on with the phone locked (background audio). If the app is closed in the night, the part already heard is
-  kept. A night left running ends itself after 16 hours.
-- **Alarms** are set in the NOCTIS tab and sent to NOCTIS, which rings them. With a wake window, the phone tells NOCTIS once
-  when you stir inside it, and NOCTIS can ring then. **The NOCTIS software in the handoff can't take alarms yet**: the app says
-  so and offers nothing it can't do. What NOCTIS has to accept is in [docs/NOCTIS_ALARMS.md](docs/NOCTIS_ALARMS.md).
-- In the preview and the demo, a pretend bedroom stands in for the microphone, and a week of invented nights for real ones.
+- Swipe down on NOCTIS and tap Start sleep, or use Tonight on the phone. The app requests no microphone access or background audio.
+- NOCTIS keeps up to 16 hours of numeric readings in memory. Ending the night imports the latest report. Keep the device powered until the transfer finishes.
+- NOCTIS can start, track and finish without a connection. Phone controls and report import require the bridge. See [the protocol](docs/NOCTIS_ALARMS.md).
+- Existing reports are readable. Demo and preview use simulated data only.
 
 ## How it is built
 

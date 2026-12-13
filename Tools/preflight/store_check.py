@@ -112,18 +112,10 @@ if re.search(r"ITSAppUsesNonExemptEncryption:\s*false", spec):
 else:
     stop("ITSAppUsesNonExemptEncryption isn't set to false in project.yml.")
 asks = sorted(set(re.findall(r"(NS\w+UsageDescription)", spec)))
-if asks == ["NSMicrophoneUsageDescription"]:
-    ok("The app asks for one permission, the microphone, for sleep tracking only (no camera, location or contacts).")
-    if re.search(r"UIBackgroundModes:\s*\n\s*-\s*audio", spec):
-        ok("Background audio is declared, so a tracked night goes on with the screen locked (guideline 2.5.4: the app is "
-           "recording in the background, which is what the mode is for).")
-    else:
-        stop("The microphone is asked for but background audio isn't declared: a tracked night would stop at the lock screen.")
-elif asks:
-    stop("project.yml asks for more than the microphone: " + ", ".join(asks) + ". Each one needs a reason in the app and in "
-         "the App Privacy answers.")
+if asks or "UIBackgroundModes:" in spec:
+    stop("Review new permissions or background modes. Sleep uses the bedside device only.")
 else:
-    stop("The microphone text is missing: sleep tracking can't ask for it, and iOS ends the app the first time it tries.")
+    ok("No phone microphone permission or background audio mode.")
 if re.search(r"NSAllowsArbitraryLoads|NSAppTransportSecurity", spec):
     stop("project.yml loosens App Transport Security. Everything the app talks to is https; remove it.")
 else:
