@@ -89,6 +89,11 @@ final class FakeNoctis: @unchecked Sendable {
     var notes: [Note] = []
     var assistantUp = true
     var voiceConsole = true
+    /// A NOCTIS whose software can take alarms from the phone. When false it behaves like today's bridge: no alarms in its
+    /// state, and it doesn't know the two requests.
+    var takesAlarms = true
+    var alarms: [DeviceAlarm] = []
+    private(set) var wakes: [String] = []
     var connectURL: String? = "https://connect.example.test/abc"
     /// An error to answer the next request with.
     var errorForNext: String?
@@ -120,10 +125,13 @@ final class FakeNoctis: @unchecked Sendable {
 
     private func state() -> JSON {
         func conn(_ c: Conn) -> JSON { ["available": .bool(c.available), "linked": .bool(c.linked), "account": .string(c.account)] }
-        return ["board": .string(board), "assistant": .bool(assistantUp), "calendar": conn(calendar), "gmail": conn(gmail),
-                "settings": settings.json, "contacts": .array(contacts.map(\.json)),
-                "notes": .array(notes.map { ["to": .string($0.to), "subject": .string($0.subject), "at": .string($0.at)] }),
-                "now": "Saturday 12 December 2026, 21:14", "voice_console": .bool(voiceConsole)]
+        var out: [String: JSON] = [
+            "board": .string(board), "assistant": .bool(assistantUp), "calendar": conn(calendar), "gmail": conn(gmail),
+            "settings": settings.json, "contacts": .array(contacts.map(\.json)),
+            "notes": .array(notes.map { ["to": .string($0.to), "subject": .string($0.subject), "at": .string($0.at)] }),
+            "now": "Saturday 12 December 2026, 21:14", "voice_console": .bool(voiceConsole)]
+        if takesAlarms { out["alarms"] = .array(alarms.map(\.json)) }
+        return .object(out)
     }
 
     private func request(_ channel: String, _ key: Data, _ m: JSON) -> [(topic: String, body: String)] {
@@ -168,6 +176,11 @@ final class FakeNoctis: @unchecked Sendable {
                 out["state"] = state()
             case "events":
                 out["events"] = .array(calendar.linked ? events.map { ["title": .string($0.title), "start": .string($0.start), "allday": .bool($0.allDay)] } : [])
+            case "alarms" where takesAlarms:
+                alarms = Array(DeviceAlarm.list(args["list"]).prefix(DeviceAlarm.limit))
+                out["state"] = state()
+            case "wake" where takesAlarms:
+                wakes.append(args["id"].stringValue)
             case "unlink":
                 links[channel] = nil
             default:
@@ -297,6 +310,8 @@ struct HookedBridge: BridgeAPI {
     func connect(_ t: Toolkit) async throws -> ConnectResult { try await base.connect(t) }
     func disconnect(_ t: Toolkit) async throws -> RemoteState { try await base.disconnect(t) }
     func events(days: Int) async throws -> [CalendarEvent] { try await base.events(days: days) }
+    func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await base.alarms(list) }
+    func wake(alarm id: String) async throws { try await base.wake(alarm: id) }
     func unlink() async throws { try await base.unlink() }
 }
 

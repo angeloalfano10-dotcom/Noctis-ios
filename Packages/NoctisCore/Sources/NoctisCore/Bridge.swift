@@ -15,6 +15,10 @@ public protocol BridgeAPI: Sendable {
     func connect(_ toolkit: Toolkit) async throws -> ConnectResult
     func disconnect(_ toolkit: Toolkit) async throws -> RemoteState
     func events(days: Int) async throws -> [CalendarEvent]
+    /// Replaces the alarms on NOCTIS.
+    func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState
+    /// Tells NOCTIS that now is a light moment inside an alarm's window, so it may ring that alarm now.
+    func wake(alarm id: String) async throws
     func unlink() async throws
 }
 
@@ -118,6 +122,14 @@ public struct SealedBridge: BridgeAPI {
         return r["events"].arrayValue.compactMap { e in
             e.objectValue == nil ? nil : CalendarEvent(title: e["title"].stringValue, start: e["start"].stringValue, allDay: e["allday"].boolValue)
         }
+    }
+
+    public func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState {
+        state(try await call("alarms", args: ["list": .array(list.map(\.json))]))
+    }
+
+    public func wake(alarm id: String) async throws {
+        _ = try await call("wake", args: ["id": .string(id), "why": "light"], timeout: 12)
     }
 
     public func unlink() async throws {

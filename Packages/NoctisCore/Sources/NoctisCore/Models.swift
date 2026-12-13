@@ -200,10 +200,12 @@ public struct RemoteState: Equatable, Sendable {
     public var notes: [Note]
     public var now: String
     public var voiceConsole: Bool
+    /// The alarms set on NOCTIS. Nil when this NOCTIS can't take alarms from the phone yet (it doesn't send them).
+    public var alarms: [DeviceAlarm]?
 
     public init(board: String = "NOCTIS", assistant: Bool = true, calendar: Conn = Conn(), gmail: Conn = Conn(),
                 settings: AiSettings? = nil, contacts: [Contact] = [], notes: [Note] = [], now: String = "",
-                voiceConsole: Bool = false) {
+                voiceConsole: Bool = false, alarms: [DeviceAlarm]? = nil) {
         self.board = board
         self.assistant = assistant
         self.calendar = calendar
@@ -213,6 +215,7 @@ public struct RemoteState: Equatable, Sendable {
         self.notes = notes
         self.now = now
         self.voiceConsole = voiceConsole
+        self.alarms = alarms
     }
 
     public init(json j: JSON) {
@@ -227,7 +230,8 @@ public struct RemoteState: Equatable, Sendable {
                 $0.objectValue == nil ? nil : Note(to: $0["to"].stringValue, subject: $0["subject"].stringValue, at: $0["at"].stringValue)
             },
             now: j["now"].stringValue,
-            voiceConsole: j["voice_console"].boolValue)
+            voiceConsole: j["voice_console"].boolValue,
+            alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]))
     }
 
     public func conn(_ toolkit: Toolkit) -> Conn { toolkit == .calendar ? calendar : gmail }

@@ -5,21 +5,18 @@ import Observation
 public protocol SleepStoring: Sendable {
     func loadNights() -> [SleepNight]
     func saveNights(_ nights: [SleepNight]) throws
-    func loadPlan() -> WakePlan?
-    func savePlan(_ plan: WakePlan) throws
     /// The night being tracked, saved every few minutes so a night survives the app being closed.
     func loadCurrent() -> SleepNight?
     func saveCurrent(_ night: SleepNight?) throws
     func clear()
 }
 
-/// The nights the phone has tracked, and the wake-up plan. Runs on the main actor for the screens.
+/// The nights the phone has tracked. Runs on the main actor for the screens.
 @MainActor
 @Observable
 public final class SleepBook {
     /// Newest first.
     public private(set) var nights: [SleepNight] = []
-    public private(set) var plan = WakePlan()
     /// The night shown when there is nothing real yet, in the preview.
     public private(set) var showsSamples = false
 
@@ -32,7 +29,6 @@ public final class SleepBook {
         self.store = store
         if samples.isEmpty {
             nights = store.loadNights().sorted { $0.start > $1.start }
-            plan = store.loadPlan() ?? WakePlan()
         } else {
             nights = samples.sorted { $0.start > $1.start }
             showsSamples = true
@@ -64,12 +60,6 @@ public final class SleepBook {
         guard !showsSamples else { return }
         nights.removeAll { $0.id == id }
         try? store.saveNights(nights)
-    }
-
-    public func setPlan(_ new: WakePlan) {
-        plan = new
-        guard !showsSamples else { return }
-        try? store.savePlan(new)
     }
 
     /// Keeps the night in progress, or forgets it once it is finished.
@@ -104,28 +94,24 @@ extension SleepNight {
 public final class MemorySleepStore: SleepStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var nights: [SleepNight] = []
-    private var plan: WakePlan?
     private var current: SleepNight?
 
-    public init(nights: [SleepNight] = [], plan: WakePlan? = nil) {
+    public init(nights: [SleepNight] = []) {
         self.nights = nights
-        self.plan = plan
     }
 
     public func loadNights() -> [SleepNight] { lock.withLock { nights } }
     public func saveNights(_ n: [SleepNight]) throws { lock.withLock { nights = n } }
-    public func loadPlan() -> WakePlan? { lock.withLock { plan } }
-    public func savePlan(_ p: WakePlan) throws { lock.withLock { plan = p } }
     public func loadCurrent() -> SleepNight? { lock.withLock { current } }
     public func saveCurrent(_ n: SleepNight?) throws { lock.withLock { current = n } }
-    public func clear() { lock.withLock { nights = []; plan = nil; current = nil } }
+    public func clear() { lock.withLock { nights = []; current = nil } }
 }
 
 // MARK: - Invented nights, for the preview
 
 public enum SampleSleep {
     /// A plausible night: in bed at 23:20, asleep by about 23:40, a few stirs, snoring for a while in the early hours, a light
-    /// moment at 6:48 inside the window, so the alarm rang early. Deterministic, so pictures are the same every run.
+    /// moment at 6:48 inside the alarm's window, when NOCTIS was told to wake you. Deterministic, so pictures are the same every run.
     public static func night(endingOn day: Date, calendar: Calendar = .current, seed: UInt64 = 7, sample: Bool = true) -> SleepNight {
         var rng = SplitMix64(seed: seed)
         let morning = calendar.startOfDay(for: day)
@@ -151,7 +137,7 @@ public enum SampleSleep {
             epochs.append(e)
         }
         return SleepNight(id: UUID(uuidString: String(format: "00000000-0000-0000-0000-%012llx", seed)) ?? UUID(),
-                          start: start, end: end, epochs: epochs, alarmRang: end, sample: sample)
+                          start: start, end: end, epochs: epochs, lightWake: end, sample: sample)
     }
 
     /// A week of nights ending on the given morning.
@@ -164,7 +150,7 @@ public enum SampleSleep {
             n = SleepNight(id: n.id, start: n.start.addingTimeInterval(shift), end: n.end,
                            epochs: n.epochs.map { var e = $0; e.start = e.start.addingTimeInterval(shift); return e }
                                .filter { $0.start < n.end },
-                           alarmRang: n.alarmRang, sample: true)
+                           lightWake: n.lightWake, sample: true)
             return n
         }
     }

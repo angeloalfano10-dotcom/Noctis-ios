@@ -30,16 +30,19 @@ private final class FakeListener: SleepListening {
     }
 }
 
+/// NOCTIS as the night sees it: the alarms it has, and the times it was told to wake its owner.
 @MainActor
-private final class FakeAlarm: WakeAlarming {
-    var armed: [Date] = []
-    var rings = 0
-    var silenced = 0
+private final class FakeDevice: NoctisWaking {
+    var alarms: [DeviceAlarm]?
+    var takes = true
+    var woken: [String] = []
 
-    func requestAccess() async -> Bool { true }
-    func arm(at date: Date) async { armed.append(date) }
-    func ring() async { rings += 1 }
-    func silence() { silenced += 1 }
+    init(alarms: [DeviceAlarm]?) { self.alarms = alarms }
+
+    func wakeNow(alarm: DeviceAlarm) async -> Bool {
+        woken.append(alarm.id)
+        return takes
+    }
 }
 
 /// A clock the test moves by hand.
@@ -60,159 +63,161 @@ final class SleepSessionTests: XCTestCase {
         utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
 
+    /// Every day at 7:00 with a half-hour window.
+    private let seven = DeviceAlarm(id: "a1", hour: 7, minute: 0, days: [1, 2, 3, 4, 5, 6, 7], window: 30)
+
     @MainActor
-    private func make(plan: WakePlan, at start: Date, store: MemorySleepStore = MemorySleepStore())
-        -> (SleepSession, FakeListener, FakeAlarm, Clock) {
+    private func make(alarms: [DeviceAlarm]?, at start: Date, store: MemorySleepStore = MemorySleepStore())
+        -> (SleepSession, FakeListener, FakeDevice, Clock) {
         let clock = Clock(start)
-        let book = SleepBook(store: store)
-        book.setPlan(plan)
         let listener = FakeListener()
-        let alarm = FakeAlarm()
-        let session = SleepSession(book: book, listener: listener, alarm: alarm, now: { clock.now })
-        return (session, listener, alarm, clock)
+        let device = FakeDevice(alarms: alarms)
+        let session = SleepSession(book: SleepBook(store: store), listener: listener, noctis: device,
+                                   now: { clock.now }, calendar: utc)
+        return (session, listener, device, clock)
     }
 
-    /// Feeds ten quiet readings a second (with a rustle now and then when `stirring`) for a number of seconds.
+    /// Feeds ten readings a second for a number of seconds: a quiet room, with a rustle every ten seconds when `stirring`.
     @MainActor
     private func feed(_ listener: FakeListener, _ clock: Clock, seconds: Int, stirring: Bool = false) {
         for tenth in 0..<(seconds * 10) {
             clock.now = clock.now.addingTimeInterval(0.1)
             var db = -62.0
-            if stirring, tenth % 100 < 8 { db = -40 }       // a 0.8 s rustle every ten seconds
+            if stirring, tenth % 100 < 8 { db = -40 }
             listener.level?(db)
         }
     }
 
-    /// Lets the little tasks the session starts (ringing, setting the snooze) run.
+    /// Lets the little tasks the session starts run.
     @MainActor
     private func settle() async {
         for _ in 0..<20 { await Task.yield() }
     }
 
     @MainActor
-    func testANightRingsAtALightMomentInsideTheWindowAndIsKept() async {
-        var plan = WakePlan(hour: 7, minute: 0, window: 30)
-        plan.on = true
-        let (session, listener, alarm, clock) = make(plan: plan, at: date(12, 23, 0))
+    func testNoctisIsToldOnceAtALightMomentInsideTheWindow() async {
+        let (session, listener, device, clock) = make(alarms: [seven], at: date(12, 23))
         await session.start()
         XCTAssertEqual(session.state, .tracking)
-        // The plan's time is read in the phone's own calendar.
-        XCTAssertEqual(alarm.armed, [plan.next(after: date(12, 23, 0))])
-        XCTAssertEqual(session.alarm, plan.next(after: date(12, 23, 0)))
+        XCTAssertEqual(session.nextAlarm?.at, date(13, 7))
 
-        guard let wake = session.alarm else { return XCTFail("no alarm") }
-        // Quiet until just inside the window: no ring.
-        clock.now = wake.addingTimeInterval(-31 * 60 - 120)
-        feed(listener, clock, seconds: 60)
-        XCTAssertEqual(session.state, .tracking)
-        // Stirring inside the window rings.
-        clock.now = wake.addingTimeInterval(-20 * 60)
+        // Stirring before the window says nothing to NOCTIS.
+        clock.now = date(13, 6, 10)
         feed(listener, clock, seconds: 70, stirring: true)
-        XCTAssertEqual(session.state, .ringing)
-        XCTAssertGreaterThan(listener.stops, 0, "the microphone stops while the alarm rings")
         await settle()
-        XCTAssertEqual(alarm.rings, 1)
+        XCTAssertTrue(device.woken.isEmpty)
+
+        // Quiet inside the window: still nothing.
+        clock.now = date(13, 6, 35)
+        feed(listener, clock, seconds: 70)
+        await settle()
+        XCTAssertTrue(device.woken.isEmpty)
+
+        // Stirring inside the window: NOCTIS is told, once.
+        feed(listener, clock, seconds: 120, stirring: true)
+        await settle()
+        XCTAssertEqual(device.woken, ["a1"])
+        XCTAssertNotNil(session.lightWake)
+        XCTAssertEqual(session.state, .tracking, "the phone never rings: the night goes on until you're up")
 
         session.wakeUp()
         XCTAssertEqual(session.state, .morning)
-        XCTAssertNotNil(session.finished?.alarmRang)
+        XCTAssertEqual(session.finished?.lightWake, session.lightWake)
         XCTAssertEqual(session.book.nights.count, 1, "the night is kept")
         session.closeMorning()
         XCTAssertEqual(session.state, .idle)
     }
 
     @MainActor
-    func testAtTheTimeItRingsWhateverThePhase() async {
-        let plan = WakePlan(hour: 7, minute: 0, window: 30)
-        let (session, listener, _, clock) = make(plan: plan, at: date(12, 23, 0))
+    func testANoctisThatDidntTakeItIsToldAgainAtTheNextLightMoment() async {
+        let (session, listener, device, clock) = make(alarms: [seven], at: date(12, 23))
+        device.takes = false
         await session.start()
-        guard let wake = session.alarm else { return XCTFail("no alarm") }
-        clock.now = wake.addingTimeInterval(-10)
-        feed(listener, clock, seconds: 5)
-        XCTAssertEqual(session.state, .tracking)
-        clock.now = wake.addingTimeInterval(1)
-        session.tick()
-        XCTAssertEqual(session.state, .ringing, "the clock alone rings it, even with the microphone quiet")
-    }
-
-    @MainActor
-    func testSnoozeListensAgainAndRingsNineMinutesLater() async {
-        let plan = WakePlan(hour: 7, minute: 0, window: 0)
-        let (session, listener, alarm, clock) = make(plan: plan, at: date(12, 23, 0))
-        await session.start()
-        guard let wake = session.alarm else { return XCTFail("no alarm") }
-        clock.now = wake.addingTimeInterval(1)
-        session.tick()
-        XCTAssertEqual(session.state, .ringing)
-        session.snooze()
-        XCTAssertEqual(session.state, .tracking)
-        XCTAssertEqual(listener.starts, 2)
-        XCTAssertEqual(session.alarm, clock.now.addingTimeInterval(9 * 60))
-        await settle()
-        XCTAssertEqual(alarm.armed.last, session.alarm)
-        // Stirring doesn't ring a snooze early.
-        feed(listener, clock, seconds: 70, stirring: true)
-        XCTAssertEqual(session.state, .tracking)
-        clock.now = clock.now.addingTimeInterval(9 * 60)
-        session.tick()
-        XCTAssertEqual(session.state, .ringing)
-        XCTAssertEqual(session.snoozes, 1)
-    }
-
-    @MainActor
-    func testWithoutAnAlarmItOnlyListens() async {
-        let plan = WakePlan(hour: 7, minute: 0, window: 30, on: false)
-        let (session, listener, alarm, clock) = make(plan: plan, at: date(12, 23, 0))
-        await session.start()
-        XCTAssertNil(session.alarm)
-        XCTAssertTrue(alarm.armed.isEmpty)
-        clock.now = date(13, 9, 0)
+        clock.now = date(13, 6, 35)
         feed(listener, clock, seconds: 40, stirring: true)
-        session.tick()
-        XCTAssertEqual(session.state, .tracking)
+        await settle()
+        XCTAssertEqual(device.woken.count, 1)
+        XCTAssertNil(session.lightWake)
+        feed(listener, clock, seconds: 90, stirring: true)
+        await settle()
+        XCTAssertGreaterThanOrEqual(device.woken.count, 2, "tried again, a minute or more later")
+    }
+
+    @MainActor
+    func testWithoutAWindowOrWithoutAlarmsItOnlyListens() async {
+        var exact = seven
+        exact.window = 0
+        for alarms in [[exact], nil, []] as [[DeviceAlarm]?] {
+            let (session, listener, device, clock) = make(alarms: alarms, at: date(12, 23))
+            await session.start()
+            clock.now = date(13, 6, 45)
+            feed(listener, clock, seconds: 90, stirring: true)
+            session.tick()
+            await settle()
+            XCTAssertTrue(device.woken.isEmpty)
+            XCTAssertEqual(session.state, .tracking)
+        }
+    }
+
+    @MainActor
+    func testAnAlarmThatIsOffIsLeftAlone() async {
+        var off = seven
+        off.on = false
+        let (session, _, _, _) = make(alarms: [off], at: date(12, 23))
+        XCTAssertNil(session.nextAlarm)
     }
 
     @MainActor
     func testAMicrophoneThatIsOffIsSaidPlainlyAndNothingStarts() async {
-        let (session, listener, alarm, _) = make(plan: WakePlan(), at: date(12, 23, 0))
+        let (session, listener, _, _) = make(alarms: [seven], at: date(12, 23))
         listener.access = .notAsked
         listener.grants = false
         await session.start()
         XCTAssertEqual(session.state, .idle)
         XCTAssertEqual(session.problem, .microphoneOff)
-        XCTAssertTrue(alarm.armed.isEmpty, "no alarm is set for a night that didn't start")
 
         listener.access = .allowed
         listener.fails = true
         await session.start()
         XCTAssertEqual(session.state, .idle)
         XCTAssertEqual(session.problem, .couldNotListen)
-        XCTAssertGreaterThan(alarm.silenced, 0, "the alarm set for it is taken back")
+        XCTAssertNil(session.started)
     }
 
     @MainActor
     func testAShortTryIsNotKept() async {
-        let (session, listener, _, clock) = make(plan: WakePlan(on: false), at: date(12, 23, 0))
+        let (session, listener, _, clock) = make(alarms: nil, at: date(12, 23))
         await session.start()
         feed(listener, clock, seconds: 120)
         session.wakeUp()
         XCTAssertEqual(session.state, .morning)
         XCTAssertTrue(session.finishedTooShort)
         XCTAssertTrue(session.book.nights.isEmpty)
+        XCTAssertGreaterThan(listener.stops, 0)
+    }
+
+    @MainActor
+    func testAForgottenNightEndsByItself() async {
+        let (session, listener, _, clock) = make(alarms: nil, at: date(12, 23))
+        await session.start()
+        feed(listener, clock, seconds: 60)
+        clock.now = date(13, 15, 1)
+        session.tick()
+        XCTAssertEqual(session.state, .morning)
     }
 
     @MainActor
     func testANightInterruptedByTheAppClosingIsKeptNextTime() async {
         let store = MemorySleepStore()
         do {
-            let (session, listener, _, clock) = make(plan: WakePlan(on: false), at: date(12, 23, 0), store: store)
+            let (session, listener, _, clock) = make(alarms: nil, at: date(12, 23), store: store)
             await session.start()
             feed(listener, clock, seconds: 20 * 60)     // twenty minutes, saved as it goes
             XCTAssertEqual(session.state, .tracking)
         }
         XCTAssertNotNil(store.loadCurrent())
         let book = SleepBook(store: store)
-        let again = SleepSession(book: book, listener: FakeListener(), alarm: FakeAlarm())
+        let again = SleepSession(book: book, listener: FakeListener(), noctis: nil)
         XCTAssertEqual(again.state, .idle)
         XCTAssertEqual(book.nights.count, 1, "the interrupted night is kept")
         XCTAssertNil(store.loadCurrent())
@@ -222,12 +227,97 @@ final class SleepSessionTests: XCTestCase {
     @MainActor
     func testErasingStopsEverythingAndForgetsTheNights() async {
         let store = MemorySleepStore(nights: [SampleSleep.night(endingOn: date(12, 0), calendar: utc, sample: false)])
-        let (session, _, alarm, _) = make(plan: WakePlan(), at: date(12, 23, 0), store: store)
+        let (session, listener, _, _) = make(alarms: nil, at: date(12, 23), store: store)
         await session.start()
         session.eraseAll()
         XCTAssertEqual(session.state, .idle)
         XCTAssertTrue(session.book.nights.isEmpty)
         XCTAssertTrue(store.loadNights().isEmpty)
-        XCTAssertGreaterThan(alarm.silenced, 0)
+        XCTAssertGreaterThan(listener.stops, 0)
+    }
+}
+
+final class DeviceAlarmTests: XCTestCase {
+    private var utc: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    /// 12 December 2026 is a Saturday.
+    private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    func testWeekdayAlarmsSkipTheWeekend() {
+        let a = DeviceAlarm(id: "w", hour: 6, minute: 30, days: [1, 2, 3, 4, 5])
+        XCTAssertEqual(a.next(after: date(12, 22), calendar: utc), date(14, 6, 30), "Saturday night rings Monday")
+        XCTAssertEqual(a.next(after: date(14, 6, 29), calendar: utc), date(14, 6, 30))
+        XCTAssertEqual(a.next(after: date(14, 6, 30), calendar: utc), date(15, 6, 30), "exactly at the time is past")
+        XCTAssertEqual(DeviceAlarm(id: "s", hour: 9, minute: 0, days: [6, 7]).next(after: date(12, 22), calendar: utc), date(13, 9))
+        XCTAssertEqual(DeviceAlarm(id: "o", hour: 9, minute: 0, days: []).next(after: date(12, 22), calendar: utc), date(13, 9))
+    }
+
+    func testTheNextOfSeveral() {
+        let list = [DeviceAlarm(id: "late", hour: 9, minute: 0, days: [6, 7]),
+                    DeviceAlarm(id: "early", hour: 7, minute: 15, days: [7]),
+                    DeviceAlarm(id: "off", hour: 5, minute: 0, days: [], on: false)]
+        let next = DeviceAlarm.nextRing(list, after: date(12, 23), calendar: utc)
+        XCTAssertEqual(next?.alarm.id, "early")
+        XCTAssertEqual(next?.at, date(13, 7, 15))
+    }
+
+    func testOnTheWire() {
+        let a = DeviceAlarm(id: "a1", hour: 6, minute: 5, days: [5, 1, 1, 9], window: 20)
+        XCTAssertEqual(a.days, [1, 5], "days are tidied")
+        XCTAssertEqual(a.json["time"].string, "06:05")
+        XCTAssertEqual(DeviceAlarm(json: a.json), a)
+        XCTAssertNil(DeviceAlarm(json: ["id": "x", "time": "25:00"]))
+        XCTAssertNil(DeviceAlarm(json: ["time": "06:00"]), "an alarm needs its id")
+        XCTAssertEqual(a.daysText, "Mon, Fri")
+        XCTAssertEqual(DeviceAlarm(days: [1, 2, 3, 4, 5]).daysText, "Weekdays")
+        XCTAssertEqual(DeviceAlarm(days: []).daysText, "Once")
+    }
+
+    func testNoAlarmsInTheStateMeansNoctisCantTakeThem() {
+        XCTAssertNil(RemoteState(json: ["board": "NOCTIS"]).alarms)
+        XCTAssertEqual(RemoteState(json: ["alarms": []]).alarms, [])
+    }
+
+    func testALightMomentIsStirringInTheLastMinute() {
+        let alarm = date(13, 7)
+        let still = [SleepEpoch(start: date(13, 6, 40)), SleepEpoch(start: date(13, 6, 40).addingTimeInterval(30))]
+        let stirring = [SleepEpoch(start: date(13, 6, 40), movements: 1),
+                        SleepEpoch(start: date(13, 6, 40).addingTimeInterval(30), movements: 2)]
+        let now = date(13, 6, 41)
+        XCTAssertFalse(SmartWake.shouldWake(now: date(13, 6, 20), alarm: alarm, window: 30, recent: stirring), "before the window")
+        XCTAssertFalse(SmartWake.shouldWake(now: now, alarm: alarm, window: 30, recent: still))
+        XCTAssertTrue(SmartWake.shouldWake(now: now, alarm: alarm, window: 30, recent: stirring))
+        XCTAssertFalse(SmartWake.shouldWake(now: now, alarm: alarm, window: 0, recent: stirring), "no window")
+        XCTAssertFalse(SmartWake.shouldWake(now: alarm, alarm: alarm, window: 30, recent: stirring), "at the time NOCTIS rings itself")
+        XCTAssertFalse(SmartWake.shouldWake(now: date(13, 6, 55), alarm: alarm, window: 30, recent: stirring), "old slices")
+    }
+
+    func testAlarmsGoToNoctisAndComeBack() async throws {
+        let (bridge, _, noctis, _) = try await linkedPair()
+        let list = [DeviceAlarm(id: "a1", hour: 6, minute: 30), DeviceAlarm(id: "a2", hour: 9, minute: 0, days: [6, 7], window: 0)]
+        let state = try await bridge.alarms(list)
+        XCTAssertEqual(state.alarms, list)
+        XCTAssertEqual(noctis.alarms, list)
+        try await bridge.wake(alarm: "a1")
+        XCTAssertEqual(noctis.wakes, ["a1"])
+    }
+
+    func testTodaysNoctisSaysItCantAndTheAppSaysSo() async throws {
+        let (bridge, _, noctis, _) = try await linkedPair()
+        noctis.takesAlarms = false
+        let state = try await bridge.hello(who: nil)
+        XCTAssertNil(state.alarms)
+        do {
+            _ = try await bridge.alarms([DeviceAlarm()])
+            XCTFail("an old NOCTIS doesn't know the request")
+        } catch let e as BridgeError {
+            if case .refused = e {} else { XCTFail("\(e)") }
+        }
     }
 }

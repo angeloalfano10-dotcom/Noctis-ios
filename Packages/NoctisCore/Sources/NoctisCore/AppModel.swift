@@ -20,6 +20,8 @@ public enum Say {
     public static let sharingOff = "Sharing turned off. NOCTIS is unlinked"
     public static let sharingOffKept = "Sharing turned off. NOCTIS couldn’t be reached, so it still has what you told it"
     public static let agreeFirst = "Agree to sharing first, then enter the code."
+    public static let alarmsSet = "Alarms set on NOCTIS"
+    public static let alarmsNotYet = "This NOCTIS can’t take alarms from the phone yet. Set them on its face or by voice."
 }
 
 /// Everything the screens show and do. Runs on the main actor. The slow work (talking to NOCTIS, the forecast) happens in
@@ -623,6 +625,47 @@ public final class AppModel {
         }
         pendingToast = confirm
         runContact(.flush)
+    }
+
+    // MARK: Alarms on NOCTIS
+
+    /// The alarms set on NOCTIS. Nil when it can't be asked, or its software can't take alarms from the phone yet.
+    public var alarms: [DeviceAlarm]? { remote?.alarms }
+
+    /// True while new alarms are on their way to NOCTIS.
+    public private(set) var isSavingAlarms = false
+
+    /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
+    /// that didn't reach NOCTIS wouldn't ring, so a failure says so and changes nothing.
+    @discardableResult
+    public func saveAlarms(_ list: [DeviceAlarm]) async -> Bool {
+        guard let l = link else { say(BridgeError.notLinked.message); return false }
+        guard alarms != nil else { say(Say.alarmsNotYet); return false }
+        isSavingAlarms = true
+        defer { isSavingAlarms = false }
+        do {
+            let state = try await bridges.bridge(for: l).alarms(Array(list.prefix(DeviceAlarm.limit)))
+            guard link?.channel == l.channel else { return false }
+            adopt(state)
+            say(Say.alarmsSet)
+            return true
+        } catch let e as BridgeError {
+            if e == .forgotten { forget() } else { say(e.message) }
+            return false
+        } catch {
+            return false
+        }
+    }
+
+    /// Tells NOCTIS that this is a light moment inside an alarm's window. True when NOCTIS took it.
+    public func wakeNow(alarm: DeviceAlarm) async -> Bool {
+        guard let l = link, alarms != nil else { return false }
+        do {
+            try await bridges.bridge(for: l).wake(alarm: alarm.id)
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: Google Calendar and Gmail

@@ -358,12 +358,12 @@ struct Spring {
 }
 
 /// A small seeded random source (SplitMix64), so behaviour can be repeated exactly.
-struct SplitMix64 {
+public struct SplitMix64: Sendable {
     private var state: UInt64
 
-    init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
+    public init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
 
-    mutating func next() -> UInt64 {
+    public mutating func next() -> UInt64 {
         state = state &+ 0x9E3779B97F4A7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
@@ -372,11 +372,11 @@ struct SplitMix64 {
     }
 
     /// 0 up to (not including) 1.
-    mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
+    public mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
 
-    mutating func next(in range: ClosedRange<Double>) -> Double { range.lowerBound + unit() * (range.upperBound - range.lowerBound) }
+    public mutating func next(in range: ClosedRange<Double>) -> Double { range.lowerBound + unit() * (range.upperBound - range.lowerBound) }
 
-    mutating func next(below n: Int) -> Int { Int(unit() * Double(n)) }
+    public mutating func next(below n: Int) -> Int { Int(unit() * Double(n)) }
 }
 
 // MARK: - The case

@@ -272,64 +272,6 @@ public enum SleepStager {
     }
 }
 
-// MARK: - Waking up
-
-/// When to wake: a time, and a window before it in which a light moment is a better moment to wake.
-public struct WakePlan: Codable, Equatable, Sendable {
-    public var hour: Int
-    public var minute: Int
-    /// Minutes before the time in which NOCTIS may wake you early, at a light moment. 0 wakes you at the time exactly.
-    public var window: Int
-    public var on: Bool
-
-    public static let windows = [0, 10, 20, 30, 45]
-
-    public init(hour: Int = 7, minute: Int = 0, window: Int = 30, on: Bool = true) {
-        self.hour = hour
-        self.minute = minute
-        self.window = window
-        self.on = on
-    }
-
-    /// The next time this plan rings after a moment: today if it is still ahead, otherwise tomorrow.
-    public func next(after now: Date, calendar: Calendar = .current) -> Date {
-        var parts = calendar.dateComponents([.year, .month, .day], from: now)
-        parts.hour = hour
-        parts.minute = minute
-        parts.second = 0
-        let today = calendar.date(from: parts) ?? now
-        if today > now { return today }
-        return calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(86_400)
-    }
-
-    /// "7:00", or "6:30 to 7:00" with a window.
-    public func label(calendar: Calendar = .current, now: Date = Date()) -> String {
-        let end = next(after: now, calendar: calendar)
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_GB")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = "H:mm"
-        guard window > 0 else { return f.string(from: end) }
-        return "\(f.string(from: end.addingTimeInterval(-Double(window) * 60))) to \(f.string(from: end))"
-    }
-}
-
-/// The decision a smart alarm makes every slice.
-public enum SmartWake {
-    /// Whether to ring now. Inside the window it rings at the first sign of light sleep: a rustle in the last minute or a
-    /// light or awake estimate after some stirring. At the time itself it rings whatever the phase.
-    public static func shouldRing(now: Date, alarm: Date, window: Int, recent epochs: [SleepEpoch]) -> Bool {
-        if now >= alarm { return true }
-        guard window > 0, now >= alarm.addingTimeInterval(-Double(window) * 60) else { return false }
-        let last = epochs.suffix(2)
-        guard let newest = last.last, now.timeIntervalSince(newest.start) < 2 * SleepEpoch.seconds else { return false }
-        let stirring = last.reduce(0) { $0 + $1.movements }
-        let talking = last.contains { $0.sounds.contains(.talking) }
-        return stirring >= 2 || talking
-    }
-}
-
 // MARK: - A night
 
 /// One tracked night: what was heard, the phases estimated from it, and how it ended.
@@ -339,22 +281,22 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
     public var end: Date
     public var epochs: [SleepEpoch]
     public var stages: [SleepStage]
-    /// When the alarm rang, if one did.
-    public var alarmRang: Date?
+    /// When the phone told NOCTIS it was a light moment to wake you, if it did.
+    public var lightWake: Date?
     /// Whether this night is invented, for the preview.
     public var sample: Bool
 
-    public init(id: UUID = UUID(), start: Date, end: Date, epochs: [SleepEpoch], alarmRang: Date? = nil, sample: Bool = false) {
+    public init(id: UUID = UUID(), start: Date, end: Date, epochs: [SleepEpoch], lightWake: Date? = nil, sample: Bool = false) {
         self.id = id
         self.start = start
         self.end = end
         self.epochs = epochs
         self.stages = SleepStager.stages(for: epochs)
-        self.alarmRang = alarmRang
+        self.lightWake = lightWake
         self.sample = sample
     }
 
-    private enum CodingKeys: String, CodingKey { case id, start, end, epochs, stages, alarmRang, sample }
+    private enum CodingKeys: String, CodingKey { case id, start, end, epochs, stages, lightWake, sample }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -362,7 +304,7 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
         start = try c.decode(Date.self, forKey: .start)
         end = try c.decode(Date.self, forKey: .end)
         epochs = try c.decodeIfPresent([SleepEpoch].self, forKey: .epochs) ?? []
-        alarmRang = try c.decodeIfPresent(Date.self, forKey: .alarmRang)
+        lightWake = try c.decodeIfPresent(Date.self, forKey: .lightWake)
         sample = try c.decodeIfPresent(Bool.self, forKey: .sample) ?? false
         // Phases are worked out again, so a better estimate reaches old nights too.
         stages = SleepStager.stages(for: epochs)
@@ -374,7 +316,7 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
         try c.encode(start, forKey: .start)
         try c.encode(end, forKey: .end)
         try c.encode(epochs, forKey: .epochs)
-        try c.encodeIfPresent(alarmRang, forKey: .alarmRang)
+        try c.encodeIfPresent(lightWake, forKey: .lightWake)
         if sample { try c.encode(sample, forKey: .sample) }
     }
 
