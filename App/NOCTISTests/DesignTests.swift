@@ -83,9 +83,11 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(Licences.reflow("one\ntwo\n\nthree   four\n"), "one two\n\nthree four")
     }
 
-    func testAppNeverAsksForTheMicrophoneOrLocation() {
+    func testAppAsksOnlyForTheMicrophoneAndSaysWhy() {
         let info = Bundle.main.infoDictionary ?? [:]
-        XCTAssertNil(info["NSMicrophoneUsageDescription"])
+        let why = info["NSMicrophoneUsageDescription"] as? String ?? ""
+        XCTAssertTrue(why.contains("Nothing is recorded"), "The microphone text says what it is for and that nothing is kept.")
+        XCTAssertEqual(info["UIBackgroundModes"] as? [String], ["audio"], "Listening carries on with the screen off, and nothing else runs in the background.")
         XCTAssertNil(info["NSLocationWhenInUseUsageDescription"])
         XCTAssertNil(info["NSCameraUsageDescription"])
     }
