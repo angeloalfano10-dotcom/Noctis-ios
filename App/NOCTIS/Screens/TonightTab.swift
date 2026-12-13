@@ -4,25 +4,106 @@ import NoctisCore
 /// The evening at a glance: how NOCTIS is, what tomorrow morning looks like, and what's left to set up.
 struct TonightTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(SleepSession.self) private var sleep
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.noctisActions) private var actions
+    @Environment(\.openURL) private var openURL
+    @State private var starting = false
 
     var body: some View {
         TabPage(title: "Tonight") {
             hero
+            LabeledSection("Bedtime") { bedtime }
+            if let last = sleep.book.latest { lastNight(last) }
             LabeledSection("Tomorrow morning") { morningCard }
             checklist
             LabeledSection("Try saying") { phrases }
-            LabeledSection("Before bed") {
+        }
+    }
+
+    // MARK: Bedtime
+
+    private var bedtime: some View {
+        Tile {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: "sunrise.fill")
+                        .font(.title2)
+                        .foregroundStyle(Ink.accent)
+                        .symbolRenderingMode(.hierarchical)
+                        .frame(width: 30)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(alarmTitle).noctis(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(alarmDetail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                if let problem = sleep.problem {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Notice(text: problem == .microphoneOff
+                               ? "The microphone is off for NOCTIS. Turn it on in Settings to track a night."
+                               : "The microphone is busy, maybe with a call. Try again in a moment.", kind: .error)
+                        if problem == .microphoneOff, let url = URL(string: UIApplication.openSettingsURLString) {
+                            SmallPill(title: "Open Settings") { openURL(url) }
+                        }
+                    }
+                }
+                PillButton(title: "Start sleep", icon: .glyph(.moon), busy: starting) {
+                    starting = true
+                    Task {
+                        await sleep.start()
+                        starting = false
+                    }
+                }
+                Text("The phone listens to the room while you sleep. Nothing is recorded.")
+                    .noctis(.footnote, .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var alarmTitle: String {
+        if let next = sleep.nextAlarm {
+            let at = next.at.formatted(date: .omitted, time: .shortened)
+            return next.alarm.window > 0 ? "NOCTIS wakes you by \(at)" : "NOCTIS rings at \(at)"
+        }
+        if !model.linked { return "Track tonight’s sleep" }
+        if model.alarms == nil { return "Alarms are set on NOCTIS" }
+        return "No alarm on NOCTIS"
+    }
+
+    private var alarmDetail: String {
+        if let next = sleep.nextAlarm {
+            guard next.alarm.window > 0 else { return "Add a wake window to the alarm and NOCTIS can wake you at a light moment." }
+            let from = next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)
+            return "At a light moment after \(from), if you start sleep before bed."
+        }
+        if !model.linked { return "Link NOCTIS and it can wake you at a light moment, too." }
+        if model.alarms == nil { return "Swipe up on its face, or say “wake me at 6:30”." }
+        return "Set one in the NOCTIS tab, or say “wake me at 6:30”."
+    }
+
+    private func lastNight(_ night: SleepNight) -> some View {
+        LabeledSection(night.title(now: adjustNow(Date()))) {
+            Button { actions.tab(.sleep) } label: {
                 Tile {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Leave your phone outside the bedroom.").noctis(.headline).fixedSize(horizontal: false, vertical: true)
-                        Text("NOCTIS has your alarm and tomorrow’s plan. Set the alarm on its face, or say “wake me at 6:30”.")
-                            .noctis(.small, .secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(night.hasSleep ? sleepDuration(night.asleep) : "Too little sleep")
+                                .noctis(.title, .primary, tabular: true)
+                            Text(night.hasSleep ? "asleep, \(sleepDuration(night.duration(of: .deep))) of it deep" : "to read the night")
+                                .noctis(.small, .secondary)
+                        }
+                        Spacer(minLength: 8)
+                        PhaseStrip(night: night).frame(width: 96, height: 34)
+                        Chevron()
                     }
                 }
             }
+            .buttonStyle(PressStyle(scale: 0.98))
+            .accessibilityHint("Opens the Sleep tab")
         }
     }
 
@@ -92,7 +173,7 @@ struct TonightTab: View {
                 .padding(.vertical, 4)
             case .noPlace:
                 Button(action: actions.place) {
-                    MorningRow(glyph: .sun, title: "Forecast", detail: "Choose a place in Connections.")
+                    MorningRow(glyph: .sun, title: "Forecast", detail: "Choose a place for the forecast.")
                 }
                 .buttonStyle(.plain)
             case .unavailable:

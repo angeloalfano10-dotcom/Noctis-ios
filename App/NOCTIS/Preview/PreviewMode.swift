@@ -27,6 +27,18 @@ enum PreviewMode {
     }
 }
 
+extension PreviewMode {
+    /// A week of invented nights, and a pretend bedroom to try a night in. Nothing is saved.
+    @MainActor
+    static func makeSleep(model: AppModel, now: Date = Date()) -> SleepSession {
+        // The sample nights end at 6:48: before then, the last one is the night before.
+        let early = Calendar.current.component(.hour, from: now) < 7
+        let morning = early ? Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now : now
+        return SleepSession(book: SleepBook(store: MemorySleepStore(), samples: SampleSleep.week(endingOn: morning)),
+                            listener: PretendListener(), noctis: model)
+    }
+}
+
 /// What the screens can do about the preview: see whether it is on, start it, leave it.
 struct PreviewControl {
     var isOn = false

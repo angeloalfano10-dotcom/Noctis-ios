@@ -1,8 +1,20 @@
 import Foundation
 
-/// The tabs of the main screen.
+/// Where the main screen can open: its three tabs, and the two pages inside the NOCTIS tab.
 enum MainTab: Hashable {
-    case tonight, assistant, connections, device
+    case tonight, sleep, device
+    /// How NOCTIS talks, inside the NOCTIS tab.
+    case assistant
+    /// Calendar, email and weather, inside the NOCTIS tab.
+    case connections
+
+    /// The tab it lives in.
+    var tab: MainTab {
+        switch self {
+        case .assistant, .connections: return .device
+        default: return self
+        }
+    }
 }
 
 /// Where a screen opens. Always the plain start in a real build; the debug demo sets it so each screen can be reached

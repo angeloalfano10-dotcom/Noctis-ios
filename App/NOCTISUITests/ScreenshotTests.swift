@@ -44,10 +44,14 @@ final class ScreenshotTests: XCTestCase {
     func testEmail() { capture("email") }
     func testSetupLink() { capture("setup0") }
     func testSetupPersonality() { capture("setup1") }
-    func testSetupVoice() { capture("setup2") }
+    func testSetupSleep() { capture("setup2") }
     func testSetupConnect() { capture("setup3") }
     func testTonight() { capture("tonight", pages: 3) }
     func testTonightFresh() { capture("tonightFresh") }
+    func testSleep() { capture("sleep", pages: 4, settle: 3.0) }
+    func testSleepEmpty() { capture("sleepEmpty") }
+    func testNight() { capture("night", settle: 3.0) }
+    func testMorning() { capture("morning", pages: 3, settle: 3.0) }
     func testAssistant() { capture("assistant", pages: 2) }
     func testConnections() { capture("connections", pages: 2) }
     func testPeople() { capture("people") }
@@ -68,7 +72,9 @@ final class ScreenshotTests: XCTestCase {
     func testDeviceDark() { capture("device", pages: 2, dark: true) }
     func testUnlinkedDark() { capture("unlinked", dark: true) }
     func testProfileDark() { capture("profile", pages: 2, dark: true) }
-    func testSetupVoiceDark() { capture("setup2", dark: true) }
+    func testSetupSleepDark() { capture("setup2", dark: true) }
+    func testSleepDark() { capture("sleep", pages: 2, dark: true) }
+    func testMorningDark() { capture("morning", dark: true) }
     func testTonightLargeText() { capture("tonight", pages: 2, text: "UICTContentSizeCategoryAccessibilityXL") }
     func testUnlinkedLargeText() { capture("unlinked", text: "UICTContentSizeCategoryAccessibilityXL") }
 }

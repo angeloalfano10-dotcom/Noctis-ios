@@ -18,7 +18,7 @@ final class StoreScreenshotTests: XCTestCase {
 
     func testStore1Welcome() { shoot("welcome", as: "store-1-welcome", settle: 3.5) }
     func testStore2Tonight() { shoot("tonight", as: "store-2-tonight") }
-    func testStore3Assistant() { shoot("assistant", as: "store-3-assistant") }
-    func testStore4Connections() { shoot("connections", as: "store-4-connections") }
+    func testStore3Sleep() { shoot("sleep", as: "store-3-sleep", settle: 3.5) }
+    func testStore4Night() { shoot("night", as: "store-4-night") }
     func testStore5Device() { shoot("device", as: "store-5-device") }
 }

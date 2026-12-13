@@ -2,48 +2,61 @@ import SwiftUI
 import NoctisCore
 
 /// The page of a tab: the system's navigation bar with a large title and the way to the profile, the content scrolling under
-/// it. Pull down to ask NOCTIS again.
+/// it. Pull down to ask NOCTIS again. A page opened from another (`pushed`) is the same page inside its parent's navigation.
 struct TabPage<Content: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.noctisActions) private var actions
     let title: String
+    var pushed = false
+    var path: Binding<[MainTab]>?
     private let content: Content
 
-    init(title: String, @ViewBuilder content: () -> Content) {
+    init(title: String, pushed: Bool = false, path: Binding<[MainTab]>? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.pushed = pushed
+        self.path = path
         self.content = content()
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // "Sample data", for the preview and the demo: in the page under the title, so it never covers anything.
-                    SampleBanner(inline: true)
-                    VStack(alignment: .leading, spacing: 28) { content }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Metric.margin)
-                .padding(.top, 6)
-                .padding(.bottom, 32)
+        if pushed {
+            page
+        } else if let path {
+            NavigationStack(path: path) { page.toolbar { profileButton } }
+        } else {
+            NavigationStack { page.toolbar { profileButton } }
+        }
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                // "Sample data", for the preview and the demo: in the page under the title, so it never covers anything.
+                SampleBanner(inline: true)
+                VStack(alignment: .leading, spacing: 28) { content }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background(Ink.page)
-            .refreshable {
-                model.refresh(force: true)
-                try? await Task.sleep(for: .milliseconds(400))
-                while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Metric.margin)
+            .padding(.top, 6)
+            .padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Ink.page)
+        .refreshable {
+            model.refresh(force: true)
+            try? await Task.sleep(for: .milliseconds(400))
+            while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    @ToolbarContentBuilder private var profileButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: actions.profile) {
+                Label("Profile", systemImage: "person.crop.circle").labelStyle(.iconOnly)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: actions.profile) {
-                        Label("Profile", systemImage: "person.crop.circle").labelStyle(.iconOnly)
-                    }
-                    .accessibilityHint("Your account and the app’s settings")
-                }
-            }
+            .accessibilityHint("Your account and the app’s settings")
         }
     }
 }

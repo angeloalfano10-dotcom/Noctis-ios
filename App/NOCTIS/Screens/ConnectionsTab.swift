@@ -5,9 +5,11 @@ import NoctisCore
 struct ConnectionsTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.noctisActions) private var actions
+    /// Opened from the NOCTIS tab.
+    var pushed = false
 
     var body: some View {
-        TabPage(title: "Connections") {
+        TabPage(title: "Connections", pushed: pushed) {
             PageIntro("Say “move my dentist to Friday” or “tell Maya I’m late”. NOCTIS uses these to do it. Disconnect any time.")
             if model.linked {
                 if model.reach == .offline {

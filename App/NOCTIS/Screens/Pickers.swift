@@ -78,51 +78,69 @@ struct PersonalityPicker: View {
     }
 }
 
-/// The six voices NOCTIS can speak in.
+/// A female or a male voice. NOCTIS has six, but without hearing them a name says nothing, so the app offers the one choice
+/// that means something before you've heard it: female (Emily) or male (Smith). The other voices can be picked by voice on
+/// NOCTIS, and show here as the one they are.
 struct VoicePicker: View {
     let selected: Voice
     let onPick: (Voice) -> Void
 
-    static func detail(_ v: Voice) -> String {
-        switch v {
-        case .emily, .sarah: return "Female voice"
-        case .smith, .dryw: return "Male voice"
-        case .skye: return "Female voice, lively"
-        case .alvin: return "Male voice, warm"
-        }
-    }
+    static func isFemale(_ v: Voice) -> Bool { [.emily, .sarah, .skye].contains(v) }
+    static func gender(_ v: Voice) -> String { isFemale(v) ? "Female" : "Male" }
 
     var body: some View {
-        Tile(padding: 0) {
-            VStack(spacing: 0) {
-                ForEach(Voice.allCases) { v in
-                    if v != Voice.allCases.first { Hairline().padding(.leading, Metric.rowInset) }
-                    Button {
-                        guard v != selected else { return }
-                        Haptics.selection()
-                        onPick(v)
-                    } label: {
-                        HStack(spacing: 14) {
-                            Glyph(name: .voice, size: 23, color: v == selected ? Ink.accent : Ink.secondary).frame(width: 30)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(v.rawValue).noctis(.label)
-                                Text(Self.detail(v)).noctis(.small, .secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Radio(on: v == selected)
-                        }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, Metric.rowPadding)
-                        .frame(minHeight: 56)
-                        .contentShape(Rectangle())
+        HStack(spacing: 12) {
+            option(title: "Female", voice: .emily, on: Self.isFemale(selected))
+            option(title: "Male", voice: .smith, on: !Self.isFemale(selected))
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: selected)
+    }
+
+    private func option(title: String, voice: Voice, on: Bool) -> some View {
+        Button {
+            guard !on else { return }
+            Haptics.selection()
+            onPick(voice)
+        } label: {
+            Tile(selected: on) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        VoiceMark(on: on, low: voice == .smith)
+                        Spacer(minLength: 8)
+                        Radio(on: on)
                     }
-                    .buttonStyle(RowPressStyle())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(v.rawValue), \(Self.detail(v))")
-                    .accessibilityAddTraits(v == selected ? [.isButton, .isSelected] : .isButton)
+                    Text(title).noctis(.headline)
                 }
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: selected)
+        .buttonStyle(PressStyle(scale: 0.97))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) voice")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Five bars like a voice: taller and quicker for the female voice, lower and slower for the male one. They move while the
+/// choice is the one picked.
+private struct VoiceMark: View {
+    let on: Bool
+    let low: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !on || reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate * (low ? 3.2 : 4.4)
+            HStack(alignment: .center, spacing: 3) {
+                ForEach(0..<5, id: \.self) { i in
+                    let base: [Double] = low ? [0.35, 0.55, 0.7, 0.5, 0.3] : [0.45, 0.8, 1.0, 0.7, 0.4]
+                    let wave = on && !reduceMotion ? 0.75 + 0.25 * sin(t + Double(i) * 1.3) : 1
+                    Capsule()
+                        .fill(on ? Ink.accent : Ink.tertiary)
+                        .frame(width: 4, height: 26 * base[i] * wave)
+                }
+            }
+            .frame(height: 26)
+        }
+        .accessibilityHidden(true)
     }
 }

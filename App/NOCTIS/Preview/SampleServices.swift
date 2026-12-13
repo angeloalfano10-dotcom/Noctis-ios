@@ -151,7 +151,9 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
             contacts: connected ? Sample.people : [],
             notes: connected ? [Note(to: "Maya", subject: "Running ten minutes late", at: stamp(now, daysAgo: 1, hour: 18, minute: 40)),
                                 Note(to: "Dad", subject: "Dinner on Sunday", at: stamp(now, daysAgo: 3, hour: 20, minute: 5))] : [],
-            now: format(now, "yyyy-MM-dd HH:mm"), voiceConsole: false)
+            now: format(now, "yyyy-MM-dd HH:mm"), voiceConsole: false,
+            alarms: [DeviceAlarm(id: "weekdays", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30),
+                     DeviceAlarm(id: "weekend", hour: 9, minute: 0, days: [6, 7], window: 20, on: false)])
     }
 
     /// "11 Dec 18:40", the way NOCTIS writes the time of a note.
@@ -208,6 +210,9 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
                 CalendarEvent(title: "Lunch with Maya", start: tomorrow + " 13:00", allDay: false),
                 CalendarEvent(title: "Dentist", start: later + " 10:00", allDay: false)]
     }
+
+    func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await gate(); return update { $0.alarms = list } }
+    func wake(alarm id: String) async throws { try await gate() }
 
     func unlink() async throws { try await gate() }
 }

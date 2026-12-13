@@ -5,6 +5,8 @@ import NoctisCore
 struct DeviceTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    /// The pages opened inside this tab: how it talks, and calendar and email.
+    @Binding var path: [MainTab]
 
     @State private var hop = 0
     @State private var flow = LinkFlow()
@@ -16,7 +18,7 @@ struct DeviceTab: View {
 
     var body: some View {
         // The title says what the page is for: not the app's name, which the tab already carries.
-        TabPage(title: model.linked ? "My NOCTIS" : "Link NOCTIS") {
+        TabPage(title: model.linked ? "My NOCTIS" : "Link NOCTIS", path: $path) {
             // While linking, the device is smaller and the page's title does the heading's work, so the six boxes for the code
             // and the button end above the tab bar and can be reached without scrolling.
             hero
@@ -26,6 +28,7 @@ struct DeviceTab: View {
                     LinkPanel(flow: flow, focus: $codeFocus, showsHeading: false) {}
                     LinkButton(flow: flow)
                 }
+                yours
             } else {
                 linkedContent
             }
@@ -78,6 +81,10 @@ struct DeviceTab: View {
         }
         .frame(maxWidth: .infinity)
 
+        AlarmsSection()
+
+        yours
+
         LabeledSection("Status") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
@@ -95,7 +102,7 @@ struct DeviceTab: View {
         LabeledSection("On NOCTIS itself") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    RowItem(glyph: .moon, title: "Alarms and sunrise", detail: "Swipe up on its face, or say “wake me at 6:30 on weekdays”.")
+                    RowItem(glyph: .sun, title: "Sunrise light", detail: "Its screen brightens slowly before an alarm. Swipe up on its face to change how.")
                     divider
                     RowItem(glyph: .voice, title: "Talk to it", detail: "Hold its face, double-tap it, or say “Hey Willow”.")
                     divider
@@ -125,6 +132,46 @@ struct DeviceTab: View {
 
     private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 
+    // MARK: Making it yours
+
+    /// The two pages inside this tab.
+    private var yours: some View {
+        LabeledSection("Make it yours") {
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    NavigationLink(value: MainTab.assistant) {
+                        RowItem(glyph: .voice, title: "How it talks", detail: talkLine) { Chevron() }
+                    }
+                    .buttonStyle(RowPressStyle())
+                    divider
+                    NavigationLink(value: MainTab.connections) {
+                        RowItem(glyph: .calendar, title: "Calendar, email and weather", detail: connectionsLine) { Chevron() }
+                    }
+                    .buttonStyle(RowPressStyle())
+                }
+            }
+        }
+        .navigationDestination(for: MainTab.self) { page in
+            switch page {
+            case .assistant: AssistantTab(pushed: true)
+            default: ConnectionsTab(pushed: true)
+            }
+        }
+    }
+
+    private var talkLine: String {
+        let ai = model.local.ai
+        return "\(ai.personality.rawValue), \(VoicePicker.gender(ai.voice).lowercased()) voice"
+    }
+
+    private var connectionsLine: String {
+        var parts: [String] = []
+        if model.remote?.calendar.linked == true { parts.append("Calendar") }
+        if model.remote?.gmail.linked == true { parts.append("Gmail") }
+        if let place = model.local.place { parts.append(place.name) }
+        return parts.isEmpty ? "Nothing connected yet" : parts.joined(separator: ", ")
+    }
+
     private var assistantLine: String {
         guard let remote = model.remote else { return "Unknown" }
         return remote.assistant ? "Ready to talk" : "Resting. It wakes when NOCTIS is online."
@@ -136,10 +183,10 @@ struct DeviceTab: View {
     }
 
     private static let promises: [(title: String, detail: String)] = [
-        ("This app never listens", "It doesn’t use your phone’s microphone, camera or location, and it has no analytics, ads or tracking."),
+        ("It listens only while you sleep", "The microphone is used only while a night is tracked, and only on this phone. Nothing is recorded. No camera, no location, no analytics, ads or tracking."),
         ("Shared only when you agree", "What you set up here goes to NOCTIS’s online services after you say yes. You can take that back in your profile."),
         ("Nothing to scroll", "No feeds, no social apps and no notifications."),
-        ("Estimates, labelled", "Sleep time and snoring are estimates from room sensing, never measurements."),
+        ("Estimates, labelled", "Sleep phases and snoring are estimates from the sound of the room, never measurements."),
         ("Not a medical device", "NOCTIS doesn’t diagnose or treat any sleep condition."),
     ]
 }

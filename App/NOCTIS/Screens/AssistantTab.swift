@@ -4,6 +4,8 @@ import NoctisCore
 /// How NOCTIS talks: personality, voice, answer length, what it calls the owner, and what it should know about them.
 struct AssistantTab: View {
     @Environment(AppModel.self) private var model
+    /// Opened from the NOCTIS tab.
+    var pushed = false
 
     private enum Tag: Hashable { case nickname }
 
@@ -16,7 +18,7 @@ struct AssistantTab: View {
     private var trimmedAbout: String { about.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        TabPage(title: "Assistant") {
+        TabPage(title: "How it talks", pushed: pushed) {
             VStack(alignment: .leading, spacing: 12) {
                 PageIntro(model.linked ? "Changes reach NOCTIS right away and start from your next conversation."
                                        : "Saved on this phone. They reach NOCTIS once it’s linked.")
@@ -36,7 +38,7 @@ struct AssistantTab: View {
                     VoicePicker(selected: ai.voice) { v in
                         var next = ai
                         next.voice = v
-                        model.saveAi(next, confirm: "Voice set to \(v.rawValue). It starts next conversation")
+                        model.saveAi(next, confirm: "\(VoicePicker.gender(v)) voice. It starts next conversation")
                     }
                     if let remote = model.remote, !remote.voiceConsole {
                         Footnote("NOCTIS can’t switch voices at the moment, so it keeps its current one. Your choice is saved.")

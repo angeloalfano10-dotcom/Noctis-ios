@@ -7,9 +7,11 @@ struct ProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.preview) private var preview
+    @Environment(SleepSession.self) private var sleep
 
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
+    @State private var confirmErase = false
     @State private var needsRecentSignIn = false
     @State private var showLicences = false
     @State private var showSharing = false
@@ -39,8 +41,17 @@ struct ProfileSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(person == nil
-                 ? "This removes everything the app keeps on this phone, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone."
-                 : "This deletes your offhours account and everything the app keeps on this phone, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone.")
+                 ? "This removes everything the app keeps on this phone, your tracked nights too, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone."
+                 : "This deletes your offhours account and everything the app keeps on this phone, your tracked nights too, asks NOCTIS to forget what you told it, and unlinks it. It can’t be undone.")
+        }
+        .confirmationDialog("Erase your sleep history?", isPresented: $confirmErase, titleVisibility: .visible) {
+            Button("Erase \(sleep.book.nights.count == 1 ? "1 night" : "\(sleep.book.nights.count) nights")", role: .destructive) {
+                sleep.eraseAll()
+                model.say("Sleep history erased")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every tracked night is removed from this phone. They aren’t kept anywhere else, so this can’t be undone.")
         }
         .sheet(isPresented: $needsRecentSignIn) {
             ReauthSheet(provider: person?.provider ?? .password) { delete() }
@@ -141,7 +152,7 @@ struct ProfileSheet: View {
         error = nil
         Task {
             switch await model.deleteEverything() {
-            case .done: break                                   // the app goes back to its start by itself
+            case .done: sleep.eraseAll()                        // the app goes back to its start by itself
             case .needsRecentSignIn: needsRecentSignIn = true
             case .failed(let text): error = text.isEmpty ? nil : text
             }
@@ -157,8 +168,14 @@ struct ProfileSheet: View {
                 divider
                 tapRow(.lock, "Sharing with NOCTIS", detail: sharingLine, trailing: true) { showSharing = true }
                 divider
-                RowItem(glyph: .eye, title: "What this app doesn’t do",
-                        detail: "It never uses your microphone, camera or location, and has no analytics, ads or tracking.")
+                RowItem(glyph: .eye, title: "The microphone",
+                        detail: "Used only while a night is tracked, on this phone. Nothing is recorded or sent. No camera, no location, no analytics, ads or tracking.")
+                if !sleep.book.nights.isEmpty && !sleep.book.showsSamples {
+                    divider
+                    tapRow(.trash, "Erase sleep history", detail: "\(sleep.book.nights.count) on this phone", tone: .error, tint: Ink.red) {
+                        confirmErase = true
+                    }
+                }
             }
         }
     }
@@ -181,7 +198,7 @@ struct ProfileSheet: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
-            Text("NOCTIS is not a medical device. Sleep and snoring are estimates from room sensing.")
+            Text("NOCTIS is not a medical device. Sleep phases and snoring are estimates from the sound of the room.")
             Text("© 2026 offhours. Own your off hours.")
         }
         .noctis(.footnote, .secondary)

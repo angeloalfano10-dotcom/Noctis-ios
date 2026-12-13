@@ -1,7 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// First run after signing in: link NOCTIS, choose how it talks and what it calls you, pick a voice, connect calendar and email.
+/// First run after signing in: link NOCTIS, choose how it talks and what it calls you, see how nights are read, connect calendar and email.
 struct SetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -105,16 +105,32 @@ struct SetupView: View {
                 ai.personality = p
                 model.saveAi(ai, confirm: nil)
             }
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLabel(title: "Voice")
+                VoicePicker(selected: model.local.ai.voice) { v in
+                    var ai = model.local.ai
+                    ai.voice = v
+                    model.saveAi(ai, confirm: nil)
+                }
+            }
         case 2:
-            PageHeading("Pick a voice.", spec: .display)
-            Text("NOCTIS speaks in this voice from your next conversation.")
+            PageHeading("Sleep, read gently.", spec: .display)
+            Text("At bedtime, tap Start sleep and leave your phone by the bed. In the morning you’ll see how the night went.")
                 .noctis(.body, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            VoicePicker(selected: model.local.ai.voice) { v in
-                var ai = model.local.ai
-                ai.voice = v
-                model.saveAi(ai, confirm: nil)
+            Tile(padding: 0) {
+                VStack(spacing: 0) {
+                    RowItem(glyph: .moon, title: "Phases, estimated",
+                            detail: "Light, deep and dream sleep, worked out from how the room sounds.")
+                    Hairline().padding(.leading, Metric.rowInset)
+                    RowItem(glyph: .sun, title: "A gentler alarm",
+                            detail: "NOCTIS can wake you at a light moment before your alarm, instead of from deep sleep.")
+                    Hairline().padding(.leading, Metric.rowInset)
+                    RowItem(glyph: .shield, title: "Nothing recorded",
+                            detail: "The microphone is used only while a night is tracked. Sound stays on this phone and isn’t kept.")
+                }
             }
+            Footnote("The phone asks for the microphone the first time you start a night. Not a medical device.")
         default:
             PageHeading("Your day, out loud.", spec: .display)
             Text("Connect your calendar and email so NOCTIS can tell you what’s first and send a quick note when you ask.")

@@ -33,7 +33,7 @@ final class ReviewerPathTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Tonight"].exists)
         keep("reviewer-1-tonight")
 
-        for tab in ["Assistant", "Connections", "NOCTIS"] {
+        for tab in ["Sleep", "NOCTIS"] {
             app.tabBars.buttons[tab].tap()
             Thread.sleep(forTimeInterval: 1.0)
             keep("reviewer-2-\(tab)")
