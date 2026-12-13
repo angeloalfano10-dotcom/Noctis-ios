@@ -46,8 +46,10 @@ struct TonightTab: View {
                     Button { model.refresh(force: true) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: model.reach == .offline ? "wifi.slash" : "checkmark.circle.fill")
-                            Text("Last confirmed \(confirmed.formatted(date: .abbreviated, time: .shortened))")
-                                .noctis(.small, .secondary)
+                            TimelineView(.everyMinute) { timeline in
+                                Text("Last confirmed " + Words.ago(confirmed, now: timeline.date))
+                                    .noctis(.small, .secondary, tabular: true)
+                            }
                             Spacer()
                             Image(systemName: "arrow.clockwise")
                         }.frame(minHeight: 44).contentShape(Rectangle())
@@ -62,11 +64,17 @@ struct TonightTab: View {
                         Task {
                             await sleep.start()
                             starting = false
+                            if sleep.syncError == nil { Haptics.success() } else { Haptics.warning() }
                         }
                     }
-                    Label("Leave your phone outside. Swipe down on NOCTIS, then tap Start sleep. Your report syncs when you return.", systemImage: "moon.stars")
-                        .noctis(.footnote, .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
+                            Text("\(index + 1). \(step)")
+                                .noctis(.footnote, .secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 } else if model.linked {
                     SmallPill(title: "Refresh NOCTIS") { model.refresh(force: true) }
                     Footnote("Swipe down on NOCTIS to start sleep offline. Come back here to sync the report.")
@@ -76,6 +84,13 @@ struct TonightTab: View {
             }
         }
     }
+
+    /// Starting a night without the phone, in three short steps.
+    private static let steps = [
+        "Tap Start sleep, or swipe down on NOCTIS.",
+        "Leave your phone outside the bedroom.",
+        "Open the app in the morning to sync.",
+    ]
 
     private var alarmTitle: String {
         if let next = sleep.nextAlarm {
@@ -88,7 +103,7 @@ struct TonightTab: View {
     }
 
     private var alarmDetail: String {
-        if model.remote?.boardOffline == true { return "NOCTIS didn’t answer. Saved alarms still ring on the device." }
+        if model.remote?.boardOffline == true { return Say.noAnswer }
         if let next = sleep.nextAlarm {
             guard next.alarm.window > 0 else { return "Add a wake window to the alarm and NOCTIS can wake you at a light moment." }
             let from = next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)
@@ -201,9 +216,9 @@ struct TonightTab: View {
 
     @ViewBuilder private var planRow: some View {
         let calendar = model.remote?.calendar
-        if calendar?.linked != true {
+        if calendar?.linked != true && !model.appleCalendarOn {
             Button { actions.tab(.connections) } label: {
-                MorningRow(glyph: .calendar, title: "Your first plan", detail: "Connect Google Calendar and NOCTIS tells you what’s first.")
+                MorningRow(glyph: .calendar, title: "Your first plan", detail: "Connect Apple or Google Calendar and NOCTIS tells you what’s first.")
             }
             .buttonStyle(.plain)
         } else if let events = model.events {

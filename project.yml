@@ -67,6 +67,8 @@ targets:
         UIRequiredDeviceCapabilities:
           - arm64
         ITSAppUsesNonExemptEncryption: false
+        # Asked only when the owner taps Connect on Apple Calendar. Read only: the app never writes to it.
+        NSCalendarsFullAccessUsageDescription: "NOCTIS reads your calendars to show what's first tomorrow, and sends the next two days to your NOCTIS so it can tell you. It never adds, changes or deletes events."
         NoctisSignInWithApple: $(SIGN_IN_WITH_APPLE)
     settings:
       base:

@@ -79,3 +79,46 @@ public protocol AccountService: AnyObject {
     /// Deletes the account for good. Throws `needsRecentSignIn` when it must be confirmed first.
     func deleteAccount() async throws
 }
+
+// MARK: - Apple Calendar on this iPhone
+
+/// Whether the app may read this iPhone's calendars.
+public enum CalendarAccess: Equatable, Sendable {
+    case notAsked
+    case allowed
+    /// Refused, or limited by Screen Time or a profile: only Settings can change it.
+    case denied
+}
+
+/// One event from Apple Calendar, as this iPhone has it.
+public struct DeviceEvent: Equatable, Sendable {
+    public var title: String
+    public var start: Date
+    public var allDay: Bool
+
+    public init(title: String, start: Date, allDay: Bool) {
+        self.title = title
+        self.start = start
+        self.allDay = allDay
+    }
+}
+
+/// Apple Calendar (EventKit) behind a protocol, so the tests and the preview run without the phone's calendars. Read only:
+/// the app never adds, moves or deletes an event.
+@MainActor
+public protocol DeviceCalendar: AnyObject {
+    var access: CalendarAccess { get }
+    /// Asks iOS once. Afterwards only Settings can change the answer.
+    func requestAccess() async -> Bool
+    /// Every calendar's events from the start of today, for `days` days, in time order.
+    func events(days: Int) async -> [DeviceEvent]
+}
+
+/// A phone with no calendar to read: the default, so a build without EventKit wiring still works.
+@MainActor
+public final class NoDeviceCalendar: DeviceCalendar {
+    public init() {}
+    public var access: CalendarAccess { .denied }
+    public func requestAccess() async -> Bool { false }
+    public func events(days: Int) async -> [DeviceEvent] { [] }
+}

@@ -50,7 +50,7 @@ struct WelcomeView: View {
         .sheet(isPresented: $showEmail) { EmailSheet().toasts() }
         .onAppear {
             guard !arrived else { return }
-            if reduceMotion { arrived = true } else { withAnimation(.spring(response: 0.9, dampingFraction: 0.86).delay(0.1)) { arrived = true } }
+            if reduceMotion { arrived = true } else { withAnimation(Pace.page.delay(0.12)) { arrived = true } }
         }
     }
 
@@ -79,11 +79,12 @@ struct WelcomeView: View {
     private var actions: some View {
         VStack(spacing: 10) {
             if let notice { Notice(text: notice.text, kind: notice.kind).padding(.bottom, 2) }
+            // Apple's own button and Google's button as its branding guidelines draw it: not redrawn by us.
             if model.appleSignInEnabled {
-                PillButton(title: "Continue with Apple", kind: .light, icon: .apple, busy: busy == .apple) { start(.apple) }
+                AppleSignInButton(busy: busy == .apple) { start(.apple) }
                     .disabled(busy != nil)
             }
-            PillButton(title: "Continue with Google", kind: .light, icon: .google, busy: busy == .google) { start(.google) }
+            GoogleSignInButton(busy: busy == .google) { start(.google) }
                 .disabled(busy != nil)
             PillButton(title: "Continue with email", kind: .secondary, icon: .glyph(.mail)) {
                 notice = nil
@@ -139,7 +140,7 @@ private struct LampGlow: View {
             .accessibilityHidden(true)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 4.5).repeatForever(autoreverses: true)) { breathe = true }
+                withAnimation(Pace.ambient(4.5)) { breathe = true }
             }
     }
 }

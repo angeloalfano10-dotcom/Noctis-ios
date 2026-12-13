@@ -12,7 +12,7 @@ struct PressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(Pace.instant, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed && haptic { Haptics.tap() }
             }
@@ -24,7 +24,7 @@ struct RowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.55 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(Pace.instant, value: configuration.isPressed)
     }
 }
 
@@ -301,7 +301,7 @@ struct StatusDot: View {
         .frame(width: 9, height: 9)
         .onAppear {
             guard condition == .working, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+            withAnimation(Pace.ambient(0.9)) { pulse = true }
         }
         .accessibilityHidden(true)
     }
@@ -361,7 +361,7 @@ struct StepBar: View {
                     .frame(height: 4)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: current)
+        .animation(Pace.page, value: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(current + 1) of \(count)")
     }
@@ -439,7 +439,7 @@ struct NoctisField<Tag: Hashable>: View {
             .frame(minHeight: Metric.controlHeight)
             .background(Ink.card, in: shape)
             .overlay(shape.strokeBorder(isFocused ? Ink.accent : Color.clear, lineWidth: 2))
-            .animation(.easeOut(duration: 0.15), value: isFocused)
+            .animation(Pace.instant, value: isFocused)
             .contentShape(shape)
             .onTapGesture { focus.wrappedValue = tag }
         }
@@ -488,7 +488,7 @@ struct NoctisTextBox: View {
             }
             .background(Ink.card, in: shape)
             .overlay(shape.strokeBorder(focused ? Ink.accent : Color.clear, lineWidth: 2))
-            .animation(.easeOut(duration: 0.15), value: focused)
+            .animation(Pace.instant, value: focused)
             .onChange(of: text) { _, now in
                 if now.count > limit { text = String(now.prefix(limit)) }
             }

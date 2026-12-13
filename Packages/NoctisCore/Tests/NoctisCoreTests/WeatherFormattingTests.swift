@@ -318,4 +318,12 @@ final class ModelCodingTests: XCTestCase {
             XCTAssertTrue(text.unicodeScalars.allSatisfy { $0.value < 0x2600 || $0.value == 0x2019 || $0.value == 0x201C || $0.value == 0x201D }, "no emoji: \(text)")
         }
     }
+
+    func testRecentTimesReadAsMinutesAgo() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(Words.ago(now.addingTimeInterval(-20), now: now), "just now")
+        XCTAssertEqual(Words.ago(now.addingTimeInterval(-125), now: now), "2 min ago")
+        XCTAssertEqual(Words.ago(now.addingTimeInterval(-59 * 60), now: now), "59 min ago")
+        XCTAssertFalse(Words.ago(now.addingTimeInterval(-2 * 3600), now: now).contains("ago"), "an hour or more shows the time")
+    }
 }

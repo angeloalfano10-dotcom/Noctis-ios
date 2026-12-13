@@ -40,7 +40,7 @@ struct PeopleSheet: View {
             }
             .onChange(of: list.count) { old, new in
                 guard new > old else { return }
-                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("add", anchor: .center) }
+                withAnimation(Pace.page) { proxy.scrollTo("add", anchor: .center) }
             }
         }
         .interactiveDismissDisabled(unsaved)
@@ -113,7 +113,7 @@ struct PeopleSheet: View {
         if n.isEmpty { return fail("Add a name, the way you’d say it to NOCTIS.", .name) }
         if !Contact.isValidEmail(e) { return fail("That email doesn’t look complete.", .email) }
         if list.contains(where: { $0.name.lowercased() == n.lowercased() }) { return fail("There’s already someone called \(n).", .name) }
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+        withAnimation(Pace.page) {
             list.append(Contact(name: n, email: e))
         }
         name = ""
@@ -133,7 +133,7 @@ struct PeopleSheet: View {
 
     private func remove(_ contact: Contact) {
         Haptics.selection()
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+        withAnimation(Pace.page) {
             list.removeAll { $0.id == contact.id }
         }
     }

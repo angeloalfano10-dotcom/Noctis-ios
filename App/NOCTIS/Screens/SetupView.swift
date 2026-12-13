@@ -181,7 +181,7 @@ struct SetupView: View {
         forward = next > step
         // The screen leaving needs to know which way it goes before it is replaced.
         Task { @MainActor in
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.9)) { step = next }
+            withAnimation(reduceMotion ? Pace.state : Pace.page) { step = next }
         }
     }
 

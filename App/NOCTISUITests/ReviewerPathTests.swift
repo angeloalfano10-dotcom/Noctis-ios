@@ -65,7 +65,7 @@ final class ReviewerPathTests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-NOCTIS_DEMO", "device", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
             app.launch()
-            let status = app.staticTexts["Status"].firstMatch
+            let status = app.staticTexts["Now"].firstMatch
             XCTAssertTrue(status.waitForExistence(timeout: 15), "The NOCTIS tab didn't open")
             Thread.sleep(forTimeInterval: 2.0)
             let before = status.frame.minY
@@ -114,9 +114,10 @@ final class ReviewerPathTests: XCTestCase {
 
         let sharing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sharing with NOCTIS")).firstMatch
         XCTAssertTrue(sharing.waitForExistence(timeout: 10), "The profile has no way to see or take back the sharing")
-        sharing.tap()
+        XCTAssertTrue(app.buttons["Privacy notice"].exists, "The full notice is always one tap away, outside any dropdown")
+        // Turning sharing off sits in Profile > Privacy, next to the parts of the notice.
         let turnOff = app.buttons["Turn off sharing"]
-        XCTAssertTrue(turnOff.waitForExistence(timeout: 10), "The sharing sheet has no way to turn it off")
+        XCTAssertTrue(turnOff.waitForExistence(timeout: 10), "Profile > Privacy has no way to turn sharing off")
         turnOff.tap()
         let confirm = app.buttons["Turn off and unlink"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Turning off isn't confirmed first")

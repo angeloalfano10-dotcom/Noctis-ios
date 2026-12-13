@@ -65,7 +65,7 @@ struct MainView: View {
 
     private func choose(_ next: MainTab) {
         let target = next.tab
-        if target != tab { withAnimation(.easeInOut(duration: 0.25)) { tab = target } }
+        if target != tab { withAnimation(Pace.page) { tab = target } }
         if target == .device { noctisPath = next == target ? [] : [next] }
     }
 }

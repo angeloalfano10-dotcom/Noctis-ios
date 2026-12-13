@@ -62,7 +62,7 @@ struct AssistantTab: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
-                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: trimmedNickname != ai.nickname)
+                .animation(Pace.state, value: trimmedNickname != ai.nickname)
             }
 
             LabeledSection("About you") { aboutYou }
@@ -123,7 +123,7 @@ struct AssistantTab: View {
             }
             Footnote("NOCTIS keeps this in mind when it helps, and never reads it out unprompted. It’s shared with NOCTIS’s assistant service to answer you.")
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: changed)
+        .animation(Pace.state, value: changed)
     }
 
     private func saveNickname() {

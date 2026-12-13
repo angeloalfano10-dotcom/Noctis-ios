@@ -335,6 +335,10 @@ public struct LocalData: Codable, Equatable, Sendable {
     public var place: Place?
     /// When the owner agreed that what this phone sends NOCTIS may reach the services that power it. Nil: not agreed.
     public var sharingAllowedAt: Date?
+    /// The owner turned Apple Calendar on: this phone reads it and sends the next events to NOCTIS.
+    public var appleCalendar = false
+    /// NOCTIS has events from Apple Calendar: turning it off must tell NOCTIS to drop them.
+    public var appleCalendarWasSent = false
 
     public init() {}
 
@@ -342,7 +346,8 @@ public struct LocalData: Codable, Equatable, Sendable {
     public var contactsPending: Bool { contactsRevision != contactsSentRevision }
 
     private enum CodingKeys: String, CodingKey {
-        case guest, onboarded, ai, aiRevision, aiSentRevision, contacts, contactsRevision, contactsSentRevision, place, sharingAllowedAt
+        case guest, onboarded, ai, aiRevision, aiSentRevision, contacts, contactsRevision, contactsSentRevision, place, sharingAllowedAt,
+             appleCalendar, appleCalendarWasSent
     }
 
     public init(from decoder: Decoder) throws {
@@ -357,5 +362,7 @@ public struct LocalData: Codable, Equatable, Sendable {
         contactsSentRevision = try c.decodeIfPresent(Int.self, forKey: .contactsSentRevision) ?? 0
         place = try c.decodeIfPresent(Place.self, forKey: .place)
         sharingAllowedAt = try c.decodeIfPresent(Date.self, forKey: .sharingAllowedAt)
+        appleCalendar = try c.decodeIfPresent(Bool.self, forKey: .appleCalendar) ?? false
+        appleCalendarWasSent = try c.decodeIfPresent(Bool.self, forKey: .appleCalendarWasSent) ?? false
     }
 }

@@ -21,6 +21,11 @@ public enum Say {
     public static let sharingOffKept = "Sharing turned off. NOCTIS couldn’t be reached, so it still has what you told it"
     public static let agreeFirst = "Agree to sharing first, then enter the code."
     public static let alarmsSet = "Alarms set on NOCTIS"
+    /// The one place the app says NOCTIS went quiet, and where to look.
+    public static let noAnswer = "NOCTIS didn’t answer. Check it’s plugged in and on Wi-Fi. Saved alarms still ring on the device."
+    public static let appleCalendarOn = "Apple Calendar connected"
+    public static let appleCalendarOff = "Apple Calendar disconnected"
+    public static let appleCalendarDenied = "Calendar access is off. Turn it on in Settings > Privacy & Security > Calendars."
     public static let alarmsNotYet = "This NOCTIS can’t take alarms from the phone yet. Set them on its face or by voice."
 }
 
@@ -42,8 +47,25 @@ public final class AppModel {
     public private(set) var isRefreshing = false
     public private(set) var morning: Morning?
     public private(set) var weatherState: WeatherState = .loading
-    /// The next week from the calendar, nil until NOCTIS has sent it (or when no calendar is connected).
-    public private(set) var events: [CalendarEvent]?
+    /// The next week from Google Calendar, nil until NOCTIS has sent it (or when it isn't connected).
+    public private(set) var googleEvents: [CalendarEvent]?
+    /// The next week from Apple Calendar on this iPhone, nil when it is off or not allowed.
+    public private(set) var appleEvents: [CalendarEvent]?
+    /// Whether the app may read Apple Calendar.
+    public private(set) var appleCalendarAccess: CalendarAccess = .notAsked
+
+    /// The next week from every connected calendar, in time order. An event in both calendars shows once.
+    /// Nil when no calendar is connected, or none has answered yet.
+    public var events: [CalendarEvent]? {
+        guard googleEvents != nil || appleEvents != nil else { return nil }
+        var seen = Set<String>()
+        return ((googleEvents ?? []) + (appleEvents ?? []))
+            .sorted { $0.start < $1.start }
+            .filter { seen.insert($0.start + "|" + $0.title.lowercased()).inserted }
+    }
+
+    /// Apple Calendar is on and allowed.
+    public var appleCalendarOn: Bool { local.appleCalendar && appleCalendarAccess == .allowed }
     public private(set) var pairing: PairingState = .idle
     public private(set) var isUnlinking = false
     public private(set) var isDeleting = false
@@ -62,6 +84,9 @@ public final class AppModel {
     @ObservationIgnored private let secrets: any SecretStoring
     @ObservationIgnored private let weatherService: any WeatherServing
     @ObservationIgnored private let bridges: any BridgeProviding
+    @ObservationIgnored private let deviceCalendar: any DeviceCalendar
+    /// What was last sent to NOCTIS from Apple Calendar, so an unchanged calendar isn't sent again.
+    @ObservationIgnored private var agendaSent: String?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeZoneIdentifier: @Sendable () -> String
     @ObservationIgnored private let toastSeconds: Double
@@ -83,6 +108,7 @@ public final class AppModel {
 
     public init(account: any AccountService, store: any LocalStoring, secrets: any SecretStoring,
                 weather: any WeatherServing, bridges: any BridgeProviding,
+                deviceCalendar: (any DeviceCalendar)? = nil,
                 appleSignInEnabled: Bool = false,
                 now: @escaping @Sendable () -> Date = { Date() },
                 timeZoneIdentifier: @escaping @Sendable () -> String = { TimeZone.current.identifier },
@@ -92,6 +118,7 @@ public final class AppModel {
         self.secrets = secrets
         self.weatherService = weather
         self.bridges = bridges
+        self.deviceCalendar = deviceCalendar ?? NoDeviceCalendar()
         self.appleSignInEnabled = appleSignInEnabled
         self.now = now
         self.timeZoneIdentifier = timeZoneIdentifier
@@ -239,8 +266,7 @@ public final class AppModel {
         if let l = link {                                           // 1. NOCTIS forgets this phone and what it was told (best effort)
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            _ = await eraseAtNoctis(bridge)
-            _ = try? await bridge.unlink()
+            if await eraseAtNoctis(bridge) != .wiped { _ = try? await bridge.unlink() }
             clearLink()
         }
         if person != nil {                                          // 2. the account
@@ -263,7 +289,9 @@ public final class AppModel {
         person = nil
         link = nil
         remote = nil
-        events = nil
+        googleEvents = nil
+        appleEvents = nil
+        agendaSent = nil
         morning = nil
         weatherState = .loading
         reach = .unlinked
@@ -296,8 +324,9 @@ public final class AppModel {
         if let l = link {
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            forgot = await eraseAtNoctis(bridge)
-            _ = try? await bridge.unlink()
+            let erased = await eraseAtNoctis(bridge)
+            forgot = erased != .notReached
+            if erased != .wiped { _ = try? await bridge.unlink() }
             clearLink()
         }
         mutate { $0.sharingAllowedAt = nil }
@@ -306,10 +335,23 @@ public final class AppModel {
         return forgot
     }
 
-    /// Asks NOCTIS to forget what this phone told it, with the requests it has: the owner's name and the notes about them
-    /// are emptied, so is the list of people, and the Google connections are removed. Best effort and quick: it is skipped
-    /// when NOCTIS isn't answering, and gives up after a few seconds. True when every request was answered.
-    private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Bool {
+    enum Erased: Equatable { case wiped, cleared, notReached }
+
+    /// Asks NOCTIS's online service to delete what it holds for the owner. First the one `forget` request, which wipes the
+    /// owner record, the Google tokens, the calendar feed and this phone's link on the service (`.wiped`). A service that
+    /// doesn't know `forget` yet gets the older requests instead: the name and notes about the owner emptied, the people
+    /// list emptied, Google disconnected (`.cleared`). Gives up after a few seconds (`.notReached`).
+    private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Erased {
+        if reach == .online || reach == .checking {
+            let wiped: Bool? = await Self.within(seconds: 15) { () async -> Bool in
+                do { try await bridge.forget(); return true } catch { return false }
+            }
+            if wiped == true { return .wiped }
+        }
+        return await clearAtNoctis(bridge) ? .cleared : .notReached
+    }
+
+    private func clearAtNoctis(_ bridge: any BridgeAPI) async -> Bool {
         guard reach == .online else { return false }
         var cleared = local.ai
         cleared.nickname = ""
@@ -363,7 +405,7 @@ public final class AppModel {
                 try self.secrets.saveLink(new)
                 self.link = new
                 self.remote = nil
-                self.events = nil
+                self.googleEvents = nil
                 // Settings the owner already chose on this phone go to NOCTIS. A phone that never had any takes NOCTIS's.
                 self.mutate { d in
                     if d.aiRevision > 0 { d.aiRevision += 1 }
@@ -406,12 +448,14 @@ public final class AppModel {
         secrets.clearLink()
         link = nil
         remote = nil
-        events = nil
+        googleEvents = nil
+        agendaSent = nil
         reach = .unlinked
         reachNote = nil
         mutate { d in
             d.aiRevision = d.aiSentRevision        // nothing is waiting for a NOCTIS that isn't linked
             d.contactsRevision = d.contactsSentRevision
+            d.appleCalendarWasSent = false         // a NOCTIS linked next gets the calendar afresh
         }
     }
 
@@ -436,6 +480,7 @@ public final class AppModel {
         refreshTask = Task { [weak self] in
             guard let self else { return }
             async let forecast: Void = self.loadWeather()
+            await self.loadAppleEvents()
             await self.contact(.full)
             await forecast
             self.refreshTask = nil
@@ -522,7 +567,10 @@ public final class AppModel {
         }
         finishToast()
 
-        if mode == .full { await loadEvents(bridge, channel: start.channel) }
+        if mode == .full {
+            await loadEvents(bridge, channel: start.channel)
+            await sendAgenda(bridge, channel: start.channel)
+        }
     }
 
     /// Says what the last save came to: done, or kept for when NOCTIS can be reached.
@@ -578,15 +626,15 @@ public final class AppModel {
             link = l
             try? secrets.saveLink(l)
         }
-        if state.calendar.linked != true { events = nil }
+        if state.calendar.linked != true { googleEvents = nil }
     }
 
     private func loadEvents(_ bridge: any BridgeAPI, channel: String) async {
-        guard remote?.calendar.linked == true else { events = nil; return }
+        guard remote?.calendar.linked == true else { googleEvents = nil; return }
         do {
             let list = try await bridge.events(days: 7)
             guard link?.channel == channel else { return }
-            events = list
+            googleEvents = list
         } catch {
             // keep the last list
         }
@@ -702,7 +750,84 @@ public final class AppModel {
         guard let l = link else { throw BridgeError.notLinked }
         let state = try await bridges.bridge(for: l).disconnect(toolkit)
         adopt(state)
-        if toolkit == .calendar { events = nil }
+        if toolkit == .calendar { googleEvents = nil }
+    }
+
+    // MARK: Apple Calendar
+
+    /// Turns Apple Calendar on: iOS asks the owner the first time. The next week's events show in the app at once, and go
+    /// to NOCTIS at the next check-in. False when iOS says no; the owner then needs Settings.
+    @discardableResult
+    public func connectAppleCalendar() async -> Bool {
+        var allowed = deviceCalendar.access == .allowed
+        if !allowed { allowed = await deviceCalendar.requestAccess() }
+        appleCalendarAccess = deviceCalendar.access
+        guard allowed else {
+            say(Say.appleCalendarDenied)
+            return false
+        }
+        mutate { $0.appleCalendar = true }
+        agendaSent = nil
+        await loadAppleEvents()
+        say(Say.appleCalendarOn)
+        runContact(.full)
+        return true
+    }
+
+    /// Turns Apple Calendar off: the app stops reading it, and NOCTIS is told to drop what it had.
+    public func disconnectAppleCalendar() async {
+        mutate { $0.appleCalendar = false }
+        appleEvents = nil
+        agendaSent = nil
+        say(Say.appleCalendarOff)
+        if let l = link { await sendAgenda(bridges.bridge(for: l), channel: l.channel) }
+    }
+
+    /// Reads the next week from Apple Calendar when it is on and allowed.
+    private func loadAppleEvents() async {
+        appleCalendarAccess = deviceCalendar.access
+        guard appleCalendarOn else { appleEvents = nil; return }
+        let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
+        appleEvents = await deviceCalendar.events(days: 7).prefix(40).map { Self.calendarEvent($0, zone) }
+    }
+
+    /// "YYYY-MM-DD HH:MM" in this phone's time zone, the way the app shows every event.
+    static func calendarEvent(_ e: DeviceEvent, _ zone: TimeZone) -> CalendarEvent {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: e.start)
+        let start = String(format: "%04d-%02d-%02d %02d:%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0,
+                           e.allDay ? 0 : (c.hour ?? 0), e.allDay ? 0 : (c.minute ?? 0))
+        let title = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CalendarEvent(title: title.isEmpty ? "(no title)" : title, start: start, allDay: e.allDay)
+    }
+
+    /// Sends the next two days of Apple Calendar to NOCTIS for its "Up next" and its answers, when it changed. Off is
+    /// sent once, so NOCTIS drops what it had. Quiet on failure: the next check-in tries again.
+    private func sendAgenda(_ bridge: any BridgeAPI, channel: String) async {
+        guard sharingAllowed else { return }
+        let on = appleCalendarOn
+        let horizon = now().addingTimeInterval(2 * 86400)
+        var list: [DeviceEvent] = []
+        if on {
+            list = await deviceCalendar.events(days: 3).filter { $0.start < horizon }
+            list = Array(list.prefix(12))
+        }
+        let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
+        let key = (on ? "on|" : "off|") + list.map { "\($0.start.timeIntervalSince1970)|\($0.allDay)|\($0.title)" }.joined(separator: "\n")
+        if agendaSent == key { return }
+        if agendaSent == nil && !on && !local.appleCalendarWasSent { agendaSent = key; return }
+        do {
+            let state: RemoteState
+            do { state = try await bridge.agenda(list, on: on, timeZone: zone) }
+            catch BridgeError.tooLarge { state = try await bridge.agenda(Array(list.prefix(5)), on: on, timeZone: zone) }
+            guard link?.channel == channel else { return }
+            agendaSent = key
+            mutate { $0.appleCalendarWasSent = on }
+            adopt(state)
+        } catch {
+            // NOCTIS didn't take it: the next check-in sends it again
+        }
     }
 
     // MARK: Weather

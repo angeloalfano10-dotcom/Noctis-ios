@@ -64,7 +64,7 @@ struct EmailSheet: View {
                 }
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: mode)
+        .animation(Pace.page, value: mode)
         .onChange(of: mode) { _, _ in notice = nil }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)

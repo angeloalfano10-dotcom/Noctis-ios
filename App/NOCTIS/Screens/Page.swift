@@ -65,20 +65,28 @@ struct TabPage<Content: View>: View {
 struct LabeledSection<Content: View>: View {
     let title: String
     var trailing: String?
+    /// One line under the heading that says what the section is for, readable without tapping anything.
+    var detail: String?
     private let content: Content
 
-    init(_ title: String, trailing: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ title: String, trailing: String? = nil, detail: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.trailing = trailing
+        self.detail = detail
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionLabel(title: title)
-                Spacer(minLength: 8)
-                if let trailing { Text(trailing).noctis(.small, .secondary, tabular: true) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel(title: title)
+                    Spacer(minLength: 8)
+                    if let trailing { Text(trailing).noctis(.small, .secondary, tabular: true) }
+                }
+                if let detail {
+                    Text(detail).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             content
         }

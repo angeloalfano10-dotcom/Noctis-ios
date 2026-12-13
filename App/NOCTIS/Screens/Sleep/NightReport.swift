@@ -2,94 +2,114 @@ import Charts
 import SwiftUI
 import NoctisCore
 
-/// One night, read back: how long you slept, how it went phase by phase, what was heard. Used for last night, for any night in
-/// the list, and for the morning summary.
+/// One night, read back as three questions, one card each: how long did I sleep, when did I sleep deeply, and what did NOCTIS
+/// hear. "Estimated" sits under the numbers, on the first screen. Used for last night, any night in the list, and the morning.
 struct NightReport: View {
     let night: SleepNight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            NightSummary(night: night)
+            LabeledSection("How long did I sleep?") { NightSummary(night: night) }
             if night.hasSleep {
-                LabeledSection("Phases") {
+                LabeledSection("When did I sleep deeply?") {
                     Tile {
-                        VStack(alignment: .leading, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 14) {
                             Hypnogram(night: night)
-                            Hairline()
-                            PhaseBreakdown(night: night)
+                            Text(Self.breakdown(night))
+                                .noctis(.small, .secondary, tabular: true)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityHidden(true)       // the chart already says it
                         }
                     }
                 }
             }
-            LabeledSection("Room activity") { sounds }
-            Footnote("Estimated from the sound of the room: patterns, not measurements. NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition.")
+            LabeledSection("What did NOCTIS hear?") { sounds }
         }
+    }
+
+    /// "Deep 1 h 40 min, light 4 h, dream (REM) 1 h 10 min, awake 20 min": the phases in one line under the chart.
+    static func breakdown(_ night: SleepNight) -> String {
+        let parts = [SleepStage.deep, .light, .rem, .awake].compactMap { s -> String? in
+            let d = night.duration(of: s)
+            guard d >= 60 else { return nil }
+            let name: String
+            switch s {
+            case .deep: name = "Deep"
+            case .light: name = "light"
+            case .rem: name = "dream (REM)"
+            case .awake: name = "awake"
+            }
+            return "\(name) \(sleepDuration(d))"
+        }
+        guard var line = parts.first else { return "" }
+        for part in parts.dropFirst() { line += ", " + part }
+        return line + "."
     }
 
     private var sounds: some View {
         let heard = SleepSound.allCases.map { ($0, night.minutes(of: $0)) }.filter { $0.1 > 0 }
         return Tile(padding: 0) {
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if heard.isEmpty {
                     RoomActivity(night: night).padding(18)
                 } else {
                     ForEach(Array(heard.enumerated()), id: \.offset) { index, item in
-                        if index > 0 { Hairline().padding(.leading, Metric.rowInset) }
-                        HStack(spacing: 14) {
-                            Image(systemName: Self.symbol(item.0))
-                                .font(.title3)
-                                .foregroundStyle(Ink.accent)
-                                .frame(width: 30)
-                                .accessibilityHidden(true)
-                            Text(item.0.title).noctis(.label)
-                            Spacer(minLength: 8)
-                            Text(sleepDuration(Double(item.1) * 60)).noctis(.label, .secondary, tabular: true)
-                        }
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, Metric.rowPadding)
-                        .frame(minHeight: 52)
-                        .accessibilityElement(children: .combine)
+                        if index > 0 { Hairline().padding(.leading, Metric.rowPadding) }
+                        Text(Self.sentence(item.0, minutes: item.1))
+                            .noctis(.label)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .padding(.horizontal, Metric.rowPadding)
                     }
                 }
             }
         }
     }
 
-    static func symbol(_ sound: SleepSound) -> String {
-        switch sound {
-        case .snoring: return "zzz"
-        case .talking: return "quote.bubble"
-        case .coughing: return "lungs"
-        }
+    /// "Snoring for 20 minutes", "Talking for 1 minute": a plain sentence, no icon to decode.
+    static func sentence(_ sound: SleepSound, minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        var parts: [String] = []
+        if h > 0 { parts.append(h == 1 ? "1 hour" : "\(h) hours") }
+        if m > 0 || h == 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+        return "\(sound.title) for " + parts.joined(separator: " ")
     }
 }
 
-/// The headline of a night: time asleep, large, with the few facts that explain it.
+/// The answer to "How long did I sleep?": three numbers in plain words, then the small line that says they are estimates.
 struct NightSummary: View {
     let night: SleepNight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
+    /// The words that say what these numbers are. On the first screen of every night, beside the numbers.
+    static let estimateLine = "Estimated from room sound. Not a medical measurement."
+
     var body: some View {
         Tile {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(night.hasSleep ? "Asleep" : "Too little sleep to read").noctis(.small, .secondary)
-                    if night.hasSleep {
-                        Text(sleepDuration(shown ? night.asleep : 0))
+            VStack(alignment: .leading, spacing: 16) {
+                if night.hasSleep {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sleepDuration(shown ? night.asleep : 0) + " asleep")
                             .noctis(.big, .primary, tabular: true)
                             .contentTransition(.numericText(countsDown: false))
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Asleep for \(sleepDuration(night.asleep))")
+                        Text(Self.estimateLine)
+                            .noctis(.footnote, .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(inBedLine).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if night.hasSleep {
                     HStack(alignment: .top, spacing: 10) {
-                        Fact(title: "Fell asleep", value: night.latency.map { sleepDuration(max(60, $0)) } ?? "No")
-                        Fact(title: "Woke up", value: night.wakings == 1 ? "Once" : night.wakings == 0 ? "Not once" : "\(night.wakings) times")
-                        Fact(title: "Dream sleep", value: sleepDuration(night.duration(of: .rem)))
+                        Fact(value: sleepDuration(night.duration(of: .deep)), title: "deep")
+                        Fact(value: Self.wokeLine(night.wakings), title: nil)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Too little sleep to read").noctis(.headline)
+                        Text(Self.estimateLine).noctis(.footnote, .secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                Text(inBedLine).noctis(.small, .secondary, tabular: true).fixedSize(horizontal: false, vertical: true)
                 if let wake = night.lightWake {
                     Label {
                         Text("NOCTIS woke you at a light moment, \(wake.formatted(date: .omitted, time: .shortened)).")
@@ -102,7 +122,15 @@ struct NightSummary: View {
             }
         }
         .onAppear {
-            if reduceMotion { shown = true } else { withAnimation(.easeOut(duration: 0.9).delay(0.1)) { shown = true } }
+            if reduceMotion { shown = true } else { withAnimation(Pace.page.delay(0.12)) { shown = true } }
+        }
+    }
+
+    static func wokeLine(_ wakings: Int) -> String {
+        switch wakings {
+        case 0: return "Didn’t wake up"
+        case 1: return "Woke up once"
+        default: return "Woke up \(wakings) times"
         }
     }
 
@@ -113,18 +141,16 @@ struct NightSummary: View {
     }
 }
 
-/// A small fact under the headline: a label and a value.
+/// One of the numbers under the headline: "1 h 40 min deep", "Woke up 3 times".
 private struct Fact: View {
-    let title: String
     let value: String
+    let title: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).noctis(.footnote, .secondary)
-            Text(value).noctis(.headline, .primary, tabular: true).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        Text(title.map { "\(value) \($0)" } ?? value)
+            .noctis(.headline, .primary, tabular: true)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

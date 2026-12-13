@@ -101,6 +101,7 @@ enum Demo {
             secrets: SampleSecrets(link: linked ? Sample.link(now: fixedClock) : nil),
             weather: SampleWeather(),
             bridges: SampleBridges(mode: mode, now: fixedClock),
+            deviceCalendar: SampleDeviceCalendar(now: fixedClock),
             appleSignInEnabled: false,
             now: { fixedClock },
             timeZoneIdentifier: { "Europe/Nicosia" },
