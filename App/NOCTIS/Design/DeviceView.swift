@@ -9,7 +9,7 @@ enum CaseShape {
     static let frontY: ClosedRange<CGFloat> = 0.13...0.935
     static let topY: CGFloat = 0.06
     /// The white rim around the glass, as a fraction of the width.
-    static let rim: CGFloat = 0.07
+    static let rim: CGFloat = 0.045
     static let corner: CGFloat = 0.05
 
     static func front(_ w: CGFloat, _ h: CGFloat) -> CGRect {
