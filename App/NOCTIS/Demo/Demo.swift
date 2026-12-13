@@ -24,6 +24,14 @@ enum Demo {
     /// Store pictures are taken without the banner; everything else about them is the same sample data.
     static let hidesBanner = ProcessInfo.processInfo.arguments.contains("-NOCTIS_NO_BANNER")
 
+    /// `-NOCTIS_APPEARANCE dark` (or `light`) opens the demo in that appearance. A test can't change the simulator's Settings and
+    /// the simulator ignores `-AppleInterfaceStyle`, so the screenshots ask the app itself.
+    static let appearance: String? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-NOCTIS_APPEARANCE"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }()
+
     /// The clock the demo keeps: always 21:14 today, so the screens read the same every time.
     static let clock: Date = {
         Calendar.current.date(bySettingHour: 21, minute: 14, second: 0, of: Date()) ?? Date()

@@ -85,10 +85,12 @@ struct SetupView: View {
         switch step {
         case 0:
             NightWindow {
+                // Small on purpose: this page also holds the heading, the steps, the six boxes and the way to look around, and
+                // all of it has to end above the buttons at the bottom.
                 DeviceView(hopSignal: hop, bloom: 0.55)
-                    .frame(width: 128)
+                    .frame(width: 84)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    .padding(.vertical, 12)
             }
             LinkPanel(flow: flow, focus: $codeFocus, headingSpec: .display) { go(1) }
         case 1:

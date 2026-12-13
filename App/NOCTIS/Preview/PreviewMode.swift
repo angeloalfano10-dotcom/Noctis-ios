@@ -45,10 +45,12 @@ extension EnvironmentValues {
     }
 }
 
-/// The pill that says "this is not real" on every screen while the preview is on: above the tab bar on the tabs, under the
-/// status bar on the screens before them.
+/// The pill that says "this is not real" on every screen while the preview is on: at the top of each tab's page, under the
+/// title, and under the status bar on the screens before them.
 struct PreviewBanner: View {
     @Environment(\.preview) private var preview
+    /// Sitting in the page, so it scrolls away and never covers anything, rather than floating at an edge of the screen.
+    var inline = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -67,29 +69,32 @@ struct PreviewBanner: View {
         .padding(.leading, 18)
         .padding(.trailing, 4)
         .frame(minHeight: 46)
-        .background(.regularMaterial, in: Capsule())
+        .background {
+            if inline { Capsule().fill(Ink.card) } else { Capsule().fill(.regularMaterial) }
+        }
         .overlay(Capsule().strokeBorder(Ink.separator, lineWidth: 0.5))
-        .padding(.horizontal, Metric.margin)
-        .padding(.vertical, 6)
+        .padding(.horizontal, inline ? 0 : Metric.margin)
+        .padding(.vertical, inline ? 0 : 6)
         .accessibilityElement(children: .contain)
     }
 }
 
 /// Whichever pill says "this is not real": the preview's, or in a debug build the demo's. The pages of a tab carry it themselves,
-/// above the tab bar, because a TabView's pages don't make room for a strip placed around the TabView. Every other screen
+/// at the top (`inline`), because a TabView's pages don't make room for a strip placed around the TabView. Every other screen
 /// gets it from the root.
 struct SampleBanner: View {
     @Environment(\.preview) private var preview
+    var inline = false
 
     var body: some View {
         #if DEBUG
         if preview.isOn {
-            PreviewBanner()
+            PreviewBanner(inline: inline)
         } else if Demo.scenario != nil && !Demo.hidesBanner {
-            DemoBanner()
+            DemoBanner(inline: inline)
         }
         #else
-        if preview.isOn { PreviewBanner() }
+        if preview.isOn { PreviewBanner(inline: inline) }
         #endif
     }
 }

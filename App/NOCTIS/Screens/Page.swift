@@ -17,11 +17,15 @@ struct TabPage<Content: View>: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Metric.margin)
-                    .padding(.top, 6)
-                    .padding(.bottom, 32)
+                VStack(alignment: .leading, spacing: 16) {
+                    // "Sample data", for the preview and the demo: in the page under the title, so it never covers anything.
+                    SampleBanner(inline: true)
+                    VStack(alignment: .leading, spacing: 28) { content }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Metric.margin)
+                .padding(.top, 6)
+                .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Ink.page)
@@ -30,7 +34,6 @@ struct TabPage<Content: View>: View {
                 try? await Task.sleep(for: .milliseconds(400))
                 while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { SampleBanner() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

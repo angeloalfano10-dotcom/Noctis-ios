@@ -122,18 +122,23 @@ struct SmallPill: View {
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
             ZStack {
+                // One line at every ordinary text size, never broken across lines. At the accessibility sizes the words can
+                // be wider than the screen, so there they wrap.
                 Text(title)
                     .noctis(.eyebrow, prominent ? .onAccent : tone)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)      // a button's word is never broken across lines
+                    .multilineTextAlignment(.center)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
                     .opacity(busy ? 0 : 1)
                 if busy { EyesLoader(width: 34, color: prominent ? Ink.onAccent : Ink.secondary) }
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
             .frame(minHeight: 34)
             .background(Capsule().fill(prominent ? Ink.accent : Ink.fill))
             .frame(minHeight: 44)

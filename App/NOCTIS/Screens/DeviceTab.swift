@@ -15,14 +15,15 @@ struct DeviceTab: View {
     private var isLinking: Bool { !model.linked || flow.celebrating }
 
     var body: some View {
-        TabPage(title: "NOCTIS") {
-            // While linking, the device is smaller, so the six boxes for the code end above the tab bar and can be tapped
-            // without scrolling.
+        // The title says what the page is for: not the app's name, which the tab already carries.
+        TabPage(title: model.linked ? "My NOCTIS" : "Link NOCTIS") {
+            // While linking, the device is smaller and the page's title does the heading's work, so the six boxes for the code
+            // and the button end above the tab bar and can be reached without scrolling.
             hero
             if isLinking {
                 VStack(alignment: .leading, spacing: 18) {
                     if let note = model.reachNote, !flow.celebrating { Notice(text: note, kind: .info) }
-                    LinkPanel(flow: flow, focus: $codeFocus) {}
+                    LinkPanel(flow: flow, focus: $codeFocus, showsHeading: false) {}
                     LinkButton(flow: flow)
                 }
             } else {
@@ -45,7 +46,7 @@ struct DeviceTab: View {
         NightWindow {
             VStack(spacing: 14) {
                 DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop, bloom: 0.55)
-                    .frame(maxWidth: isLinking ? 150 : 250)
+                    .frame(maxWidth: isLinking ? 132 : 250)
                     .animation(.easeInOut(duration: 0.35), value: isLinking)
                 if !isLinking {
                     VStack(spacing: 6) {
@@ -56,7 +57,7 @@ struct DeviceTab: View {
                     }
                 }
             }
-            .padding(.vertical, isLinking ? 16 : 24)
+            .padding(.vertical, isLinking ? 12 : 24)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
         }

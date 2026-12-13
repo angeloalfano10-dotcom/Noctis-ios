@@ -45,9 +45,11 @@ struct AccountCard<Extra: View>: View {
 
     private func words(oneLine: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(toolkit.title).noctis(.label)
+            // On one line both words stay whole (so the words and the button only sit side by side when they truly fit);
+            // otherwise they wrap, with the button under them.
+            Text(toolkit.title).noctis(.label).fixedSize(horizontal: oneLine, vertical: true)
             if oneLine {
-                Text(subtitle).noctis(.small, .secondary).lineLimit(1).truncationMode(.middle).fixedSize(horizontal: true, vertical: false)
+                Text(subtitle).noctis(.small, .secondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
             } else {
                 Text(subtitle).noctis(.small, .secondary).fixedSize(horizontal: false, vertical: true)
             }

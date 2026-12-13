@@ -15,12 +15,13 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Opens a scenario and keeps a picture of it. With `pages` above one, scrolls down and keeps one more picture each time.
-    /// `dark` opens it with the phone in Dark mode and `text` with a larger text size (both as the person would set them in Settings).
+    /// `dark` opens it in Dark mode (the demo's own switch: the simulator ignores `-AppleInterfaceStyle`) and `text` with a larger
+    /// text size, the way a person would set it in Settings.
     private func capture(_ scenario: String, pages: Int = 1, settle: TimeInterval = 2.5, dark: Bool = false, text: String? = nil,
                          file: StaticString = #filePath, line: UInt = #line) {
         let app = XCUIApplication()
         var arguments = ["-NOCTIS_DEMO", scenario, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        if dark { arguments += ["-NOCTIS_APPEARANCE", "dark"] }
         if let text { arguments += ["-UIPreferredContentSizeCategoryName", text] }
         app.launchArguments = arguments
         app.launch()

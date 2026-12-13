@@ -26,6 +26,7 @@ final class ReviewerPathTests: XCTestCase {
 
         let lookAround = app.buttons["Look around with sample data"]
         XCTAssertTrue(lookAround.waitForExistence(timeout: 10), "Linking has no way to look around without a NOCTIS")
+        XCTAssertTrue(lookAround.isHittable, "The way to look around is covered by the buttons at the bottom of the screen")
         lookAround.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["Preview, sample data"].waitForExistence(timeout: 10), "The preview doesn't say it is a preview")

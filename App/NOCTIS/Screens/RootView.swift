@@ -21,6 +21,7 @@ struct RootView: View {
         }
         #if DEBUG
         .environment(\.noctisNow, pinnedClock)
+        .preferredColorScheme(forcedScheme)
         #endif
     }
 
@@ -45,6 +46,15 @@ struct RootView: View {
     }
 
     #if DEBUG
+    /// The appearance a screenshot asks for (`-NOCTIS_APPEARANCE dark`); nil follows the phone, as the real app always does.
+    private var forcedScheme: ColorScheme? {
+        switch Demo.appearance {
+        case "dark": return .dark
+        case "light": return .light
+        default: return nil
+        }
+    }
+
     /// The demo keeps the clock still, so the screens read the same on every run.
     private var pinnedClock: @Sendable (Date) -> Date {
         guard Demo.scenario != nil else { return { $0 } }

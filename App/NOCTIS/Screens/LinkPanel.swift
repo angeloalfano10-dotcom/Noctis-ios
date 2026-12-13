@@ -36,6 +36,8 @@ struct LinkPanel: View {
     var focus: FocusState<Bool>.Binding
     /// How big the heading is: `.display` on the first-run screen, where it is the heading of the page.
     var headingSpec: TypeSpec = .title
+    /// False where the page's own title already says "Link NOCTIS", so the words aren't there twice. (Saying it is done always shows.)
+    var showsHeading = true
     let onLinked: () -> Void
 
     private var phase: CodeInput.Phase {
@@ -61,7 +63,9 @@ struct LinkPanel: View {
                     .noctis(.body, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                PageHeading(flow.celebrating ? "Linked to \(model.boardName)." : "Link your NOCTIS.", spec: headingSpec)
+                if showsHeading || flow.celebrating {
+                    PageHeading(flow.celebrating ? "Linked to \(model.boardName)." : "Link your NOCTIS.", spec: headingSpec)
+                }
                 Tile {
                     VStack(alignment: .leading, spacing: 16) {
                         Instruction(number: 1, title: "Say “Hey Willow, link my phone.”", detail: "Or double-tap its face and ask.")
@@ -110,12 +114,13 @@ private struct Instruction: View {
     let number: Int
     let title: String
     let detail: String
+    @ScaledMetric(relativeTo: .subheadline) private var badge: CGFloat = 26      // the circle grows with its number
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
                 .noctis(.eyebrow, .onAccent, tabular: true)
-                .frame(width: 26, height: 26)
+                .frame(width: badge, height: badge)
                 .background(Circle().fill(Ink.accent))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

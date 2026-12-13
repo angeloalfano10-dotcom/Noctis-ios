@@ -60,8 +60,9 @@ connects Google Calendar and Gmail to it. The device is separate hardware; you d
 
 To see every feature without the device:
 1. Open the app. On the first screen tap "Use without an account". (Or "Continue with email" to make an account.)
-2. On "Link your NOCTIS" tap "Look around with sample data". The app opens on invented data (Sam, Maya, Dad). A banner
-   says "Preview, sample data" and nothing is sent or saved. Tap Leave on the banner, or Profile > Leave preview, to go back.
+2. On "Link your NOCTIS" tap "Look around with sample data". The app opens on invented data (Sam, Maya, Dad). A banner at the
+   top of each tab says "Preview, sample data" and nothing is sent or saved. Tap Leave on the banner, or Profile > Leave
+   preview, to go back.
 3. Tonight, Assistant, Connections and NOCTIS are the four tabs. The profile (top right) has Sharing with NOCTIS, the
    privacy notice, licences, and Delete account and data.
 

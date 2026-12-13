@@ -4,8 +4,8 @@ The phone app for **NOCTIS**, the bedside companion by [offhours](https://offhou
 yours: what it calls you, how it talks, which voice, who it may email for you, your calendar and email, and the place for
 tomorrow's forecast. It is not an alarm app: the alarm lives on NOCTIS.
 
-Native SwiftUI, iPhone, iOS 17 and up. Bundle id `tech.offhours.noctis`. Dark only, Manrope type, Dynamic Type, VoiceOver,
-Reduce Motion.
+Native SwiftUI, iPhone, iOS 17 and up. Bundle id `tech.offhours.noctis`. Built on Apple's own design rules (type, colour,
+icons and navigation from the system, Light and Dark, Dynamic Type, VoiceOver labels, Reduce Motion): see [docs/DESIGN.md](docs/DESIGN.md).
 
 ## What you do next
 
@@ -109,22 +109,23 @@ Authentication > Sign-in method, enable **Apple**. In this repository, open `Con
 
 ## The Mac in the cloud, and what it costs
 
-A private repository on GitHub's free plan has 2,000 minutes a month, and a Mac minute counts as **10**: about 200 Mac minutes.
-**About 150 of them went on building and testing this app on the first day** (the full builds with every screen test take about
-24 minutes each). About 50 are left this month: enough for a dozen **Phone file** builds, not for full builds. Your GitHub billing
-page shows the exact figure and the day it starts again. The workflows are made to stay cheap:
+A private repository on GitHub's free plan includes about $12 of Actions use a month, and a Mac minute costs $0.062, ten times a
+Linux minute: about 193 Mac minutes. **All of them were used by 13 December** on building and testing this app (a full build with
+every screen test takes about 24 minutes, and there were seven). When the included use is gone GitHub stops starting new jobs,
+unless a payment method is on file, until the billing month starts again; your GitHub billing page shows the day. A **public**
+repository's minutes are free. The workflows are made to stay cheap:
 
 | Workflow | When | Mac time |
 | --- | --- | --- |
 | **NoctisCore** | Only when `Packages/` changes: the protocol and app-model tests | 1 to 2 minutes |
 | **App** (every push that changes the app) | The app's Swift code against the iOS SDK. No Firebase, no tests | 2 minutes |
-| **App** > Run workflow | The full build with Firebase, unit tests, all screen tests and screenshots, pushed to the branch `ci-screenshots` | about 24 minutes |
+| **App** > Run workflow | The full build with Firebase, unit tests, all screen tests and screenshots, pushed to the branch `ci-screenshots`. Two switches shorten it: `unit` off skips the unit tests, and `tests` takes a comma-separated list of the screen tests to run | about 24 minutes, less with the switches |
 | **Phone file** | The `.ipa` for Sideloadly | about 4 minutes |
 | **TestFlight** | Build and upload (never run) | about 10 minutes, a guess |
 | **Store check** | What the App Store would stop, in plain words | seconds, on Linux |
 
-A **public** repository's minutes are free. I did not make it public; that is yours to decide (the code has no secrets in it,
-but it would be there for anyone to read).
+I did not make the repository public; that is yours to decide (the code has no secrets in it, but it would be there for
+anyone to read).
 
 ## How it is built
 
@@ -137,13 +138,14 @@ Packages/NoctisCore/   everything that isn't a screen, in plain Swift: the bridg
                        model, formatting, drawing data. Builds and tests on Linux and macOS
 Config/                switches (Sign in with Apple), signing template
 Tools/                 e2e (the real bridge), preflight (store check), lint (copy rules), fonts, icon, scripts
-docs/                  privacy notice draft, App Store guide
+docs/                  privacy notice draft, App Store guide, design rules
 project.yml            the Xcode project, made by XcodeGen (nothing generated is committed)
 ```
 
 - **Only two third-party packages:** Firebase Authentication (`firebase-ios-sdk` 13.3.0) and Google Sign-In (`GoogleSignIn-iOS`
   10.1.0), both pinned exactly. Everything else is Apple's frameworks. Firebase 13 needs Xcode 26.2 or later; the cloud Mac has 26.6.
-- **Manrope** (SIL Open Font License) is the only typeface. Its licence, and Apache 2.0 for Firebase and Google, ship in the app:
+- **San Francisco**, the system font, sets all the text, so it grows with the phone's text size and Bold Text. **Manrope** (SIL
+  Open Font License) is used only for the offhours wordmark. Its licence, and Apache 2.0 for Firebase and Google, ship in the app:
   Profile > Licences.
 - **The app model** (`AppModel`) runs on the main actor; screens only read and call it. Slow work (talking to NOCTIS, the
   forecast) happens in tasks the model owns, so leaving a screen can never cancel it and strand the app on "Checking".

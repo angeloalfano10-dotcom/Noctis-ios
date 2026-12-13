@@ -220,7 +220,8 @@ struct QuoteCard: View {
             Spacer(minLength: 0)
         }
         .padding(18)
-        .frame(width: 236, height: 136, alignment: .topLeading)
+        .frame(width: 236, alignment: .topLeading)
+        .frame(minHeight: 136, alignment: .topLeading)         // grows with the text size instead of cutting the words off
         .background(Ink.card, in: RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
