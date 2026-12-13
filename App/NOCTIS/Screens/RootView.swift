@@ -21,7 +21,7 @@ struct RootView: View {
         }
         #if DEBUG
         .environment(\.noctisNow, pinnedClock)
-        .preferredColorScheme(forcedScheme)
+        .modifier(ForcedAppearance())
         #endif
     }
 
@@ -46,15 +46,6 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// The appearance a screenshot asks for (`-NOCTIS_APPEARANCE dark`); nil follows the phone, as the real app always does.
-    private var forcedScheme: ColorScheme? {
-        switch Demo.appearance {
-        case "dark": return .dark
-        case "light": return .light
-        default: return nil
-        }
-    }
-
     /// The demo keeps the clock still, so the screens read the same on every run.
     private var pinnedClock: @Sendable (Date) -> Date {
         guard Demo.scenario != nil else { return { $0 } }
@@ -63,3 +54,18 @@ struct RootView: View {
     }
     #endif
 }
+
+#if DEBUG
+/// A screenshot can ask for an appearance with `-NOCTIS_APPEARANCE dark`. When it asks for none, nothing at all is applied:
+/// even `.preferredColorScheme(nil)` out here cancels the dark that the Welcome screen asks for itself, and that left
+/// the Welcome text black on the night sky in the second screenshot run.
+private struct ForcedAppearance: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Demo.appearance {
+        case "dark": content.preferredColorScheme(.dark)
+        case "light": content.preferredColorScheme(.light)
+        default: content
+        }
+    }
+}
+#endif
