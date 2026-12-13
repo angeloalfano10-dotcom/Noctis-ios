@@ -26,13 +26,13 @@ that matches the sky) and Guitar Wiz (Inclusivity: VoiceOver, Dynamic Type, Incr
 | Follow the phone's Light or Dark setting, with no switch inside the app | Dark Mode | No switch. The Welcome screen is the one exception and stays dark. |
 | Never rely on colour alone | Color, Accessibility | Status is a word plus a dot, a chosen option has a checkmark, an error says what is wrong in words. |
 | Use SF Symbols for icons | [SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols) | Every icon is an SF Symbol (`Glyph`). The only drawn icon is NOCTIS itself. |
-| A tab bar for the main sections, always visible, one-word labels, no tab hidden or disabled | [Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) | The system tab bar: Tonight, Assistant, Connections, NOCTIS. |
+| A tab bar for the main sections, always visible, one-word labels, no tab hidden or disabled | [Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) | The system tab bar: Tonight, Sleep, NOCTIS. How NOCTIS talks and what it connects to are pages inside the NOCTIS tab, because they are set once and rarely visited. |
 | Large titles, and the standard Close button on a sheet | [Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars), [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets) | Each page is a `TabPage` with a large title; Profile is a toolbar button. Each sheet is a `SheetPage` with the standard x. |
 | Liquid Glass is for bars and controls above the content, never the content itself | [Materials](https://developer.apple.com/design/human-interface-guidelines/materials) | Cards are plain surfaces. Glass comes only from the system bars and two small floating items (`floatingSurface`): the preview label and the confirmation line. |
 | Controls are at least 44 x 44 pt, with space between them | Accessibility | Buttons are 52 pt tall (`Metric.controlHeight`). `SmallPill` looks 34 pt tall and is 44 pt to tap. |
 | Layouts work at large text sizes, with little cut-off text | Typography | System styles that wrap. The screenshot tests include large-text pictures. |
 | Respect Reduce Motion | Accessibility | The eyes following the finger, the shake on a wrong code and the page slides become still or plain fades. |
-| Onboarding is quick, and a permission is asked for only where it is needed | [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) | The first screen has three ways in and no tour. The app never asks for the microphone, camera or location. |
+| Onboarding is quick, and a permission is asked for only where it is needed | [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) | The first screen has three ways in and no tour. The microphone is asked for only when you first tap Start sleep, with a sentence that says what it is for; never for the camera or location. |
 
 ## Keeping it that way
 
