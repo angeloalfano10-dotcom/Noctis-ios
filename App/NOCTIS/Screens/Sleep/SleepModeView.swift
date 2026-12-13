@@ -14,6 +14,7 @@ struct SleepModeView: View {
             }
         }
         .animation(.easeInOut(duration: 0.6), value: sleep.state)
+        .background(Color.black.ignoresSafeArea())
     }
 }
 
@@ -29,8 +30,9 @@ private struct NightView: View {
 
     var body: some View {
         ZStack {
-            NightSky(strength: 1.2)
-            Color.black.opacity(0.35)
+            // The sky and its dimming reach every edge, under the clock and the home bar too.
+            NightSky(strength: 1.2).ignoresSafeArea()
+            Color.black.opacity(0.35).ignoresSafeArea()
             VStack(spacing: 0) {
                 listeningPill.padding(.top, 12)
                 Spacer(minLength: 12)
@@ -247,6 +249,10 @@ private struct MorningView: View {
             .padding(.bottom, 32)
         }
         .background(Ink.page)
+        .overlay(alignment: .top) {
+            // The report scrolls under a bar, not under the clock: a zero-height strip that grows over the status bar.
+            Rectangle().fill(.bar).frame(height: 0).ignoresSafeArea(edges: .top)
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(500))
             hop += 1
