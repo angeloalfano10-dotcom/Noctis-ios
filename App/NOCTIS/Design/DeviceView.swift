@@ -1,156 +1,220 @@
 import SwiftUI
 import NoctisCore
 
-/// The recycled-filament case of NOCTIS from the front, drawn the way the real one looks up close: off-white with a fine
-/// speckle and the faint lines a 3D printer leaves, softly rounded edges that catch the light, a recessed black screen behind
-/// glass, the light sensor above it and the wordmark pressed into the chin. The more room it has, the more of that detail
-/// it draws; the eyes sit on top. The proportions are the device's (90 x 85 x 91 mm, so close to square).
+/// The finishes NOCTIS is printed in, as in the renders: wood-filled filament, so each looks and feels like a block of wood.
+/// The app draws Honey, the one on the cover of the company report.
+enum CaseFinish: String, CaseIterable, Identifiable {
+    case honey, pale, pine, red, walnut, dark
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .honey: "Honey"
+        case .pale: "Pale"
+        case .pine: "Pine"
+        case .red: "Red"
+        case .walnut: "Walnut"
+        case .dark: "Dark"
+        }
+    }
+
+    /// The lit face, the wood's own colour, and the darker grain.
+    var tones: (light: Color, mid: Color, grain: Color) {
+        switch self {
+        case .honey: (Color(hex: 0xDDB47B), Color(hex: 0xB8864D), Color(hex: 0x7E5229))
+        case .pale: (Color(hex: 0xF1E6D1), Color(hex: 0xD9C7A6), Color(hex: 0xA48E6C))
+        case .pine: (Color(hex: 0xEFD9A1), Color(hex: 0xD6B978), Color(hex: 0xA6853F))
+        case .red: (Color(hex: 0xDE7C4E), Color(hex: 0xB9552F), Color(hex: 0x7A2E14))
+        case .walnut: (Color(hex: 0x8C6246), Color(hex: 0x66432C), Color(hex: 0x3B2416))
+        case .dark: (Color(hex: 0x5E524A), Color(hex: 0x403631), Color(hex: 0x221B17))
+        }
+    }
+}
+
+/// Where the parts of NOCTIS sit in its drawing, as fractions of the drawing's width (x) and height (y). The front is a
+/// little wider than tall, as on the real one, with the top of the box just in view.
+enum CaseShape {
+    static let aspect: CGFloat = 0.99
+    static let frontX: ClosedRange<CGFloat> = 0.05...0.95
+    static let frontY: ClosedRange<CGFloat> = 0.13...0.935
+    static let topY: CGFloat = 0.06
+    /// The wood around the glass, as a fraction of the width.
+    static let rim: CGFloat = 0.034
+    static let corner: CGFloat = 0.028
+
+    static func front(_ w: CGFloat, _ h: CGFloat) -> CGRect {
+        CGRect(x: w * frontX.lowerBound, y: h * frontY.lowerBound,
+               width: w * (frontX.upperBound - frontX.lowerBound), height: h * (frontY.upperBound - frontY.lowerBound))
+    }
+
+    static func glass(_ w: CGFloat, _ h: CGFloat) -> CGRect {
+        front(w, h).insetBy(dx: w * rim, dy: w * rim)
+    }
+
+    /// Where the eyes sit: centred across the glass, a touch below its middle, as on the device.
+    static func eyes(_ w: CGFloat, _ h: CGFloat) -> CGRect {
+        let g = glass(w, h)
+        let side = g.width * 0.52
+        return CGRect(x: g.midX - side / 2, y: g.minY + g.height * 0.52 - side / 2, width: side, height: side)
+    }
+}
+
+/// NOCTIS from the front, drawn the way it really looks: a box of wood-filled filament with its grain and the faint lines
+/// of the print, the top just in view with the microphone hole in it, and a black glass screen almost edge to edge, set in
+/// a thin rim of wood that catches the light along its lower edge. The more room it has, the more of the grain it draws.
 struct DeviceCase: View {
-    private static let specks = CaseSpeckle.points()
+    private let finish = CaseFinish.honey
+    /// Fixed so the wood looks the same every time.
+    private static let bands: [(x: CGFloat, width: CGFloat, strength: CGFloat)] = {
+        var rng = SplitMix64(seed: 11)
+        return (0..<16).map { _ in (x: CGFloat(rng.unit()), width: CGFloat(rng.next(in: 0.012...0.05)), strength: CGFloat(rng.next(in: -1...1))) }
+    }()
+    private static let grain: [(x: CGFloat, wobble: CGFloat, phase: CGFloat)] = {
+        var rng = SplitMix64(seed: 23)
+        return (0..<34).map { _ in (x: CGFloat(rng.unit()), wobble: CGFloat(rng.next(in: 0.002...0.008)), phase: CGFloat(rng.next(in: 0...6.28))) }
+    }()
 
     var body: some View {
+        let tones = finish.tones
         Canvas { context, size in
             let w = size.width, h = size.height
-            /// How much fine detail the size can carry: none on a tab-bar icon, all of it on the welcome screen.
-            let fine = min(max((w - 90) / 160, 0), 1)
+            /// How much fine detail the size can carry: little on a small card, all of it on the welcome screen.
+            let fine = min(max((w - 70) / 150, 0), 1)
+            let front = CaseShape.front(w, h)
+            let corner = w * CaseShape.corner
 
-            // MARK: The floor
+            // MARK: The table
 
-            // A wide, soft shadow and a tight dark one where the case meets the table.
-            let ambient = CGRect(x: -w * 0.04, y: h * 0.86, width: w * 1.08, height: h * 0.18)
-            context.fill(Path(ellipseIn: ambient), with: .radialGradient(
-                Gradient(colors: [Color.black.opacity(0.45), .clear]),
-                center: CGPoint(x: w / 2, y: h * 0.95), startRadius: 0, endRadius: w * 0.58))
-            let contact = CGRect(x: w * 0.08, y: h * 0.925, width: w * 0.84, height: h * 0.04)
-            context.fill(Path(ellipseIn: contact), with: .radialGradient(
-                Gradient(colors: [Color.black.opacity(0.7), .clear]),
-                center: CGPoint(x: w / 2, y: h * 0.945), startRadius: 0, endRadius: w * 0.44))
+            let floor = CGRect(x: front.minX - w * 0.02, y: front.maxY - h * 0.035, width: front.width + w * 0.04, height: h * 0.07)
+            context.fill(Path(ellipseIn: floor), with: .radialGradient(
+                Gradient(colors: [Color.black.opacity(0.32), .clear]),
+                center: CGPoint(x: floor.midX, y: floor.midY), startRadius: 0, endRadius: floor.width * 0.5))
 
-            // MARK: The case
+            // MARK: The top, just in view
 
-            let body = CGRect(x: w * 0.04, y: h * 0.02, width: w * 0.92, height: h * 0.92)
-            let radius = body.width * 0.1
-            let caseShape = Path(roundedRect: body, cornerRadius: radius, style: .continuous)
-            context.fill(caseShape, with: .linearGradient(
-                Gradient(stops: [.init(color: Color(hex: 0xF4F1EC), location: 0), .init(color: Color(hex: 0xE9E5DF), location: 0.45),
-                                 .init(color: Color(hex: 0xD6D0C8), location: 1)]),
-                startPoint: CGPoint(x: 0, y: body.minY), endPoint: CGPoint(x: 0, y: body.maxY)))
-
+            let topRect = CGRect(x: front.minX, y: h * CaseShape.topY, width: front.width, height: front.minY - h * CaseShape.topY + corner * 2)
+            let top = Path(roundedRect: topRect, cornerRadius: corner, style: .continuous)
+            context.fill(top, with: .linearGradient(
+                Gradient(colors: [tones.light.opacity(0.92), tones.light]),
+                startPoint: CGPoint(x: 0, y: topRect.minY), endPoint: CGPoint(x: 0, y: front.minY)))
             context.drawLayer { layer in
-                layer.clip(to: caseShape)
-                // The sides turn away from the light.
-                layer.fill(caseShape, with: .linearGradient(
-                    Gradient(stops: [.init(color: Color.black.opacity(0.10), location: 0), .init(color: .clear, location: 0.14),
-                                     .init(color: .clear, location: 0.86), .init(color: Color.black.opacity(0.13), location: 1)]),
-                    startPoint: CGPoint(x: body.minX, y: 0), endPoint: CGPoint(x: body.maxX, y: 0)))
-                // The lamp-warm light the room throws on its lower half.
-                layer.fill(caseShape, with: .radialGradient(
-                    Gradient(colors: [Color(hex: 0xFFB36B).opacity(0.08), .clear]),
-                    center: CGPoint(x: body.midX, y: body.maxY), startRadius: 0, endRadius: body.width * 0.7))
+                layer.clip(to: top)
+                // The end grain: rings running across, the way the renders show it.
+                let rings = 7
+                for i in 0..<rings {
+                    let y0 = topRect.minY + (front.minY - topRect.minY) * (CGFloat(i) + 0.5) / CGFloat(rings)
+                    var ring = Path()
+                    ring.move(to: CGPoint(x: topRect.minX, y: y0))
+                    var x = topRect.minX
+                    while x <= topRect.maxX {
+                        let t = (x - topRect.minX) / topRect.width
+                        let dy = sin(t * 7 + CGFloat(i) * 1.3) * h * 0.004 + sin(t * 17 + CGFloat(i)) * h * 0.0015
+                        ring.addLine(to: CGPoint(x: x, y: y0 + dy))
+                        x += max(1, w / 120)
+                    }
+                    layer.stroke(ring, with: .color(tones.grain.opacity(0.10 + 0.08 * fine)), lineWidth: max(0.5, w * 0.002))
+                }
+                // The far edge turns away from the light.
+                layer.fill(top, with: .linearGradient(Gradient(colors: [Color.black.opacity(0.12), .clear]),
+                                                     startPoint: CGPoint(x: 0, y: topRect.minY), endPoint: CGPoint(x: 0, y: topRect.minY + h * 0.02)))
+            }
+            // The microphone, a small hole in the top.
+            let mic = CGRect(x: front.midX + front.width * 0.08 - w * 0.009, y: (topRect.minY + front.minY) / 2 - w * 0.0045,
+                             width: w * 0.018, height: w * 0.009)
+            context.fill(Path(ellipseIn: mic), with: .color(tones.grain.opacity(0.9)))
+            context.fill(Path(ellipseIn: mic.offsetBy(dx: 0, dy: -mic.height * 0.35).insetBy(dx: mic.width * 0.1, dy: mic.height * 0.2)),
+                         with: .color(Color.black.opacity(0.6)))
 
-                // The layer lines of the print, so faint they are felt more than seen.
+            // MARK: The front
+
+            let face = Path(roundedRect: front, cornerRadius: corner, style: .continuous)
+            context.fill(face, with: .linearGradient(
+                Gradient(stops: [.init(color: tones.light, location: 0), .init(color: tones.mid, location: 0.55),
+                                 .init(color: tones.mid, location: 1)]),
+                startPoint: CGPoint(x: 0, y: front.minY), endPoint: CGPoint(x: 0, y: front.maxY)))
+            context.drawLayer { layer in
+                layer.clip(to: face)
+                // Broad bands where the wood is lighter or darker.
+                for band in Self.bands {
+                    let cx = front.minX + band.x * front.width
+                    let bw = band.width * front.width
+                    let tone = band.strength > 0 ? tones.light : tones.grain
+                    let rect = CGRect(x: cx - bw, y: front.minY, width: bw * 2, height: front.height)
+                    layer.fill(Path(rect), with: .linearGradient(
+                        Gradient(colors: [tone.opacity(0), tone.opacity(Double(abs(band.strength)) * 0.35), tone.opacity(0)]),
+                        startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
+                }
+                // Fine grain lines, gently wavy.
                 if fine > 0 {
-                    let step = max(1.2, h * 0.0075)
-                    var y = body.minY + step
-                    var line = Path()
-                    while y < body.maxY {
-                        line.move(to: CGPoint(x: body.minX, y: y))
-                        line.addLine(to: CGPoint(x: body.maxX, y: y))
+                    for line in Self.grain {
+                        let x0 = front.minX + line.x * front.width
+                        var p = Path()
+                        var y = front.minY
+                        p.move(to: CGPoint(x: x0, y: y))
+                        while y <= front.maxY {
+                            let t = (y - front.minY) / front.height
+                            p.addLine(to: CGPoint(x: x0 + sin(t * 6 + line.phase) * line.wobble * w, y: y))
+                            y += max(1, h / 90)
+                        }
+                        layer.stroke(p, with: .color(tones.grain.opacity(0.16 * fine)), lineWidth: max(0.4, w * 0.0016))
+                    }
+                }
+                // The faint layer lines of the print, across the grain.
+                if fine > 0.4 {
+                    let step = max(1.4, h * 0.006)
+                    var lines = Path()
+                    var y = front.minY + step
+                    while y < front.maxY {
+                        lines.move(to: CGPoint(x: front.minX, y: y))
+                        lines.addLine(to: CGPoint(x: front.maxX, y: y))
                         y += step
                     }
-                    layer.stroke(line, with: .color(Color(hex: 0x6E665E).opacity(0.05 * fine)), lineWidth: 0.5)
+                    layer.stroke(lines, with: .color(tones.grain.opacity(0.05 * fine)), lineWidth: 0.5)
                 }
-
-                // The fine speckle of the recycled filament.
-                for s in Self.specks {
-                    let p = CGPoint(x: body.minX + radius * 0.4 + CGFloat(s.x) * (body.width - radius * 0.8),
-                                    y: body.minY + radius * 0.4 + CGFloat(s.y) * (body.height - radius * 0.8))
-                    let r = w * (0.0025 + CGFloat(s.k) * 0.003)
-                    let tone = s.k > 0.6 ? Color(hex: 0x766E66, alpha: 0.25) : Color(hex: 0x9D958D, alpha: 0.165)
-                    layer.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(tone))
-                }
+                // Light from the upper left: the right side and the bottom turn away from it.
+                layer.fill(face, with: .linearGradient(
+                    Gradient(stops: [.init(color: Color.black.opacity(0.06), location: 0), .init(color: .clear, location: 0.12),
+                                     .init(color: .clear, location: 0.84), .init(color: Color.black.opacity(0.12), location: 1)]),
+                    startPoint: CGPoint(x: front.minX, y: 0), endPoint: CGPoint(x: front.maxX, y: 0)))
+                layer.fill(face, with: .linearGradient(Gradient(colors: [.clear, Color.black.opacity(0.10)]),
+                                                     startPoint: CGPoint(x: 0, y: front.midY), endPoint: CGPoint(x: 0, y: front.maxY)))
             }
+            // The edge between the top and the front catches the light.
+            var edge = Path()
+            edge.move(to: CGPoint(x: front.minX + corner, y: front.minY + 0.4))
+            edge.addLine(to: CGPoint(x: front.maxX - corner, y: front.minY + 0.4))
+            context.stroke(edge, with: .color(Color.white.opacity(0.5)), lineWidth: max(0.6, w * 0.0025))
 
-            // The rounded edge: light along the top, a darker line where it turns under at the bottom.
-            context.stroke(Path(roundedRect: body.insetBy(dx: 0.75, dy: 0.75), cornerRadius: radius - 0.75, style: .continuous),
-                           with: .linearGradient(
-                               Gradient(stops: [.init(color: Color.white.opacity(0.95), location: 0), .init(color: Color.white.opacity(0.2), location: 0.3),
-                                                .init(color: Color.black.opacity(0.06), location: 0.7), .init(color: Color.black.opacity(0.22), location: 1)]),
-                               startPoint: CGPoint(x: 0, y: body.minY), endPoint: CGPoint(x: 0, y: body.maxY)),
-                           lineWidth: max(1, w * 0.006))
-            let top = CGRect(x: body.minX, y: body.minY, width: body.width, height: radius * 1.4)
-            context.fill(Path(roundedRect: top, cornerRadius: radius, style: .continuous), with: .linearGradient(
-                Gradient(colors: [Color.white.opacity(0.45), .clear]),
-                startPoint: CGPoint(x: 0, y: top.minY), endPoint: CGPoint(x: 0, y: top.maxY)))
+            // MARK: The glass
 
-            // MARK: The screen
-
-            let screen = CGRect(x: body.minX + body.width * 0.115, y: body.minY + body.height * 0.105,
-                                width: body.width * 0.77, height: body.height * 0.73)
-            let corner = screen.width * 0.045
-            // The lip the glass sits in: a shadow above, where it is recessed, and light caught on its lower edge.
-            let lip = screen.insetBy(dx: -w * 0.012, dy: -w * 0.012)
-            context.fill(Path(roundedRect: lip, cornerRadius: corner + w * 0.012, style: .continuous), with: .linearGradient(
-                Gradient(colors: [Color(hex: 0xB8B1A8), Color(hex: 0xEDE9E3)]),
-                startPoint: CGPoint(x: 0, y: lip.minY), endPoint: CGPoint(x: 0, y: lip.maxY)))
-            let glass = Path(roundedRect: screen, cornerRadius: corner, style: .continuous)
-            context.fill(glass, with: .radialGradient(
-                Gradient(colors: [Color(hex: 0x0B0C10), Color(hex: 0x030304)]),
-                center: CGPoint(x: screen.midX, y: screen.minY + screen.height * 0.47), startRadius: 0, endRadius: screen.width * 0.75))
-
+            let glassRect = CaseShape.glass(w, h)
+            let glassCorner = corner * 0.45
+            // The rim's inner edge: in shadow above the glass, catching the light below it.
+            let above = glassRect.insetBy(dx: -w * 0.004, dy: -w * 0.004).offsetBy(dx: 0, dy: -w * 0.002)
+            context.fill(Path(roundedRect: above, cornerRadius: glassCorner + w * 0.004, style: .continuous),
+                         with: .color(tones.grain.opacity(0.55)))
+            let below = glassRect.insetBy(dx: -w * 0.002, dy: 0).offsetBy(dx: 0, dy: w * 0.004)
+            context.fill(Path(roundedRect: below, cornerRadius: glassCorner, style: .continuous),
+                         with: .color(Color.white.opacity(0.45)))
+            let glass = Path(roundedRect: glassRect, cornerRadius: glassCorner, style: .continuous)
+            context.fill(glass, with: .linearGradient(
+                Gradient(colors: [Color(hex: 0x0F0F10), Color(hex: 0x050505)]),
+                startPoint: CGPoint(x: 0, y: glassRect.minY), endPoint: CGPoint(x: 0, y: glassRect.maxY)))
             context.drawLayer { layer in
                 layer.clip(to: glass)
-                // The pixels of the 480 x 480 panel, only where there is room to see them.
-                if fine > 0.5 {
-                    let pitch = max(2, screen.width / 120)
-                    var grid = Path()
-                    var x = screen.minX + pitch
-                    while x < screen.maxX { grid.move(to: CGPoint(x: x, y: screen.minY)); grid.addLine(to: CGPoint(x: x, y: screen.maxY)); x += pitch }
-                    var y = screen.minY + pitch
-                    while y < screen.maxY { grid.move(to: CGPoint(x: screen.minX, y: y)); grid.addLine(to: CGPoint(x: screen.maxX, y: y)); y += pitch }
-                    layer.stroke(grid, with: .color(Color.white.opacity(0.018 * (fine - 0.5) * 2)), lineWidth: 0.4)
-                }
-                // The inner shadow under the top of the lip.
-                layer.fill(glass, with: .linearGradient(
-                    Gradient(colors: [Color.black.opacity(0.8), .clear]),
-                    startPoint: CGPoint(x: 0, y: screen.minY), endPoint: CGPoint(x: 0, y: screen.minY + screen.height * 0.06)))
-                // The glass: a soft sheen across the top and one long diagonal reflection of the room.
-                layer.fill(Path(CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: screen.height * 0.42)),
-                           with: .linearGradient(Gradient(colors: [Color.white.opacity(0.075), .clear]),
-                                                 startPoint: CGPoint(x: 0, y: screen.minY), endPoint: CGPoint(x: 0, y: screen.minY + screen.height * 0.42)))
-                var streak = Path()
-                streak.move(to: CGPoint(x: screen.minX + screen.width * 0.58, y: screen.minY))
-                streak.addLine(to: CGPoint(x: screen.minX + screen.width * 0.76, y: screen.minY))
-                streak.addLine(to: CGPoint(x: screen.minX + screen.width * 0.30, y: screen.maxY))
-                streak.addLine(to: CGPoint(x: screen.minX + screen.width * 0.12, y: screen.maxY))
-                streak.closeSubpath()
-                layer.fill(streak, with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.055), Color.white.opacity(0.0)]),
-                    startPoint: CGPoint(x: screen.maxX, y: screen.minY), endPoint: CGPoint(x: screen.minX, y: screen.maxY)))
+                // A window across the room, softly reflected on the right.
+                let band = CGRect(x: glassRect.minX + glassRect.width * 0.66, y: glassRect.minY, width: glassRect.width * 0.24, height: glassRect.height)
+                layer.fill(Path(band), with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(0), Color.white.opacity(0.035), Color.white.opacity(0)]),
+                    startPoint: CGPoint(x: band.minX, y: 0), endPoint: CGPoint(x: band.maxX, y: 0)))
+                // The glass sits a little below the rim: a thin shadow along its top.
+                layer.fill(Path(CGRect(x: glassRect.minX, y: glassRect.minY, width: glassRect.width, height: max(1, w * 0.012))),
+                           with: .linearGradient(Gradient(colors: [Color.black.opacity(0.85), .clear]),
+                                                 startPoint: CGPoint(x: 0, y: glassRect.minY),
+                                                 endPoint: CGPoint(x: 0, y: glassRect.minY + max(1, w * 0.012))))
             }
-            context.stroke(glass, with: .color(Color.white.opacity(0.06)), lineWidth: 0.6)
-
-            // MARK: Small things
-
-            if fine > 0 {
-                // The light sensor, above the screen on the right.
-                let sensorR = max(1.2, w * 0.011)
-                let sensor = CGPoint(x: screen.maxX - screen.width * 0.08, y: body.minY + body.height * 0.055)
-                context.fill(Path(ellipseIn: CGRect(x: sensor.x - sensorR, y: sensor.y - sensorR, width: sensorR * 2, height: sensorR * 2)),
-                             with: .radialGradient(Gradient(colors: [Color(hex: 0x3A3632), Color(hex: 0x14110F)]),
-                                                   center: CGPoint(x: sensor.x - sensorR * 0.3, y: sensor.y - sensorR * 0.3),
-                                                   startRadius: 0, endRadius: sensorR))
-                context.stroke(Path(ellipseIn: CGRect(x: sensor.x - sensorR, y: sensor.y - sensorR + 0.6, width: sensorR * 2, height: sensorR * 2)),
-                               with: .color(Color.white.opacity(0.7 * fine)), lineWidth: 0.5)
-
-                // The wordmark, pressed into the chin: a shadow along the top of each letter and light along the bottom.
-                let mark = Text("offhours")
-                    .font(.custom(ManropeWeight.bold.fontName, fixedSize: max(6, w * 0.042)))
-                    .tracking(-0.2)
-                let chin = CGPoint(x: body.midX, y: screen.maxY + (body.maxY - screen.maxY) * 0.52)
-                context.draw(mark.foregroundStyle(Color.white.opacity(0.75 * fine)), at: CGPoint(x: chin.x, y: chin.y + 0.7))
-                context.draw(mark.foregroundStyle(Color(hex: 0x8F877E).opacity(0.75 * fine)), at: chin)
-            }
+            context.stroke(glass, with: .color(Color.white.opacity(0.07)), lineWidth: 0.5)
         }
         .accessibilityHidden(true)
     }
@@ -178,18 +242,15 @@ struct DeviceView: View {
         _controller = State(initialValue: EyesController(mood: mood, seed: seed, wakeUp: wakeUp))
     }
 
-    /// Where the middle of the eyes sit, from the top of the device.
-    private static let eyesCenterY: CGFloat = 0.4623
-    private static let eyesFrame: CGFloat = 0.42
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
+            let eyes = CaseShape.eyes(geo.size.width, geo.size.height)
             ZStack {
                 DeviceCase()
                 EyesView(controller: controller, bloom: bloom)
-                    .frame(width: w * Self.eyesFrame, height: h * Self.eyesFrame)
-                    .position(x: w / 2, y: h * Self.eyesCenterY)
+                    .frame(width: eyes.width, height: eyes.height)
+                    .position(x: eyes.midX, y: eyes.midY)
                 if interactive {
                     TouchTracker(onMove: { look(at: $0, in: $1) }, onEnd: { lift(travelled: $0) })
                         .accessibilityHidden(true)
@@ -197,7 +258,7 @@ struct DeviceView: View {
             }
             .contentShape(Rectangle())
         }
-        .aspectRatio(0.99, contentMode: .fit)
+        .aspectRatio(CaseShape.aspect, contentMode: .fit)
         .onAppear { controller.setTilt(interactive) }
         .onDisappear { controller.setTilt(false) }
         .onChange(of: mood) { _, now in controller.animator.mood = now }
@@ -212,8 +273,9 @@ struct DeviceView: View {
     /// A finger is on the device: the eyes look toward it.
     private func look(at point: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
-        controller.lookToward(x: Double((point.x / size.width - 0.5) * 2.4),
-                              y: Double((point.y / size.height - Self.eyesCenterY) * 2.4))
+        let eyes = CaseShape.eyes(size.width, size.height)
+        controller.lookToward(x: Double((point.x - eyes.midX) / size.width * 2.4),
+                              y: Double((point.y - eyes.midY) / size.height * 2.4))
     }
 
     /// The finger is gone. A touch that hardly moved was a tap: the eyes hop.
