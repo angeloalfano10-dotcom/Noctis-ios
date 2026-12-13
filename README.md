@@ -1,8 +1,13 @@
 # NOCTIS for iPhone
 
 The phone app for **NOCTIS**, the bedside companion by [offhours](https://offhours.tech). It sets NOCTIS up and makes it
-yours: what it calls you, how it talks, which voice, who it may email for you, your calendar and email, and the place for
-tomorrow's forecast. It is not an alarm app: the alarm lives on NOCTIS.
+yours: what it calls you, how it talks, a female or male voice, its alarms, who it may email for you, your calendar and email,
+and the place for tomorrow's forecast. At bedtime it tracks your sleep from the sound of the room and shows how the night
+went: time asleep, light, deep and dream (REM) sleep, snoring and talking. It is not an alarm app: alarms live on NOCTIS,
+and the phone only tells NOCTIS when you are sleeping lightly inside an alarm's wake window, so it can wake you gently.
+
+Three tabs: **Tonight** (the evening, Start sleep, tomorrow morning), **Sleep** (last night, the week, every night before)
+and **NOCTIS** (the device, its alarms, how it talks, calendar, email and weather).
 
 Native SwiftUI, iPhone, iOS 17 and up. Bundle id `tech.offhours.noctis`. Built on Apple's own design rules (type, colour,
 icons and navigation from the system, Light and Dark, Dynamic Type, VoiceOver labels, Reduce Motion): see [docs/DESIGN.md](docs/DESIGN.md).
@@ -109,12 +114,9 @@ Authentication > Sign-in method, enable **Apple**. In this repository, open `Con
 
 ## The Mac in the cloud, and what it costs
 
-A private repository on GitHub's free plan includes about $12 of Actions use a month, and a Mac minute costs $0.062, ten times a
-Linux minute: about 193 Mac minutes. **By my count of the job times, 221 Mac minutes had been used by 13 December** on building
-and testing this app (a full build with every screen test takes about 24 minutes; a run of only a few tests takes about 9).
-That is more than the allowance, yet GitHub has not refused a job, so its own count must differ or lag: only your billing page
-(github.com/settings/billing) knows. When the included use is gone GitHub stops starting new jobs, unless a payment method is on
-file, until the billing month starts again. A **public** repository's minutes are free. The workflows are made to stay cheap:
+You made the repository **public** on 13 December, so GitHub's Mac minutes are free for it. That also means anyone can read
+the code: nothing secret is in it, and the Firebase file stays out of it (it reaches the build through the
+`GOOGLE_SERVICE_INFO_PLIST_BASE64` secret, which only the build can read). The workflows:
 
 | Workflow | When | Mac time |
 | --- | --- | --- |
@@ -125,8 +127,19 @@ file, until the billing month starts again. A **public** repository's minutes ar
 | **TestFlight** | Build and upload (never run) | about 10 minutes, a guess |
 | **Store check** | What the App Store would stop, in plain words | seconds, on Linux |
 
-I did not make the repository public; that is yours to decide (the code has no secrets in it, but it would be there for
-anyone to read).
+## Sleep tracking, and alarms on NOCTIS
+
+- **Start sleep** (Tonight) asks for the microphone the first time, after saying what it is for. While a night is tracked the
+  phone measures how loud the room is ten times a second, and Apple's on-device sound classifier says when it hears snoring,
+  talking or a cough. Nothing is recorded: each 30 seconds becomes three numbers, and those are all that is kept, on the phone.
+- The phases are worked out the way wrist trackers do it (stillness means sleep), with the 90-minute rhythm of sleep cycles
+  deciding where deep and dream sleep can fall. They are estimates and the app says so; NOCTIS is not a medical device.
+- The night goes on with the phone locked (background audio). If the app is closed in the night, the part already heard is
+  kept. A night left running ends itself after 16 hours.
+- **Alarms** are set in the NOCTIS tab and sent to NOCTIS, which rings them. With a wake window, the phone tells NOCTIS once
+  when you stir inside it, and NOCTIS can ring then. **The NOCTIS software in the handoff can't take alarms yet**: the app says
+  so and offers nothing it can't do. What NOCTIS has to accept is in [docs/NOCTIS_ALARMS.md](docs/NOCTIS_ALARMS.md).
+- In the preview and the demo, a pretend bedroom stands in for the microphone, and a week of invented nights for real ones.
 
 ## How it is built
 
