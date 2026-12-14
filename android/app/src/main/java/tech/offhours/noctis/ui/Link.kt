@@ -1,5 +1,6 @@
 package tech.offhours.noctis.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -44,36 +50,65 @@ import tech.offhours.noctis.Pairing
 import tech.offhours.noctis.Ui
 import tech.offhours.noctis.data.Pairing as PairingRules
 
-/** Six boxes for the code NOCTIS reads out, over one real text field so paste, autofill and TalkBack all work. */
+/** The shape of one eye: a soft round top and a tighter rounded base. The code cells take it, so each digit lands in an eye. */
+val DomeShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val w = size.width; val h = size.height
+    val ry = minOf(w / 2f, h * 0.62f)
+    val br = minOf(w * 0.14f, h * 0.3f)
+    moveTo(0f, ry)
+    arcTo(androidx.compose.ui.geometry.Rect(0f, 0f, w, ry * 2f), 180f, 180f, false)
+    lineTo(w, h - br)
+    quadraticTo(w, h, w - br, h)
+    lineTo(br, h)
+    quadraticTo(0f, h, 0f, h - br)
+    close()
+}
+
+/** Six eyes for the code NOCTIS reads out, over one real text field so paste, autofill and TalkBack all work. A typed digit
+ *  lights its eye up and pops in; a wrong code shakes the row; while checking, the eyes breathe. */
 @Composable
-fun CodeInput(code: String, onChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, error: Boolean = false) {
+fun CodeInput(code: String, onChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, error: Boolean = false, working: Boolean = false) {
     val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    val reduce = rememberReducedMotion()
+    androidx.compose.runtime.LaunchedEffect(error) {
+        if (error && !reduce) for (x in listOf(-12f, 10f, -7f, 4f, 0f)) shake.animateTo(x, androidx.compose.animation.core.tween(55))
+    }
+    val breath = androidx.compose.animation.core.rememberInfiniteTransition(label = "breath").animateFloat(1f, 0.55f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
     BasicTextField(
         value = code, onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(6)) },
-        modifier = modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Six-digit code from NOCTIS" },
+        modifier = modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = "Six-digit code from NOCTIS" },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }), singleLine = true,
         textStyle = TextStyle(color = Color.Transparent), cursorBrush = SolidColor(Color.Transparent),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 0 until 6) {
-                    val on = i == code.length.coerceAtMost(5)
-                    Box(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(P.card)
-                        .border(if (on) 2.dp else 0.5.dp, if (error) P.error else if (on) P.accent else P.hair, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center) {
-                        Txt(code.getOrNull(i)?.toString() ?: "", T.Title.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)), P.primary)
+            Box(Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value * density }) {
+                Row(Modifier.fillMaxWidth().widthIn(max = 380.dp).align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (i in 0 until 6) {
+                        val filled = i < code.length
+                        val next = focused && i == code.length && !working
+                        val pop by animateFloatAsState(if (filled) 1f else 0.6f, Pace.bouncy(), label = "pop")
+                        val fill by androidx.compose.animation.animateColorAsState(if (filled) P.primary else P.card, Pace.state(), label = "fill")
+                        val edge = when { next -> P.accent; error -> P.error; else -> P.hair }
+                        Box(Modifier.weight(1f).aspectRatio(0.82f).graphicsLayer { alpha = if (working && filled) breath.value else 1f }
+                            .clip(DomeShape).background(fill).border(if (next) 2.5.dp else 1.dp, edge, DomeShape),
+                            contentAlignment = Alignment.Center) {
+                            Txt(code.getOrNull(i)?.toString() ?: "", T.Code, if (P.dark) Color.Black else Color.White,
+                                Modifier.graphicsLayer { scaleX = pop; scaleY = pop; alpha = if (filled) 1f else 0f })
+                        }
                     }
                 }
-            }
-            Box(Modifier.matchParentSize().alpha(0.01f)) { inner() }
+                Box(Modifier.matchParentSize().alpha(0.01f)) { inner() }
             }
         })
 }
 
 /** How to link NOCTIS: the two steps, the six boxes, the button. Used in setup and in the NOCTIS tab. */
 @Composable
-fun LinkPanel(ui: Ui, m: AppModel, onLinked: () -> Unit) {
+fun LinkPanel(ui: Ui, m: AppModel, onLinked: () -> Unit, showsHeading: Boolean = true, headingStyle: TextStyle = T.Title) {
     val actions = LocalActions.current
     var code by remember { mutableStateOf("") }
     var local by remember { mutableStateOf<String?>(null) }
@@ -88,19 +123,20 @@ fun LinkPanel(ui: Ui, m: AppModel, onLinked: () -> Unit) {
         actions.consentThen { m.pair(normalized) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (ui.linked) {
-            Txt("Linked to ${ui.boardName}.", T.Hero, P.primary)
+            Txt("Linked to ${ui.boardName}.", headingStyle, P.primary)
             Txt("This phone can change NOCTIS’s settings. You can unlink it any time in the NOCTIS tab.", T.Body, P.secondary)
             PillButton("Continue", onLinked)
         } else {
-            Txt("Link your NOCTIS.", T.Hero, P.primary)
-            Tile(padding = 0.dp) {
-                Step(1, "Hold NOCTIS’s face and say “Link my phone.”", "It listens while you hold it.")
-                Hairline(64.dp)
-                Step(2, "NOCTIS reads out a six-digit code.", "Type it here. It works for 10 minutes.")
+            if (showsHeading) Txt("Link your NOCTIS.", headingStyle, P.primary, Modifier.semantics { heading() })
+            Tile {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Step(1, "Hold NOCTIS’s face and say “Link my phone.”", "It listens while you hold it.")
+                    Step(2, "NOCTIS reads out a six-digit code.", "Type it here. It works for 10 minutes.")
+                }
             }
-            CodeInput(code, { code = it; if (local != null) local = null; m.dismissPairingError() }, ::submit, error = failure != null)
+            CodeInput(code, { code = it; if (local != null) local = null; m.dismissPairingError() }, ::submit, error = failure != null, working = working)
             failure?.let { Notice(it, NoticeKind.Error) }
             PillButton("Link NOCTIS", ::submit, busy = working, enabled = code.length == 6)
             Txt("You’ll be asked to agree to sharing before anything is sent.", T.Footnote, P.secondary)
@@ -111,8 +147,10 @@ fun LinkPanel(ui: Ui, m: AppModel, onLinked: () -> Unit) {
 
 @Composable
 private fun Step(n: Int, title: String, detail: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(P.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Txt("$n", T.Label, P.accent) }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(P.accent), contentAlignment = Alignment.Center) {
+            Txt("$n", T.Eyebrow.copy(fontFamily = Rounded, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), P.onAccent)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Txt(title, T.Label, P.primary); Txt(detail, T.Small, P.secondary) }
     }
 }

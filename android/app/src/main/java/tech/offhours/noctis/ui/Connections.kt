@@ -16,6 +16,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -41,31 +46,41 @@ fun AccountCard(ui: Ui, m: AppModel, toolkit: Toolkit, why: String, glyph: Image
     val conn = ui.remote?.conn(toolkit)
     val linked = conn?.linked == true
 
+    val disconnect = {
+        busy = true; error = null
+        scope.launch {
+            try { m.disconnect(toolkit) } catch (e: CancellationException) { throw e }
+            catch (e: BridgeError) { error = e.text } finally { busy = false }
+        }
+        Unit
+    }
     Tile(padding = 0.dp) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Glyph(glyph, tint = P.accent, size = 24.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Txt(toolkit.title, T.Headline)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(P.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Glyph(glyph, tint = P.accent, size = 22.dp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Txt(toolkit.title, T.Label)
                     Txt(when {
-                        !ui.linked -> "Link NOCTIS first. The connection lives with NOCTIS, not on this phone."
-                        linked -> if (conn?.account.isNullOrEmpty()) "Connected" else "Connected as ${conn?.account}"
-                        conn?.available == false && ui.remote != null -> "Not available from NOCTIS’s service right now."
-                        else -> why
+                        !ui.linked -> "Not linked yet"
+                        linked -> conn?.account?.ifEmpty { null } ?: "Connected"
+                        conn?.available == false && ui.remote != null -> "Not available right now"
+                        else -> "Not connected"
                     }, T.Small, P.secondary)
                 }
+                if (linked) SmallPill("Disconnect", disconnect, busy = busy)
             }
+            Txt(when {
+                !ui.linked -> "Link NOCTIS first. The connection lives with NOCTIS, not on this phone."
+                conn?.available == false && ui.remote != null && !linked -> "Not available from NOCTIS’s service right now."
+                else -> why
+            }, T.Small, P.secondary)
             error?.let { Notice(it, NoticeKind.Error) }
             when {
                 !ui.linked -> SmallPill("Link NOCTIS", { actions.tab(MainTab.Device) })
-                linked -> SmallPill("Disconnect", {
-                    busy = true; error = null
-                    scope.launch {
-                        try { m.disconnect(toolkit) } catch (e: CancellationException) { throw e }
-                        catch (e: BridgeError) { error = e.text } finally { busy = false }
-                    }
-                }, busy = busy, kind = Kind.Destructive)
-                else -> SmallPill("Connect ${toolkit.title}", {
+                linked -> {}
+                else -> PillButton("Connect ${toolkit.title}", {
                     busy = true; error = null
                     scope.launch {
                         try {
@@ -125,7 +140,7 @@ private fun EventList(ui: Ui, m: AppModel) {
 @Composable
 fun ConnectionsPage(ui: Ui, m: AppModel, onBack: () -> Unit) {
     val actions = LocalActions.current
-    SubPage("Connections", onBack) {
+    SubPage("Connections", onBack, "My NOCTIS", banner = if (ui.preview) ({ PreviewNote(LocalActions.current.leavePreview) }) else null) {
         Txt("Say “move my dentist to Friday” or “tell Maya I’m late”. NOCTIS uses these to do it. Disconnect any time.", T.Body, P.secondary)
         if (ui.linked) {
             if (ui.reach == Reach.Offline) Notice("${ui.reachNote ?: "NOCTIS isn’t answering right now."} Connecting waits until it’s back.")

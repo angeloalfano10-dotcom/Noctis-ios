@@ -57,25 +57,26 @@ fun SetupScreen(ui: Ui, m: AppModel) {
     BackHandler(enabled = step > 0) { go(step - 1) }
 
     Column(Modifier.fillMaxSize().background(P.page).statusBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Margin), verticalAlignment = Alignment.CenterVertically) {
-            if (step > 0) IconTap(Glyphs.Back, "Back", { go(step - 1) }) else Box(Modifier.width(48.dp).height(48.dp))
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = Margin), verticalAlignment = Alignment.CenterVertically) {
+            if (step > 0) RoundButton(Glyphs.Back, "Back", { go(step - 1) }, tint = P.primary, glyph = 22.dp) else Box(Modifier.width(44.dp).height(44.dp))
             Box(Modifier.weight(1f))
             Txt("Step ${step + 1} of $steps", T.Small, P.secondary)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Margin), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(steps) { i ->
-                Box(Modifier.weight(1f).height(4.dp).clip(PillShape).background(if (i <= step) P.accent else P.fill))
+                val c by androidx.compose.animation.animateColorAsState(if (i <= step) P.accent else P.fill, Pace.page(), label = "step")
+                Box(Modifier.weight(1f).height(4.dp).clip(PillShape).background(c))
             }
         }
         AnimatedContent(step, Modifier.weight(1f), transitionSpec = {
-            (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+            (slideInHorizontally(Pace.page()) { if (forward) it / 3 else -it / 3 } + fadeIn(androidx.compose.animation.core.tween(220))) togetherWith (slideOutHorizontally(Pace.page()) { if (forward) -it / 4 else it / 4 } + fadeOut(androidx.compose.animation.core.tween(150)))
         }, label = "setup") { s ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Margin, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 when (s) {
                     0 -> {
                         NightWindow { NoctisDevice(Modifier.width(110.dp).padding(vertical = 14.dp).align(Alignment.Center), bloom = 0.55f) }
-                        LinkPanel(ui, m, onLinked = { go(1) })
+                        LinkPanel(ui, m, onLinked = { go(1) }, headingStyle = T.Display)
                     }
                     1 -> {
                         Txt("How should it talk to you?", T.Display, P.primary, Modifier.semantics { heading() })
@@ -90,9 +91,9 @@ fun SetupScreen(ui: Ui, m: AppModel) {
                         Txt("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Return here for your morning estimate.", T.Body, P.secondary)
                         Tile(padding = 0.dp) {
                             RowItem(Glyphs.Moon, "Phases, estimated", "Light, deep and dream sleep, worked out from how the room sounds.")
-                            Hairline(56.dp)
-                            RowItem(Glyphs.Sun, "A gentler alarm", "Within your wake window, NOCTIS can ring early if it hears you stir.")
-                            Hairline(56.dp)
+                            Hairline(RowInset)
+                            RowItem(Glyphs.Alarm, "A gentler alarm", "Within your wake window, NOCTIS can ring early if it hears you stir.")
+                            Hairline(RowInset)
                             RowItem(Glyphs.Shield, "Nothing recorded", "NOCTIS counts changes in room sound. Your phone gets numbers only.")
                         }
                         Footnote("Your phone never needs microphone access. Sleep stages are estimates.")

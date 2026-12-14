@@ -64,7 +64,7 @@ enum class PrivacyPart(val title: String) {
 @Composable
 fun PrivacyPartList(part: PrivacyPart) = Tile(padding = 0.dp) {
     part.lines.forEachIndexed { i, line ->
-        if (i > 0) Hairline(56.dp)
+        if (i > 0) Hairline(RowInset)
         RowItem(line.glyph, line.title, line.detail)
     }
 }

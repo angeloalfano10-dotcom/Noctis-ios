@@ -33,7 +33,7 @@ fun AssistantPage(ui: Ui, m: AppModel, onBack: () -> Unit) {
     val aboutChanged = trimmedAbout != ai.about
     val fits = m.fits(candidate)
 
-    SubPage("How it talks", onBack) {
+    SubPage("How it talks", onBack, "My NOCTIS", banner = if (ui.preview) ({ PreviewNote(LocalActions.current.leavePreview) }) else null) {
         Txt(if (ui.linked) "Changes reach NOCTIS right away and start from your next conversation." else "Saved on this phone. They reach NOCTIS once it’s linked.", T.Body, P.secondary)
         if (ui.hasPendingChanges) Notice("Saved on this phone. It reaches NOCTIS when it’s back online.")
 

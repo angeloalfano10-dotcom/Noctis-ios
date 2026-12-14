@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ class Actions(
     val sharing: () -> Unit,
     val preview: () -> Unit,
     val device: (DevicePage) -> Unit,
+    val leavePreview: () -> Unit = {},
 )
 
 val LocalActions = staticCompositionLocalOf<Actions> { error("no actions") }
@@ -89,6 +91,7 @@ fun NoctisRoot(vm: AppViewModel) {
             sharing = { sheet = Sheet.Sharing },
             preview = { vm.startPreview() },
             device = { tab = MainTab.Device; page = it },
+            leavePreview = { vm.leavePreview() },
         )
     }
 
@@ -108,7 +111,7 @@ fun NoctisRoot(vm: AppViewModel) {
                 }
                 sheet?.let { s -> Sheets(s, ui, m, vm, close = { sheet = null }, open = { sheet = it }) }
             }
-            Toast(ui.toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (ui.gate == Gate.Main && ui.sleep.state == SleepState.Idle) 80.dp else 0.dp))
+            Toast(ui.toast, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
     }
 }

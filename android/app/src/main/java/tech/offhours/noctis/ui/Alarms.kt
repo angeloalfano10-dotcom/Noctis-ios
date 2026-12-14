@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -122,7 +123,6 @@ fun AlarmSheet(m: AppModel, ui: Ui, alarm: DeviceAlarm?, onClose: () -> Unit) {
     val isNew = alarm == null
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     var a by remember { mutableStateOf(alarm ?: DeviceAlarm(tone = 0)) }
-    val time = rememberTimePickerState(a.hour, a.minute, is24)
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -138,7 +138,7 @@ fun AlarmSheet(m: AppModel, ui: Ui, alarm: DeviceAlarm?, onClose: () -> Unit) {
     }
     fun current(): List<DeviceAlarm> = ui.alarms.orEmpty()
     fun save() = scope.launch {
-        val edited = a.copy(hour = time.hour, minute = time.minute)
+        val edited = a
         val next = if (current().any { it.id == edited.id }) current().map { if (it.id == edited.id) edited else it } else current() + edited
         commit(next.sortedWith(compareBy({ it.hour }, { it.minute })))
     }
@@ -146,14 +146,7 @@ fun AlarmSheet(m: AppModel, ui: Ui, alarm: DeviceAlarm?, onClose: () -> Unit) {
     SheetPage(if (isNew) "New alarm" else "Alarm", onClose, bar = {
         PillButton(if (isNew) "Set on NOCTIS" else "Save on NOCTIS", { save() }, busy = busy)
     }) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            TimePicker(time, colors = TimePickerDefaults.colors(
-                clockDialColor = P.fill, selectorColor = P.accent, clockDialSelectedContentColor = P.onAccent, clockDialUnselectedContentColor = P.primary,
-                periodSelectorSelectedContainerColor = P.accent.copy(alpha = 0.2f), periodSelectorSelectedContentColor = P.primary,
-                periodSelectorUnselectedContentColor = P.secondary, periodSelectorBorderColor = P.hair,
-                timeSelectorSelectedContainerColor = P.accent.copy(alpha = 0.2f), timeSelectorUnselectedContainerColor = P.fill,
-                timeSelectorSelectedContentColor = P.primary, timeSelectorUnselectedContentColor = P.primary))
-        }
+        WheelTimePicker(a.hour, a.minute, is24) { hh, mm -> a = a.copy(hour = hh, minute = mm) }
         LabeledSection("Repeat", trailing = a.daysText) { DayPicker(a.days) { a = a.copy(days = it) } }
         LabeledSection("Sound on NOCTIS") { Segmented(DeviceAlarm.TONES, a.tone ?: 0, { a = a.copy(tone = it) }, "Alarm sound") }
         LabeledSection("Wake window") {
@@ -179,11 +172,12 @@ private fun DayPicker(days: List<Int>, onChange: (List<Int>) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (d in 1..7) {
             val on = d in days
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(if (on) P.accent else P.fill)
-                .clickable(role = Role.Checkbox, onClick = {
+            val bg by androidx.compose.animation.animateColorAsState(if (on) P.accent else P.fill, Pace.state(), label = "day")
+            Box(Modifier.weight(1f).aspectRatio(1f).heightIn(min = 44.dp).pressable({
                     haptic(HapticFeedbackType.ContextClick)
                     onChange(if (on) days - d else (days + d).sorted())
-                }).semantics { contentDescription = DeviceAlarm.longDay(d); selected = on },
+                }, role = Role.Checkbox, scale = 0.88f, dim = 1f).clip(CircleShape).background(bg)
+                .then(Modifier).semantics { contentDescription = DeviceAlarm.longDay(d); selected = on },
                 contentAlignment = Alignment.Center) {
                 Txt(DeviceAlarm.shortDay(d).take(1), T.Headline, if (on) P.onAccent else P.primary)
             }

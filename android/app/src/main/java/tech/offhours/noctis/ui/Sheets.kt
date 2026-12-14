@@ -47,7 +47,7 @@ import java.time.Instant
 @Composable
 fun Sheets(s: Sheet, ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open: (Sheet) -> Unit) {
     when (s) {
-        Sheet.Profile -> ProfileSheet(ui, m, vm, close, open)
+        Sheet.Profile -> ProfileSheet(ui, m, close, open)
         Sheet.Place -> PlaceSheet(ui, m, close)
         Sheet.People -> PeopleSheet(ui, m, close)
         Sheet.Sharing -> ConsentSheet(ui, m, ask = false, then = {}, close = close)
@@ -104,7 +104,7 @@ fun TurnOffDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
 // ---------------------------------------------------------------- the profile
 
 @Composable
-fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open: (Sheet) -> Unit) {
+fun ProfileSheet(ui: Ui, m: AppModel, close: () -> Unit, open: (Sheet) -> Unit) {
     val actions = LocalActions.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -154,7 +154,7 @@ fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open:
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile(padding = 0.dp) {
                     when {
-                        ui.preview -> TapRow(Glyphs.SignOut, "Leave preview", "Back to the app. Nothing from the preview is kept.") { close(); vm.leavePreview() }
+                        ui.preview -> TapRow(Glyphs.SignOut, "Leave preview", "Back to the app. Nothing from the preview is kept.") { close(); actions.leavePreview() }
                         person != null -> {
                             if (!person.google && !person.verified) {
                                 RowItem(Glyphs.Mail, "Confirm your email", "We’ll send a link to ${person.email}.", trailing = {
@@ -170,16 +170,16 @@ fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open:
                                         }
                                     }, busy = sendingLink)
                                 })
-                                Hairline(56.dp)
+                                Hairline(RowInset)
                             }
                             TapRow(Glyphs.SignOut, "Sign out") { confirmSignOut = true }
-                            Hairline(56.dp)
+                            Hairline(RowInset)
                             TapRow(Glyphs.Trash, "Delete account and data", "Removes your account and everything here, and asks NOCTIS to forget you.",
                                 danger = true, busy = ui.deleting) { confirmDelete = true }
                         }
                         else -> {
                             TapRow(Glyphs.Person, "Sign in", "With Google or email. Optional.") { close(); scope.launch { m.signOut() } }
-                            Hairline(56.dp)
+                            Hairline(RowInset)
                             TapRow(Glyphs.Trash, "Clear data on this phone", "Removes everything here, and asks NOCTIS to forget you.",
                                 danger = true, busy = ui.deleting) { confirmDelete = true }
                         }
@@ -193,7 +193,7 @@ fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open:
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile(padding = 0.dp) {
                     PrivacyNoticeRow()
-                    Hairline(56.dp)
+                    Hairline(RowInset)
                     TapRow(Glyphs.Lock, "Sharing with NOCTIS", sharingLine, chevron = true) { open(Sheet.Sharing) }
                 }
                 PrivacyDropdowns()
@@ -201,7 +201,7 @@ fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open:
                     RowItem(Glyphs.Eye, "The microphone",
                         "Your phone never listens. During a tracked night NOCTIS sends room sound levels, never audio. Voice conversations are separate.")
                     if (ui.nights.isNotEmpty() && !ui.preview) {
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                         TapRow(Glyphs.Trash, "Erase sleep history", "${ui.nights.size} on this phone", danger = true) { confirmErase = true }
                     }
                 }
@@ -212,12 +212,12 @@ fun ProfileSheet(ui: Ui, m: AppModel, vm: AppViewModel, close: () -> Unit, open:
         LabeledSection("About") {
             Tile(padding = 0.dp) {
                 RowItem(Glyphs.Moon, "NOCTIS by offhours", "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                Hairline(56.dp)
+                Hairline(RowInset)
                 TapRow(Glyphs.Link, "offhours.tech", chevron = true) { actions.openUrl(Legal.SITE) }
-                Hairline(56.dp)
+                Hairline(RowInset)
                 TapRow(Glyphs.Mail, "Contact us", "hello@offhours.tech", chevron = true) { actions.openUrl(Legal.CONTACT) }
-                Hairline(56.dp)
-                TapRow(Glyphs.Info, "Licences", "Manrope, and the software NOCTIS is built on", chevron = true) { open(Sheet.Licences) }
+                Hairline(RowInset)
+                TapRow(Glyphs.Info, "Licences", "The fonts, and the software NOCTIS is built on", chevron = true) { open(Sheet.Licences) }
             }
         }
 
@@ -325,7 +325,7 @@ fun PlaceSheet(ui: Ui, m: AppModel, close: () -> Unit) {
             else -> if (results.isEmpty()) Txt("No places match “$q”. Try the nearest city, or check the spelling.", T.Small, P.secondary)
             else Tile(padding = 0.dp) {
                 results.forEachIndexed { i, place ->
-                    if (i > 0) Hairline(56.dp)
+                    if (i > 0) Hairline(RowInset)
                     RowItem(Glyphs.Pin, place.name, place.detail.ifEmpty { null }, onClick = { m.setPlace(place); close() },
                         trailing = { if (place == ui.local.place) Glyph(Glyphs.Check, tint = P.accent, size = 20.dp) })
                 }

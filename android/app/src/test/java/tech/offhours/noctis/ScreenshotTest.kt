@@ -55,7 +55,7 @@ open class ScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val ui by m.ui.collectAsState()
-            NoctisTheme(dark) { CompositionLocalProvider(LocalActions provides actions, LocalSheets provides {}) { content(ui) } }
+            NoctisTheme(dark) { CompositionLocalProvider(LocalActions provides actions, LocalSheets provides {}, LocalSheetInline provides true) { content(ui) } }
         }
         rule.mainClock.advanceTimeBy(1500)
         val dir = out ?: return
@@ -96,6 +96,12 @@ open class ScreenshotTest {
     @Test fun connections() { val m = sample(); shot("6-connections", false, m, main(m, MainTab.Device, DevicePage.Connections)) }
     @Test fun welcome() { val m = AppModel(scope, SampleAccount, MemoryLocalStore(), MemorySecretStore(), MemoryNightStore(), SampleWeather, SampleProvider(System::currentTimeMillis, java.time.ZoneId.systemDefault()))
         settle(m) { it.loaded }; shot("7-welcome", true, m) { WelcomeScreen(it, m) } }
+    @Test fun setup() { val m = unlinked(); shot("10-setup", false, m) { SetupScreen(it, m) } }
+    @Test fun tonightUnlinked() { val m = unlinked(); shot("11-tonight-unlinked", false, m, main(m, MainTab.Tonight)) }
+    @Test fun profile() { val m = sample(); shot("12-profile", false, m) { ProfileSheet(it, m, {}, {}) } }
+    @Test fun profileDark() { val m = sample(); shot("12-profile", true, m) { ProfileSheet(it, m, {}, {}) } }
+    @Test fun alarm() { val m = sample(); shot("13-alarm", false, m) { AlarmSheet(m, it, it.alarms?.firstOrNull(), {}) } }
+    @Test fun consent() { val m = unlinked(); shot("14-consent", false, m) { ConsentSheet(it, m, true, {}, {}) } }
     @Test fun night() {
         val m = Sample.model(scope, nights = false); settle(m)
         runBlocking { m.startSleep() }
@@ -114,3 +120,9 @@ open class ScreenshotTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h822dp-xxhdpi")
 class StoreShotsTest : ScreenshotTest() { override val folder = "store" }
+
+/** Very tall pictures, to see whole pages at once when checking the design. Not for the store. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h2600dp-xhdpi")
+class LongShotsTest : ScreenshotTest() { override val folder = "long" }

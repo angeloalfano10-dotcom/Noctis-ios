@@ -1,5 +1,6 @@
 package tech.offhours.noctis.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,15 +62,34 @@ import tech.offhours.noctis.data.Person
 import java.time.Instant
 import kotlin.random.Random
 
-/** The night sky behind the welcome screen, setup and sleep: a gradient with a field of stars. */
+/** The night sky behind the welcome screen, setup and sleep: the same sky as the night window, over the whole screen. */
 @Composable
-fun NightBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val stars = remember { val r = Random(5); List(110) { Triple(r.nextFloat(), r.nextFloat(), r.nextFloat()) } }
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Night.Top, Night.Mid, Night.Bottom)))) {
-        Canvas(Modifier.fillMaxSize()) {
-            stars.forEach { (x, y, k) -> drawCircle(Color.White.copy(alpha = 0.2f + 0.55f * k), radius = 0.8f + 1.7f * k, center = Offset(x * size.width, y * size.height)) }
-        }
+fun NightBackdrop(modifier: Modifier = Modifier, hour: Float? = null, content: @Composable () -> Unit) {
+    val h = hour ?: remember { java.time.LocalTime.now().let { it.hour + it.minute / 60f } }
+    Box(modifier.fillMaxSize().background(Color(0xFF070812))) {
+        NightSky(Modifier.matchParentSize(), h, strength = 2.2f)
         content()
+    }
+}
+
+/** The offhours mark: the amber crescent and the wordmark, as on the website. */
+@Composable
+fun OffhoursMark(color: Color = P.primary) {
+    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "offhours" }, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Glyph(Glyphs.Crescent, tint = Night.Lamp, size = 21.dp)
+        Txt("offhours", T.Mark, color)
+    }
+}
+
+/** A warm light behind NOCTIS that breathes slowly, like a bedside lamp. */
+@Composable
+private fun LampGlow(modifier: Modifier) {
+    val reduce = rememberReducedMotion()
+    val k = if (reduce) 0f else androidx.compose.animation.core.rememberInfiniteTransition(label = "lamp").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(4500), androidx.compose.animation.core.RepeatMode.Reverse), label = "k").value
+    Canvas(modifier) {
+        drawCircle(Brush.radialGradient(listOf(Night.Lamp.copy(alpha = 0.13f + 0.09f * k), Night.Lamp.copy(alpha = 0f)), radius = size.minDimension / 2))
     }
 }
 
@@ -83,22 +107,32 @@ fun WelcomeScreen(ui: Ui, m: AppModel) = ForceDark {
     val now = remember { m.clockNow() }
     val room = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
 
-    NightBackdrop {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = Margin, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height((room * 0.07f).dp))
-            NoctisDevice(Modifier.widthIn(max = 240.dp).fillMaxWidth(0.62f), bloom = 0.7f)
-            Spacer(Modifier.height((room * 0.08f).dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val arrived = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { delay(120); arrived.animateTo(1f, Pace.page()) }
+    val a = arrived.value
+    NightBackdrop(hour = now.hour + now.minute / 60f) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = Margin).padding(bottom = 12.dp)) {
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Box(Modifier.padding(top = 12.dp).graphicsLayer { alpha = a.coerceIn(0f, 1f) }) { OffhoursMark(Night.Text) }
+            Spacer(Modifier.height((room * 0.04f).dp))
+            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = a.coerceIn(0f, 1f); val k = 0.9f + 0.1f * a; scaleX = k; scaleY = k; translationY = (1 - a) * 24.dp.toPx() },
+                contentAlignment = Alignment.Center) {
+                val w = (minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 150, (room * 0.27f).toInt())).coerceIn(170, 280).dp
+                LampGlow(Modifier.size(w * 1.7f))
+                NoctisDevice(Modifier.width(w), bloom = 0.6f, wakeUp = true)
+            }
+            Spacer(Modifier.height((room * 0.05f).dp))
+            Column(Modifier.fillMaxWidth().graphicsLayer { alpha = a.coerceIn(0f, 1f); translationY = (1 - a) * 10.dp.toPx() },
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     EyeDots(Color.White, 7.dp)
-                    Txt(Words.nowLine(now), T.Small, Night.Muted)
+                    Txt(Words.nowLine(now), T.Small, Color.White.copy(alpha = 0.72f))
                 }
-                Txt("Own your off hours.", T.Display, Night.Text, Modifier.semantics { heading() })
-                Txt("Set up NOCTIS, choose how it talks to you, connect your calendar, and see how you really sleep.", T.Body, Night.Muted)
+                Txt("Own your off hours.", T.Display, Color.White, Modifier.semantics { heading() })
+                Txt("Set up NOCTIS, choose how it talks to you, connect your calendar, and see how you really sleep.", T.Body, Color.White.copy(alpha = 0.72f))
             }
-            Spacer(Modifier.height((room * 0.06f).dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          }
+            Column(Modifier.fillMaxWidth().padding(top = 20.dp).graphicsLayer { alpha = a.coerceIn(0f, 1f) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 error?.let { Notice(it, NoticeKind.Error) }
                 GoogleButton(busy) {
                     val activity = ctx.findActivity() ?: return@GoogleButton
@@ -114,13 +148,20 @@ fun WelcomeScreen(ui: Ui, m: AppModel) = ForceDark {
                 }
                 PillButton("Continue with email", { error = null; email = true }, kind = Kind.Secondary, icon = Glyphs.Mail, enabled = !busy, onNight = true)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { PillButton("Use without an account", { m.continueAsGuest() }, kind = Kind.Quiet, enabled = !busy, onNight = true) }
-                    Box(Modifier.width(120.dp)) { PillButton("Privacy", { LocalActionsOpen(ctx, Legal.PRIVACY) }, kind = Kind.Quiet, onNight = true) }
+                    QuietLink("Use without an account", enabled = !busy) { m.continueAsGuest() }
+                    Txt("·", T.Small, Color.White.copy(alpha = 0.5f))
+                    QuietLink("Privacy") { LocalActionsOpen(ctx, Legal.PRIVACY) }
                 }
             }
         }
         if (email) EmailSheet(m, onClose = { email = false })
     }
+}
+
+@Composable
+private fun QuietLink(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 44.dp).clip(PillShape).pressable(onClick, enabled = enabled, scale = 0.97f).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center) { Txt(title, T.Button, Night.Lamp) }
 }
 
 private fun LocalActionsOpen(ctx: android.content.Context, url: String) = openUrl(ctx, url)
@@ -134,13 +175,13 @@ object Legal {
 /** Google's own sign-in button, as its branding guidelines draw it: a white pill, the four-colour G, dark text. */
 @Composable
 fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(PillShape).background(Color.White)
-        .clickable(enabled = !busy, role = Role.Button, onClickLabel = "Sign in with Google", onClick = onClick).padding(horizontal = 22.dp, vertical = 12.dp),
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(if (busy) null else onClick, label = "Sign in with Google", haptic = true)
+        .clip(PillShape).background(Color.White).padding(horizontal = 22.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center) {
         if (busy) EyesLoader(width = 44.dp, color = Color(0xFF3C4043))
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(painterResource(R.drawable.ic_google), null, Modifier.size(20.dp))
-            Txt("Continue with Google", T.Button, Color(0xFF1F1F1F))
+            Txt("Continue with Google", T.Button.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), Color(0xFF1F1F1F))
         }
     }
 }

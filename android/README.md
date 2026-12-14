@@ -25,6 +25,25 @@ the code, then HKDF-SHA256 and AES-256-GCM on a private channel. `src/test/resou
 the iPhone app and the bridge are held to; `VectorsTest` matches it byte for byte. Alarm and night messages:
 `../docs/NOCTIS_ALARMS.md`.
 
+## Design
+
+Made to look like the iPhone app (14 Dec 2026 redesign, after "looks hideous"): the same colours (grouped grey page
+`#F2F2F7`, white cards, black and `#1C1C1E` in Dark, one amber accent `#B34A00` / `#FFB36B`), the same type scale (34 large
+title down to 13 footnote) in **Inter** (closest open font to San Francisco, text and display cuts) and **Nunito** for the
+rounded greeting, big numbers and the code, the same metrics (22 dp cards, 60 dp row inset, 52 dp buttons).
+
+- Pages: large title that slides under a quiet bar where a small centred title fades in; round profile and back buttons;
+  "Preview, sample data" capsule under the title. Sheets: round close button top left, large title, bar of buttons below.
+- Floating capsule tab bar with a lens that slides to the chosen tab on a spring; filled moon-and-stars, bed, device marks.
+- The night sky (`NightSky` in `ui/Components.kt`, glow from `ui/Atmosphere.kt`) is the iPhone's: glow by time of day,
+  twinkling stars, a falling star every 13 s. The eyes sit in the square the iPhone uses (`CaseShape.eyes`: 52 % of the
+  glass, a touch below the middle), so they are small, as on the device.
+- Controls copied from iOS: switch, segmented control with a sliding piece, wheel time picker (`ui/Wheel.kt`), choices with
+  an amber tick, link code typed into six "eyes" (`DomeShape`).
+- Motion (springs, as Material 3 Expressive and Apple both use): pieces rise in one after another, presses shrink and spring
+  back (no ripple), tabs cross-fade, pushed pages slide, charts grow in, the hours count up, the welcome eyes wake up.
+  Everything still with the system's "Remove animations".
+
 ## Build
 
 ```
@@ -43,12 +62,14 @@ Needs JDK 17+, the Android SDK (platform 36, build-tools 36.0.0) and `local.prop
 add Play's app signing SHA-1 to that Firebase Android app so Google sign-in works for Play installs.
 
 **Pictures.** `NOCTIS_SHOTS=/some/folder ./gradlew testDebugUnitTest --tests '*Shots*'` draws every screen (Robolectric,
-no emulator) into `screens/` and `store/` (the 2:1 shape Play allows).
+no emulator) into `screens/`, `store/` (the 2:1 shape Play allows) and `long/` (very tall, whole pages, for checking).
+Sheets are drawn in the page there (`LocalSheetInline`), because a sheet's own window can't be captured.
 
 ## Not checked
 
 Never run on a real phone or an emulator, never against a real NOCTIS, never uploaded to Play. The screens were drawn on
-the JVM only (Light and Dark, one phone size). Not seen: TalkBack, largest text, tablets, Android 8 to 13 devices.
+the JVM only (Light and Dark, one phone size), so the animations were never seen moving. Not seen: TalkBack, largest
+text, tablets, Android 8 to 13 devices, scrolling and the tab bar over real content on a phone.
 
 ## Where things are
 

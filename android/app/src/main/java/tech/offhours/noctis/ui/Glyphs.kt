@@ -23,10 +23,35 @@ object Glyphs {
             }
         }.build()
 
-    val Back = line("M15 5l-7 7 7 7")
-    val Chevron = line("M9.5 6l6 6-6 6")
+    private fun solid(vararg d: String, evenOdd: Boolean = false, strokes: List<String> = emptyList()): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            d.forEach {
+                addPath(pathData = addPathNodes(it), fill = SolidColor(Color.White),
+                    pathFillType = if (evenOdd) androidx.compose.ui.graphics.PathFillType.EvenOdd else androidx.compose.ui.graphics.PathFillType.NonZero)
+            }
+            strokes.forEach {
+                addPath(pathData = addPathNodes(it), stroke = SolidColor(Color.White), strokeLineWidth = 1.8f,
+                    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            }
+        }.build()
+
+    // The tab bar's filled marks, like the iPhone's moon.stars, bed.double and the device.
+    val MoonStars = solid("M17.6 16.2A7.6 7.6 0 0 1 8 6.6a7.9 7.9 0 1 0 9.6 9.6z",
+        "M16.6 2.6l.75 1.9 1.9.75-1.9.75-.75 1.9-.75-1.9-1.9-.75 1.9-.75z", "M20.4 8.4l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z")
+    val Bed = solid("M3.2 12.2h17.6a1.2 1.2 0 0 1 1.2 1.2v3.9H2v-3.9a1.2 1.2 0 0 1 1.2-1.2z", "M2 17.3h2.2v2.4H2zM19.8 17.3H22v2.4h-2.2z",
+        "M6.4 8.6h3.8a1 1 0 0 1 1 1v2.6H5.4V9.6a1 1 0 0 1 1-1zM13.8 8.6h3.8a1 1 0 0 1 1 1v2.6h-5.8V9.6a1 1 0 0 1 1-1z",
+        "M4 12.2V6.6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5.6h-1.2V6.6a.8.8 0 0 0-.8-.8H6a.8.8 0 0 0-.8.8v5.6z")
+    val DeviceSolid = solid("M6.3 3.5h11.4a2.8 2.8 0 0 1 2.8 2.8v11.4a2.8 2.8 0 0 1-2.8 2.8H6.3a2.8 2.8 0 0 1-2.8-2.8V6.3a2.8 2.8 0 0 1 2.8-2.8z" +
+        "M7.2 6.2h9.6a1 1 0 0 1 1 1v9.6a1 1 0 0 1-1 1H7.2a1 1 0 0 1-1-1V7.2a1 1 0 0 1 1-1z" +
+        "M9.6 10.4a1.15 1.5 0 1 0 0 3 1.15 1.5 0 1 0 0-3zM14.4 10.4a1.15 1.5 0 1 0 0 3 1.15 1.5 0 1 0 0-3z", evenOdd = true)
+    val Crescent = solid("M20.6 14.9A8.4 8.4 0 0 1 9.1 3.4a8.9 8.9 0 1 0 11.5 11.5z")
+    val PersonCircle = line("M12 21.2a9.2 9.2 0 1 0 0-18.4 9.2 9.2 0 0 0 0 18.4zM12 12.6a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6zM5.9 18.4c1.4-2.3 3.5-3.4 6.1-3.4s4.7 1.1 6.1 3.4")
+    val Alarm = line("M12 20.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 9.8v3.9l2.4 1.5M4.6 5.6l2.6-2.1M19.4 5.6l-2.6-2.1")
+
+    val Back = line("M15 5l-7 7 7 7", stroke = 2.2f)
+    val Chevron = line("M9.5 6l6 6-6 6", stroke = 2.2f)
     val ChevronDown = line("M6 9.5l6 6 6-6")
-    val Close = line("M6.5 6.5l11 11M17.5 6.5l-11 11")
+    val Close = line("M6.5 6.5l11 11M17.5 6.5l-11 11", stroke = 2.2f)
     val Plus = line("M12 5.5v13M5.5 12h13")
     val Check = line("M5.5 12.5l4.2 4.2L18.5 8")
     val Calendar = line("M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5zM4 10h16M8.5 3.5v3.5M15.5 3.5v3.5")

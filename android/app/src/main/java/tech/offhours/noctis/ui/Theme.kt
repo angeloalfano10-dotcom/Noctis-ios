@@ -41,15 +41,17 @@ class Palette(
     val ok: Color,
 )
 
+// The same colours as the iPhone app: the grouped grey page of Settings and Health, white cards on it (one step above the page in
+// Dark), and NOCTIS's one amber accent. Second-line grey is deeper than the system's, so small words stay readable (5.7 to 1).
 val LightPalette = Palette(
-    dark = false, page = Color(0xFFF5F2EC), card = Color(0xFFFFFFFF), primary = Color(0xFF1B1714), secondary = Color(0xFF5C544C),
-    tertiary = Color(0xFF766C63), accent = Color(0xFFB34A00), onAccent = Color(0xFFFFFFFF), hair = Color(0x1F1B1714),
-    fill = Color(0xFFEAE5DC), error = Color(0xFFB3261E), ok = Color(0xFF2E7D4F))
+    dark = false, page = Color(0xFFF2F2F7), card = Color(0xFFFFFFFF), primary = Color(0xFF000000), secondary = Color(0xFF66666C),
+    tertiary = Color(0xFF7C7C84), accent = Color(0xFFB34A00), onAccent = Color(0xFFFFFFFF), hair = Color(0x4A3C3C43),
+    fill = Color(0x1F767680), error = Color(0xFFC4261D), ok = Color(0xFF248A3D))
 
 val DarkPalette = Palette(
-    dark = true, page = Color(0xFF0B0A0C), card = Color(0xFF17141B), primary = Color(0xFFF5F2EC), secondary = Color(0xFFB0A8A0),
-    tertiary = Color(0xFF8F877F), accent = Color(0xFFFFB36B), onAccent = Color(0xFF140E0B), hair = Color(0x24F5EBE1),
-    fill = Color(0xFF28232C), error = Color(0xFFFF8A80), ok = Color(0xFF9FD8A8))
+    dark = true, page = Color(0xFF000000), card = Color(0xFF1C1C1E), primary = Color(0xFFFFFFFF), secondary = Color(0xFF9D9DA5),
+    tertiary = Color(0xFF7F7F87), accent = Color(0xFFFFB36B), onAccent = Color(0xFF1B1005), hair = Color(0x99545458),
+    fill = Color(0x3D767680), error = Color(0xFFFF7A6E), ok = Color(0xFF30D158))
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
 
@@ -72,23 +74,50 @@ object Night {
 private fun manrope(w: Int, weight: FontWeight) =
     Font(R.font.manrope, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 
-/** Manrope, only for the "offhours" wordmark. Everything else is the system font. */
+/** Manrope, only for the "offhours" wordmark. */
 val Manrope = FontFamily(manrope(700, FontWeight.Bold), manrope(800, FontWeight.ExtraBold))
 
-/** Text roles. System font, sizes in sp so they follow the phone's font size. */
+@OptIn(ExperimentalTextApi::class)
+private fun inter(w: Int, opsz: Float) =
+    Font(R.font.inter, weight = FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.Setting("opsz", opsz)))
+
+/** Inter, the open font closest to the iPhone's San Francisco: its text cut for reading sizes, its display cut for titles. */
+val InterText = FontFamily(inter(400, 16f), inter(500, 16f), inter(600, 16f), inter(700, 16f))
+val InterDisplay = FontFamily(inter(400, 32f), inter(500, 32f), inter(600, 32f), inter(700, 32f))
+
+@OptIn(ExperimentalTextApi::class)
+private fun nunito(w: Int) = Font(R.font.nunito, weight = FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+
+/** Nunito, a rounded face like SF Rounded: only for the greeting, the big numbers and the code, which echo the round eyes. */
+val Rounded = FontFamily(nunito(600), nunito(700), nunito(800))
+
+/** Inter's own tracking curve, so text sits as tight as San Francisco does at each size. */
+private fun track(size: Float) = (-0.0223f + 0.185f * kotlin.math.exp(-0.1745f * size)).em
+
+private fun text(size: Float, line: Float, weight: Int, family: FontFamily = if (size >= 22f) InterDisplay else InterText, tnum: Boolean = false) =
+    TextStyle(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp, letterSpacing = track(size),
+        fontFeatureSettings = if (tnum) "tnum" else null,
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+            androidx.compose.ui.text.style.LineHeightStyle.Trim.None))
+
+/** Text roles: the iPhone app's type scale (largeTitle 34, title 28, title2 22, title3 20, headline 17, body 17, subheadline 15,
+ *  footnote 13), in sp so they follow the phone's font size. Regular to Bold only: thin weights are hard to read at night. */
 object T {
-    private val tnum = "tnum"
-    val Big = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 46.sp, letterSpacing = (-0.02).em, fontFeatureSettings = tnum)
-    val Hero = TextStyle(fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.015).em)
-    val Display = TextStyle(fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.02).em)
-    val Title = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, fontFeatureSettings = tnum)
-    val Section = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp)
-    val Headline = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp)
-    val Body = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp)
-    val Label = TextStyle(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp)
-    val Small = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, fontFeatureSettings = tnum)
-    val Footnote = TextStyle(fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp)
-    val Button = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp)
+    val Display = text(34f, 41f, 700, Rounded).copy(letterSpacing = (-0.01).em)
+    val LargeTitle = text(34f, 41f, 700)
+    val Hero = text(28f, 34f, 800, Rounded).copy(letterSpacing = (-0.005).em)
+    val Big = text(34f, 41f, 700, Rounded, tnum = true).copy(letterSpacing = (-0.01).em)
+    val Code = text(28f, 34f, 800, Rounded, tnum = true)
+    val Title = text(22f, 28f, 700, tnum = true)
+    val Section = text(20f, 25f, 600)
+    val Headline = text(17f, 22f, 600, tnum = true)
+    val Body = text(17f, 22f, 400)
+    val Label = text(17f, 22f, 400)
+    val Small = text(15f, 20f, 400, tnum = true)
+    val Eyebrow = text(15f, 20f, 600)
+    val Footnote = text(13f, 18f, 400)
+    val Caption = text(11f, 13f, 600)
+    val Button = text(17f, 22f, 600)
     val Mark = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-0.035).em)
 }
 
@@ -106,6 +135,6 @@ fun NoctisTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         onSecondaryContainer = p.primary, surfaceContainer = p.card, surfaceContainerHigh = p.card, surfaceContainerHighest = p.fill,
         surfaceContainerLow = p.page, surfaceContainerLowest = p.page, surfaceTint = Color.Transparent)
     CompositionLocalProvider(LocalPalette provides p) {
-        MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
+        MaterialTheme(colorScheme = scheme, typography = Typography(bodyLarge = T.Body, bodyMedium = T.Small, labelLarge = T.Button, titleLarge = T.Title), content = content)
     }
 }

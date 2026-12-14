@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,8 +61,8 @@ class EyesState {
 }
 
 @Composable
-fun rememberEyes(mood: Mood, hop: Int = 0, reduceMotion: Boolean = false, seed: Int = 1): EyesState {
-    val s = remember { EyesState() }
+fun rememberEyes(mood: Mood, hop: Int = 0, reduceMotion: Boolean = false, seed: Int = 1, wakeUp: Boolean = false): EyesState {
+    val s = remember { EyesState().also { if (wakeUp && !reduceMotion) kotlinx.coroutines.runBlocking { it.open.snapTo(0.06f) } } }
     LaunchedEffect(mood, reduceMotion) {
         val rnd = Random(seed)
         if (mood == Mood.Sleep) {
@@ -68,7 +71,8 @@ fun rememberEyes(mood: Mood, hop: Int = 0, reduceMotion: Boolean = false, seed: 
             if (reduceMotion) return@LaunchedEffect
             while (true) { s.squash.animateTo(1.04f, tween(2400)); s.squash.animateTo(1f, tween(2600)) }
         }
-        s.open.animateTo(1f, tween(300))
+        if (s.open.value < 0.2f) { delay(650); s.open.animateTo(1f, spring(0.55f, 220f)); delay(1200) }   // waking up
+        else s.open.animateTo(1f, tween(300))
         if (reduceMotion) return@LaunchedEffect
         launch {                                             // blinking, sometimes twice
             while (true) {
@@ -105,8 +109,15 @@ fun rememberEyes(mood: Mood, hop: Int = 0, reduceMotion: Boolean = false, seed: 
 
 /** The NOCTIS eyes: two soft white ovals, no mouth, with a glow that fades out. Personality comes from movement only. */
 @Composable
-fun Eyes(state: EyesState, modifier: Modifier = Modifier, color: Color = Color.White, bloom: Float = 0f) {
+fun Eyes(state: EyesState, modifier: Modifier = Modifier, color: Color = Color.White, bloom: Float = 0f, inset: Float = 0f) {
     Canvas(modifier) {
+        // [inset] is the share of each side kept free for the glow: the eyes are laid out in the box inside it.
+        translate(size.width * inset, size.height * inset) { eyesIn(state, Size(size.width * (1 - 2 * inset), size.height * (1 - 2 * inset)), color, bloom) }
+    }
+}
+
+private fun DrawScope.eyesIn(state: EyesState, size: Size, color: Color, bloom: Float) {
+    run {
         val w = min(size.width * 0.27f, size.height * 0.75f)
         val gap = w * 0.95f
         val baseH = w * 1.16f
@@ -153,10 +164,10 @@ private object Case {
 /** NOCTIS from the front: the white plastic case with its top just in view, the black glass almost edge to edge with a small white
  *  border, and the eyes. Touch it and the eyes follow your finger; tap it and they hop. */
 @Composable
-fun NoctisDevice(modifier: Modifier = Modifier, mood: Mood = Mood.Rest, hopSignal: Int = 0, bloom: Float = 0.5f, interactive: Boolean = true) {
+fun NoctisDevice(modifier: Modifier = Modifier, mood: Mood = Mood.Rest, hopSignal: Int = 0, bloom: Float = 0.5f, interactive: Boolean = true, wakeUp: Boolean = false) {
     val reduce = rememberReducedMotion()
     var hop by remember { mutableIntStateOf(0) }
-    val eyes = rememberEyes(mood, hop + hopSignal, reduce)
+    val eyes = rememberEyes(mood, hop + hopSignal, reduce, wakeUp = wakeUp)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val touchable = if (interactive) Modifier.pointerInput(Unit) {
         awaitEachGesture {
@@ -181,9 +192,20 @@ fun NoctisDevice(modifier: Modifier = Modifier, mood: Mood = Mood.Rest, hopSigna
             if (moved < 24f) hop++
         }
     } else Modifier
-    Box(modifier.aspectRatio(Case.ASPECT).then(touchable).semantics { contentDescription = "NOCTIS" }) {
+    BoxWithConstraints(modifier.aspectRatio(Case.ASPECT).then(touchable).semantics { contentDescription = "NOCTIS" }) {
         Canvas(Modifier.fillMaxSize()) { drawCase() }
-        Eyes(eyes, Modifier.fillMaxSize(), bloom = bloom)
+        // The eyes sit in a square across the glass, a touch below its middle, as on the real device (same as the iPhone app).
+        val w = maxWidth
+        val h = maxHeight
+        val rim = w * Case.RIM
+        val glassL = w * Case.frontX.start + rim
+        val glassW = w * (Case.frontX.endInclusive - Case.frontX.start) - rim * 2
+        val glassT = h * Case.frontY.start + rim
+        val glassH = h * (Case.frontY.endInclusive - Case.frontY.start) - rim * 2
+        val side = glassW * 0.52f
+        val pad = side * 0.6f                                   // room for the glow to fade out instead of stopping at an edge
+        Eyes(eyes, Modifier.offset(x = glassL + glassW / 2 - side / 2 - pad, y = glassT + glassH * 0.52f - side / 2 - pad)
+            .size(side + pad * 2), bloom = bloom, inset = 0.6f / 2.2f)
     }
 }
 
@@ -212,6 +234,8 @@ private fun DrawScope.drawCase() {
     // the microphone, a small hole in the top
     val micW = w * 0.018f
     drawOval(grain.copy(alpha = 0.9f), topLeft = Offset(front.center.x + front.width * 0.08f - micW / 2, (topY + front.top) / 2 - w * 0.0045f), size = Size(micW, w * 0.009f))
+    drawOval(Color.Black.copy(alpha = 0.6f), topLeft = Offset(front.center.x + front.width * 0.08f - micW * 0.4f, (topY + front.top) / 2 - w * 0.0045f - w * 0.003f + w * 0.0018f),
+        size = Size(micW * 0.8f, w * 0.0054f))
 
     // the front
     drawRoundRect(Brush.verticalGradient(0f to light, 0.55f to mid, 1f to mid, startY = front.top, endY = front.bottom),
@@ -238,6 +262,12 @@ private fun DrawScope.drawCase() {
         size = Size(glass.width + w * 0.004f, glass.height), cornerRadius = gc)
     drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF0F0F10), Color(0xFF050505)), startY = glass.top, endY = glass.bottom),
         topLeft = glass.topLeft, size = glass.size, cornerRadius = gc)
+    // the glass sits a little below the rim: a thin shadow along its top
+    val shade = maxOf(1f, w * 0.012f)
+    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent), startY = glass.top, endY = glass.top + shade),
+        topLeft = Offset(glass.left + gc.x, glass.top), size = Size(glass.width - gc.x * 2, shade))
+    drawRoundRect(Color.White.copy(alpha = 0.07f), topLeft = glass.topLeft, size = glass.size, cornerRadius = gc,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
     // a window across the room, softly reflected on the right
     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.035f), Color.Transparent),
         startX = glass.left + glass.width * 0.66f, endX = glass.left + glass.width * 0.9f),

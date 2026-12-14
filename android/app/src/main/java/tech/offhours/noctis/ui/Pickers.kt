@@ -19,17 +19,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import tech.offhours.noctis.data.AiSettings
 
 @Composable
 fun Radio(on: Boolean) {
-    Box(Modifier.size(24.dp).clip(CircleShape).border(2.dp, if (on) P.accent else P.tertiary, CircleShape), contentAlignment = Alignment.Center) {
-        if (on) Box(Modifier.size(12.dp).clip(CircleShape).background(P.accent))
+    // As on the iPhone: an empty ring, and a filled amber circle with a tick that pops in when chosen.
+    val k by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, Pace.bouncy(), label = "radio")
+    Box(Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, P.tertiary.copy(alpha = 1f - k), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).graphicsLayer { scaleX = k; scaleY = k; alpha = k.coerceIn(0f, 1f) }.clip(CircleShape).background(P.accent), contentAlignment = Alignment.Center) {
+            Glyph(Glyphs.Check, tint = P.onAccent, size = 16.dp)
+        }
     }
 }
 
@@ -51,8 +60,9 @@ fun personalitySample(p: String, name: String): String {
 /** A choice drawn as a card: selected ones carry an amber ring. */
 @Composable
 fun ChoiceCard(on: Boolean, label: String, onPick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(CardShape).background(P.card).border(if (on) 2.dp else 0.5.dp, if (on) P.accent else P.hair, CardShape)
-        .selectable(selected = on, role = Role.RadioButton, onClick = onPick).padding(16.dp).semantics { contentDescription = label },
+    val ring by androidx.compose.animation.animateColorAsState(if (on) P.accent else Color.Transparent, Pace.state(), label = "ring")
+    Column(modifier.fillMaxWidth().pressable(onPick, role = Role.RadioButton, scale = 0.98f, dim = 1f, haptic = true).clip(CardShape).background(P.card)
+        .border(2.dp, ring, CardShape).semantics { selected = on }.padding(18.dp).semantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 

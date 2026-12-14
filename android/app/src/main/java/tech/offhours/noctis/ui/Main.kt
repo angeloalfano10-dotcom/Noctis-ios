@@ -1,10 +1,15 @@
 package tech.offhours.noctis.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,15 +73,10 @@ import java.time.ZonedDateTime
 /** The pages that open inside the NOCTIS tab. */
 enum class DevicePage { Talk, Connections }
 
-private data class TabItem(val tab: MainTab, val title: String, val glyph: ImageVector)
+private val Tabs = listOf(MainTab.Tonight, MainTab.Sleep, MainTab.Device)
+private val TabMarks = listOf(TabMark("Tonight", Glyphs.MoonStars), TabMark("Sleep", Glyphs.Bed), TabMark("NOCTIS", Glyphs.DeviceSolid))
 
-private val Tabs = listOf(
-    TabItem(MainTab.Tonight, "Tonight", Glyphs.Moon),
-    TabItem(MainTab.Sleep, "Sleep", Glyphs.Eye),
-    TabItem(MainTab.Device, "NOCTIS", Glyphs.Device),
-)
-
-/** The three tabs: Tonight, Sleep, NOCTIS. */
+/** The three tabs: Tonight, Sleep, NOCTIS, under a tab bar that floats over the page. */
 @Composable
 fun MainScreen(ui: Ui, m: AppModel, tab: MainTab, onTab: (MainTab) -> Unit, page: DevicePage?, onPage: (DevicePage?) -> Unit,
                onLeavePreview: () -> Unit) {
@@ -86,27 +86,28 @@ fun MainScreen(ui: Ui, m: AppModel, tab: MainTab, onTab: (MainTab) -> Unit, page
     BackHandler(tab == MainTab.Device && page != null) { onPage(null) }
     BackHandler(tab != MainTab.Tonight && page == null) { onTab(MainTab.Tonight) }
 
-    Scaffold(containerColor = P.page, contentColor = P.primary,
-        bottomBar = {
-            NavigationBar(containerColor = P.card, contentColor = P.primary, tonalElevation = 0.dp) {
-                Tabs.forEach { item ->
-                    val on = item.tab == tab
-                    NavigationBarItem(selected = on, onClick = { if (on && item.tab == MainTab.Device) onPage(null) else onTab(item.tab) },
-                        icon = { Glyph(item.glyph, tint = if (on) P.accent else P.secondary, size = 24.dp) },
-                        label = { Txt(item.title, T.Footnote, if (on) P.primary else P.secondary) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = P.accent.copy(alpha = 0.16f)))
-                }
-            }
-        }) { pad ->
-        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
-            AnimatedContent(targetState = tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                when (t) {
-                    MainTab.Tonight -> TonightTab(ui, m, avatar, onLeavePreview)
-                    MainTab.Sleep -> SleepTab(ui, m, avatar, onLeavePreview)
-                    MainTab.Device -> DeviceTab(ui, m, page, onPage, avatar, onLeavePreview)
-                }
+    Box(Modifier.fillMaxSize().background(P.page)) {
+        AnimatedContent(targetState = tab, transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.985f)) togetherWith fadeOut(tween(120))
+        }, label = "tab") { t ->
+            when (t) {
+                MainTab.Tonight -> TonightTab(ui, m, avatar, onLeavePreview)
+                MainTab.Sleep -> SleepTab(ui, m, avatar, onLeavePreview)
+                MainTab.Device -> AnimatedContent(targetState = page, transitionSpec = {
+                    val forward = targetState != null
+                    (slideInHorizontally(Pace.page()) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(Pace.page()) { if (forward) -it / 4 else it / 3 } + fadeOut(tween(160)))
+                }, label = "page") { p -> DeviceTab(ui, m, p, onPage, avatar, onLeavePreview) }
             }
         }
+        // The page fades out under the bar, so words never collide with it.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp).navigationBarsPadding()
+            .background(Brush.verticalGradient(listOf(P.page.copy(alpha = 0f), P.page.copy(alpha = 0.82f)))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(P.page.copy(alpha = 0.82f)).navigationBarsPadding())
+        FloatingTabBar(TabMarks, Tabs.indexOf(tab), { i ->
+            val t = Tabs[i]
+            if (t == tab && t == MainTab.Device) onPage(null) else onTab(t)
+        }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 10.dp))
     }
 }
 
@@ -168,8 +169,7 @@ fun TonightTab(ui: Ui, m: AppModel, avatar: @Composable () -> Unit, onLeavePrevi
     val actions = LocalActions.current
     val now = rememberClock(m)
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-    TabPage("Tonight", avatar) {
-        if (ui.preview) PreviewNote(onLeavePreview)
+    TabPage("Tonight", avatar, banner = if (ui.preview) ({ PreviewNote(onLeavePreview) }) else null) {
         TonightHero(ui, now, is24)
         LabeledSection("Bedtime") { Bedtime(ui, m, now, is24) }
         ui.latestNight?.let { LastNight(it, now) }
@@ -388,7 +388,7 @@ private fun Checklist(ui: Ui) {
     LabeledSection("Make NOCTIS yours", trailing = "${items.size - left.size} of ${items.size}") {
         Tile(padding = 0.dp) {
             left.take(3).forEachIndexed { i, item ->
-                if (i > 0) Hairline(56.dp)
+                if (i > 0) Hairline(RowInset)
                 RowItem(item.glyph, item.title, onClick = item.go, trailing = { Chevron() })
             }
         }
@@ -398,7 +398,7 @@ private fun Checklist(ui: Ui) {
 /** Something to say to NOCTIS, on a card. */
 @Composable
 fun QuoteCard(text: String) {
-    Column(Modifier.width(236.dp).heightIn(min = 136.dp).clip(CardShape).background(P.card).border(0.5.dp, P.hair, CardShape).padding(18.dp)
+    Column(Modifier.width(236.dp).heightIn(min = 136.dp).clip(CardShape).background(P.card).padding(18.dp)
         .semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(Glyphs.Quote, tint = P.accent, size = 18.dp)
         Txt(text, T.Label)
@@ -436,8 +436,7 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
     val linked = ui.linked
     val now = rememberClock(m)
 
-    TabPage(if (linked) "My NOCTIS" else "Link NOCTIS", avatar) {
-        if (ui.preview) PreviewNote(onLeavePreview)
+    TabPage(if (linked) "My NOCTIS" else "Link NOCTIS", avatar, banner = if (ui.preview) ({ PreviewNote(onLeavePreview) }) else null) {
         NightWindow(hour = now.hour + now.minute / 60f) {
             Column(Modifier.fillMaxWidth().padding(vertical = if (linked) 24.dp else 12.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -453,12 +452,12 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
         if (!linked) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 ui.reachNote?.let { Notice(it, NoticeKind.Info) }
-                LinkPanel(ui, m, onLinked = {})
+                LinkPanel(ui, m, onLinked = {}, showsHeading = false)
             }
             LabeledSection("Make it yours") {
                 Tile(padding = 0.dp) {
                     RowItem(Glyphs.Voice, "How it talks", talkLine(ui), onClick = { onPage(DevicePage.Talk) }, trailing = { Chevron() })
-                    Hairline(56.dp)
+                    Hairline(RowInset)
                     RowItem(Glyphs.Calendar, "Calendar, email and weather", connectionsLine(ui), onClick = { onPage(DevicePage.Connections) }, trailing = { Chevron() })
                 }
             }
@@ -467,7 +466,7 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(padding = 0.dp) {
                         RowItem(Glyphs.Voice, "Assistant", when { ui.remote == null -> "Unknown"; ui.remote.assistant -> "Ready to talk"; else -> "Resting. It wakes when NOCTIS is online." })
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                         RowItem(Glyphs.Link, "Linked to this phone", ui.link?.let { linkedOn(it.linkedAt, now.zone) } ?: "")
                     }
                     if (ui.reach == Reach.Offline) Notice(Say.NO_ANSWER, NoticeKind.Info)
@@ -484,12 +483,12 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
                 Tile(padding = 0.dp) {
                     if (nothing) {
                         RowItem(Glyphs.Calendar, "No calendar yet", "Connect it to see what’s first.")
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                     } else {
                         RowItem(Glyphs.Calendar, "Google Calendar", connLine(ui.remote?.calendar))
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                         RowItem(Glyphs.Mail, "Gmail", connLine(ui.remote?.gmail))
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                     }
                     RowItem(Glyphs.Link, if (nothing) "Connect" else "Calendar, email and weather", connectionsLine(ui),
                         onClick = { onPage(DevicePage.Connections) }, trailing = { Chevron() })
@@ -499,7 +498,7 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
             LabeledSection("Voice", "How NOCTIS talks to you, and how to start a conversation.") {
                 Tile(padding = 0.dp) {
                     RowItem(Glyphs.Voice, "How it talks", talkLine(ui), onClick = { onPage(DevicePage.Talk) }, trailing = { Chevron() })
-                    Hairline(56.dp)
+                    Hairline(RowInset)
                     RowItem(Glyphs.Quote, "Talk to it", "Hold its face and ask. Let go when you’re done.")
                 }
             }
@@ -508,7 +507,7 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(padding = 0.dp) {
                         PrivacyNoticeRow()
-                        Hairline(56.dp)
+                        Hairline(RowInset)
                         RowItem(Glyphs.Lock, "Sharing", if (ui.sharingAllowed) "On" else "Off", onClick = actions.sharing, trailing = { Chevron() })
                     }
                     Tile(padding = 0.dp) {
@@ -528,7 +527,7 @@ private fun DeviceHome(ui: Ui, m: AppModel, onPage: (DevicePage?) -> Unit, avata
             LabeledSection("About", "Things you do on NOCTIS itself.") {
                 Tile(padding = 0.dp) {
                     RowItem(Glyphs.Wifi, "Wi-Fi", "Swipe up on its face, then tap Wi-Fi. 2.4 GHz networks only.")
-                    Hairline(56.dp)
+                    Hairline(RowInset)
                     RowItem(Glyphs.Moon, "Start sleep", "Swipe down on its face. Leave your phone outside the bedroom.")
                 }
             }
