@@ -203,6 +203,7 @@ public struct RemoteState: Equatable, Sendable {
     /// The alarms set on NOCTIS. Nil when this NOCTIS can't take alarms from the phone yet (it doesn't send them).
     public var alarms: [DeviceAlarm]?
     public var revision: Int?
+    public var hardware: Hardware?
     public var volume: Int?
     public var brightness: Int?
     public var display: Int?
@@ -242,6 +243,7 @@ public struct RemoteState: Equatable, Sendable {
             voiceConsole: j["voice_console"].boolValue,
             alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]))
         revision = j["revision"].int
+        hardware = Hardware(j)
         volume = j["volume"].int
         brightness = j["brightness"].int
         display = j["display"].int
@@ -347,6 +349,7 @@ public struct LocalData: Codable, Equatable, Sendable {
     public var appleCalendar = false
     /// NOCTIS has events from Apple Calendar: turning it off must tell NOCTIS to drop them.
     public var appleCalendarWasSent = false
+    public var ritual = Ritual()
 
     public init() {}
 
@@ -355,7 +358,7 @@ public struct LocalData: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case guest, onboarded, ai, aiRevision, aiSentRevision, contacts, contactsRevision, contactsSentRevision, place, sharingAllowedAt,
-             appleCalendar, appleCalendarWasSent
+             appleCalendar, appleCalendarWasSent, ritual
     }
 
     public init(from decoder: Decoder) throws {
@@ -371,6 +374,7 @@ public struct LocalData: Codable, Equatable, Sendable {
         place = try c.decodeIfPresent(Place.self, forKey: .place)
         sharingAllowedAt = try c.decodeIfPresent(Date.self, forKey: .sharingAllowedAt)
         appleCalendar = try c.decodeIfPresent(Bool.self, forKey: .appleCalendar) ?? false
+        ritual = try c.decodeIfPresent(Ritual.self, forKey: .ritual) ?? Ritual()
         appleCalendarWasSent = try c.decodeIfPresent(Bool.self, forKey: .appleCalendarWasSent) ?? false
     }
 }

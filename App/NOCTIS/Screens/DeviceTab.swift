@@ -50,7 +50,7 @@ struct DeviceTab: View {
     private var hero: some View {
         NightWindow {
             VStack(spacing: 14) {
-                DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop + model.alarmFeedback, bloom: 0.55)
+                DeviceView(mood: model.currentEyes(model.eyesAsleep ? .sleep : .rest), hopSignal: hop + model.alarmFeedback, bloom: 0.55, tapped: model.nudge)
                     .frame(maxWidth: isLinking ? 132 : 150)
                     .animation(Pace.page, value: isLinking)
                 if !isLinking {
@@ -59,6 +59,7 @@ struct DeviceTab: View {
                             Text(model.boardName).noctis(.hero, .night)
                         }
                         StatusLine(centered: true, onNight: true)
+                        LivePhase()
                     }
                 }
             }
@@ -79,6 +80,7 @@ struct DeviceTab: View {
 
     @ViewBuilder private var linkedContent: some View {
         LabeledSection("Now") {
+            CompanionMenu()
             DeviceControls()
             DisclosureGroup("Connection details") {
                 VStack(spacing: 12) {

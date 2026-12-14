@@ -59,6 +59,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         NSSupportsLiveActivities: true
+        UIBackgroundModes: [audio]
+        NSHealthShareUsageDescription: Compare Apple Watch sleep with the same night on NOCTIS. Readings stay on your iPhone.
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIAppFonts:
@@ -128,6 +130,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
+        WKBackgroundModes: [smart-alarm]
         WKCompanionAppBundleIdentifier: tech.offhours.noctis
         WKSupportsRunningWithoutiOSApp: false
 

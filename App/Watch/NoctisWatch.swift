@@ -1,8 +1,10 @@
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 
 @main
 struct NoctisWatch: App {
+    @WKApplicationDelegateAdaptor(WakeDelegate.self) private var wake
     @StateObject private var link = WatchLink()
     var body: some Scene {
         WindowGroup {
@@ -14,6 +16,20 @@ struct NoctisWatch: App {
                             Text(link.summary.alarmLabel(at: tick.date))
                                 .font(.title3.bold()).monospacedDigit()
                         }
+                        if let activity = link.summary.activity, let seen = link.summary.contact {
+                            TimelineView(.everyMinute) { tick in
+                                Text(tick.date.timeIntervalSince(seen)<110 ? activity : "Refresh device status").font(.caption2)
+                            }
+                        }
+                        if let plan = link.summary.windDown, link.summary.started == nil {
+                            Text("Wind down \(plan,style:.time)").font(.caption)
+                        }
+                        if wake.armed != nil {
+                            Button("Cancel wrist wake") { wake.cancel() }
+                        } else if let date = link.summary.alarm, !link.summary.offline {
+                            Button("Wake with taps") { wake.schedule(date) }
+                        }
+                        Text(wake.note).font(.caption2)
                         if let checked = link.summary.checked {
                             Text("Checked \(checked, style: .relative) ago").font(.caption2)
                         }
@@ -31,6 +47,9 @@ struct NoctisWatch: App {
                     Button("Refresh") { link.request("refresh") }
                     Text(link.status).font(.caption2).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.center)
+                .onChange(of:link.summary) {
+                    if let date = wake.armed, date != link.summary.alarm { wake.cancel() }
+                }
             }
         }
     }
@@ -69,5 +88,56 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
     nonisolated private func receive(_ context: [String: Any]) {
         let summary = BedsideSnapshot.decode(context[BedsideSnapshot.key] as? Data)
         Task { @MainActor in self.summary = summary; self.status = "" }
+    }
+}
+
+@MainActor
+final class WakeDelegate: NSObject, WKApplicationDelegate, ObservableObject, WKExtendedRuntimeSessionDelegate {
+    @Published var note = "Wrist taps are optional. Keep the bedside alarm on."
+    @Published var armed: Date? = UserDefaults.standard.object(forKey:"wristWake") as? Date
+    private var current: WKExtendedRuntimeSession?
+
+    func schedule(_ date: Date) {
+        guard (60...129600).contains(date.timeIntervalSinceNow) else {
+            note = "Choose a wake time between one minute and 36 hours away."
+            return
+        }
+        let session = WKExtendedRuntimeSession()
+        current = session
+        session.delegate = self
+        armed = date
+        UserDefaults.standard.set(date,forKey:"wristWake")
+        note = "Taps requested for " + date.formatted(date:.omitted,time:.shortened)
+        session.start(at:date)
+    }
+    func cancel() {
+        current?.invalidate()
+        clear("Wrist wake cancelled. Bedside alarm unchanged.")
+    }
+    private func clear(_ message:String) {
+        current = nil; armed = nil
+        UserDefaults.standard.removeObject(forKey:"wristWake")
+        note = message
+    }
+    nonisolated func handle(_ session: WKExtendedRuntimeSession) {
+        Task { @MainActor in
+            self.current = session
+            session.delegate = self
+            if session.state == .running { self.alert(session) }
+        }
+    }
+    private func alert(_ session:WKExtendedRuntimeSession) {
+        guard session === current, let armed, abs(armed.timeIntervalSinceNow)<600 else { session.invalidate(); return }
+        session.notifyUser(hapticType:.notification,repeatHandler:nil)
+        note = "Good morning"
+    }
+    nonisolated func extendedRuntimeSessionDidStart(_ session: WKExtendedRuntimeSession) {
+        Task { @MainActor in self.alert(session) }
+    }
+    nonisolated func extendedRuntimeSessionWillExpire(_ session: WKExtendedRuntimeSession) {}
+    nonisolated func extendedRuntimeSession(_ session: WKExtendedRuntimeSession,
+        didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason, error: Error?) {
+        let message = error == nil ? "Wrist wake ended." : "Taps unavailable. Check your bedside alarm."
+        Task { @MainActor in if self.current === session { self.clear(message) } }
     }
 }

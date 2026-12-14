@@ -7,8 +7,6 @@ struct DeviceControls: View {
     @AppStorage("shareWatch") private var shareWatch = false
     @AppStorage("showLiveNight") private var live = false
     @Environment(\.preview) private var preview
-    @State private var eyes = 0
-    @State private var hop = 0
     @State private var failed = false
 
     var body: some View {
@@ -21,7 +19,7 @@ struct DeviceControls: View {
                     Text("Night display").noctis(.headline)
                     Segmented(items: ["Eyes", "Dim clock", "Dark"],
                               selection: Binding(get: { display }, set: { send("display", $0) }), title: "Night display")
-                    Button("Make NOCTIS hop") { hop += 1; send("hop", 1) }.frame(minHeight: 44)
+                    Button("Make NOCTIS hop") { send("hop", 1) }.frame(minHeight: 44)
                 } else {
                     Footnote("Live controls need a connected NOCTIS with remote control support.")
                     Button("Check connection") { model.refresh(force: true) }
@@ -30,7 +28,7 @@ struct DeviceControls: View {
                 Hairline()
                 if !preview.isOn {
                     Toggle("Apple Watch", isOn: $shareWatch)
-                    Footnote("Share your next alarm, tracking status and latest sleep duration with your paired watch. You can start tracking from your wrist.")
+                    Footnote("Share your next alarm, bedtime, device activity, tracking status and latest sleep duration with your paired watch. You can start tracking from your wrist.")
                     Toggle("Live Activity during sleep", isOn: $live)
                     Footnote("Show elapsed time and the next alarm on the Lock Screen.")
                 }
@@ -44,10 +42,6 @@ struct DeviceControls: View {
                         Spacer()
                         Chevron()
                     }.frame(minHeight: 44).contentShape(Rectangle())
-                }
-                DisclosureGroup("Preview eyes") {
-                    DeviceView(mood: [EyeMood.rest, .curious, .sleep][eyes], hopSignal: hop).frame(width: 120)
-                    Segmented(items: ["Awake", "Curious", "Asleep"], selection: $eyes, title: "Expression")
                 }
             }.disabled(model.isSavingAlarms)
         }

@@ -56,6 +56,15 @@ public final class SleepBook {
         try? store.saveNights(nights)
     }
 
+    public func merge(_ imported: [SleepNight]) throws {
+        guard !showsSamples else { throw BridgeError.unreadable }
+        let existing = Set(nights.map(\.id))
+        let all = nights + imported.filter { !existing.contains($0.id) && !$0.sample }
+        let merged = Array(all.sorted { $0.start > $1.start }.prefix(Self.keep))
+        try store.saveNights(merged)
+        nights = merged
+    }
+
     public func delete(_ id: UUID) {
         guard !showsSamples else { return }
         nights.removeAll { $0.id == id }

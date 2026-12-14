@@ -59,10 +59,11 @@ struct TonightTab: View {
                         Text(Words.greeting(at: now) + (model.name.isEmpty ? "" : ", " + model.name))
                             .noctis(.headline, .night)
                         StatusLine(onNight: true)
+                        LivePhase()
                     }
                     Spacer()
-                    DeviceView(mood: mood(hour), wakeUp: hour >= 6 && hour < 12,
-                               hopSignal: model.alarmFeedback, bloom: 0.55).frame(width: 82)
+                    DeviceView(mood: model.currentEyes(mood(hour)), wakeUp: hour >= 6 && hour < 12,
+                               hopSignal: model.alarmFeedback, bloom: 0.55, tapped: model.nudge).frame(width: 82)
                 }
                 if let next = sleep.nextAlarm {
                     Button {
@@ -153,6 +154,7 @@ struct TonightTab: View {
                     if sleep.syncError == nil { Haptics.success() } else { Haptics.warning() }
                 }
             }
+            RoutineSummary()
             if sleep.book.latest == nil {
                 Footnote("You can leave your phone outside the bedroom. Open the app in the morning to sync.")
             }

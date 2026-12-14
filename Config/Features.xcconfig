@@ -4,6 +4,6 @@
 // (README, "Sign in with Apple"). With NO the button never shows and the build needs no special entitlement.
 SIGN_IN_WITH_APPLE = NO
 
-NOCTIS_ENTITLEMENTS_NO = Config/Shared.entitlements
+NOCTIS_ENTITLEMENTS_NO = Config/Phone.entitlements
 NOCTIS_ENTITLEMENTS_YES = Config/NOCTIS-AppleSignIn.entitlements
 CODE_SIGN_ENTITLEMENTS = $(NOCTIS_ENTITLEMENTS_$(SIGN_IN_WITH_APPLE))

@@ -13,6 +13,9 @@ struct BedsideSnapshot: Codable, Hashable {
     var wakeDate: Date?
     var offline = false
     var enabled = false
+    var activity: String?
+    var windDown: Date?
+    var contact: Date?
 
     func alarmLabel(at now: Date) -> String {
         guard enabled, checked != nil else { return "Check iPhone" }

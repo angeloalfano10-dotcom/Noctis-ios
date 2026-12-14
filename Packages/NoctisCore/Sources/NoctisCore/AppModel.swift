@@ -448,6 +448,7 @@ public final class AppModel {
             refreshAgain = true
         }
         secrets.clearLink()
+        phase = nil; lastPulse = nil; release = [:]; progress = -1
         alarmsConfirmedAt = nil
         link = nil
         remote = nil
@@ -619,6 +620,13 @@ public final class AppModel {
     /// has changes of their own still on their way.
     private func adopt(_ state: RemoteState) {
         if state.bedside { alarmsConfirmedAt = state.confirmed ?? now() }
+        if let hardware = state.hardware {
+            if lastPulse == nil || (state.confirmed ?? now()) >= (lastPulse ?? .distantPast) {
+                phase = hardware.phase
+                progress = hardware.progress
+                lastPulse = state.confirmed
+            }
+        }
         remote = state
         mutate { d in
             if !d.aiPending, var s = state.settings {
@@ -696,14 +704,87 @@ public final class AppModel {
     public private(set) var alarmsConfirmedAt: Date?
     public private(set) var isSavingAlarms = false
     public private(set) var alarmFeedback = 0
+    public private(set) var phase: DevicePhase?
+    public private(set) var lastPulse: Date?
+    public private(set) var progress = -1
+    public private(set) var release: JSON = [:]
+
+    public func saveRitual(_ value: Ritual) { mutate { $0.ritual = value } }
+
+    private func companionRequest(_ op: String, args: JSON = [:]) async throws -> JSON {
+        guard let current = link, let device = bridges.bridge(for:current) as? SealedBridge else { throw BridgeError.notLinked }
+        let reply = try await device.call(op,args:args,timeout:op == "pulse" ? 9 : 45)
+        guard current.channel == link?.channel else { throw BridgeError.notLinked }
+        return reply
+    }
+
+    public func pollStatus() async {
+        guard remote?.hardware != nil else { return }
+        guard let result = try? await companionRequest("pulse") else {
+            if let lastPulse, now().timeIntervalSince(lastPulse)>110 { phase = nil }
+            return
+        }
+        release = result["release"]
+        guard let stamp = result["seen"].double else { phase = nil; return }
+        lastPulse = Date(timeIntervalSince1970:stamp)
+        phase = DevicePhase(rawValue:result["mode"].int ?? -1)
+        progress = result["progress"].int ?? -1
+    }
 
     @discardableResult
-    public func control(_ key: String, value: Int, occurrence: (DeviceAlarm, Date)? = nil) async -> Bool {
+    public func inspect() async -> Bool {
+        guard remote?.hardware != nil else { refresh(force:true); return false }
+        do {
+            let result = try await companionRequest("inspect")
+            let state = RemoteState(json:result["state"])
+            guard state.hardware != nil else { throw BridgeError.unreadable }
+            adopt(state)
+            reach = .online
+            return true
+        } catch { say("Couldn’t reach the device. Check Wi-Fi and try again."); return false }
+    }
+
+    public func retryUpdate(hash: String) async -> Bool {
+        guard let result = try? await companionRequest("retryUpdate", args:["hash":.string(hash)]),
+              result["release"]["state"].string == "queued" else { return false }
+        release = result["release"]
+        return true
+    }
+
+    public func conversation() async throws -> String {
+        let result = try await companionRequest("chat")
+        return result["chat"].stringValue
+    }
+
+    public func followUp(_ question: String, context: String) async throws -> String {
+        let result = try await companionRequest("continue",args:["question":.string(question),"context":.string(context)])
+        guard let answer = result["answer"].string else { throw BridgeError.unreadable }
+        return answer
+    }
+
+    public func applyProfile(_ profile: WakeProfile) async -> String {
+        guard profile.valid, var list = alarms else { return "Refresh the alarm list first." }
+        list.removeAll { $0.id == profile.alarm.id }
+        guard list.count < DeviceAlarm.limit else { return "Free one alarm slot first." }
+        list.append(profile.alarm)
+        guard await saveAlarms(list) else { return "Alarm not confirmed. Check NOCTIS." }
+        mutate { $0.ritual.selected = profile.id }
+        if remote?.hardware != nil {
+            if await control("briefing", value:profile.briefing) { return "Alarm and briefing confirmed." }
+        }
+        return "Alarm confirmed. The briefing didn’t change."
+    }
+
+    @discardableResult
+    public func control(_ key: String, value: Int, occurrence: (DeviceAlarm, Date)? = nil, text: String? = nil, at: Date? = nil, hash: String? = nil) async -> Bool {
         guard !isSavingAlarms, let l = link, let device = bridges.bridge(for: l) as? SealedBridge,
               remote?.brightness != nil else { return false }
         isSavingAlarms = true
         defer { isSavingAlarms = false }
         var args: [String: JSON] = ["key": .string(key), "value": .number(Double(value))]
+        if let text { args["text"] = .string(text) }
+        if let at { args["at"] = .number(floor(at.timeIntervalSince1970)) }
+        if let hash { args["hash"] = .string(hash) }
         if let (alarm, at) = occurrence {
             guard let revision = remote?.revision, alarms?.contains(alarm) == true else { return false }
             args["id"] = .string(alarm.id)

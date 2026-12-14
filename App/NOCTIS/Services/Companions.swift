@@ -20,11 +20,29 @@ struct CompanionSync: ViewModifier {
                                started: sleep.state == .tracking ? sleep.started : nil,
                                sleepMinutes: last.flatMap { $0.hasSleep ? Int(($0.asleep / 60).rounded()) : nil },
                                wakeDate: last?.end, offline: model.reach == .offline || model.remote?.boardOffline == true,
-                               enabled: true)
+                               enabled: true, activity:model.phase?.label,
+                               windDown:confirmed == nil ? nil : sleep.nextAlarm.map {
+                                   model.local.ritual.bedtime(for:$0.at.addingTimeInterval(-Double($0.alarm.window)*60),history:sleep.book.nights).date
+                               },contact:model.lastPulse)
     }
 
     func body(content: Content) -> some View {
         content
+            .task(id:phase == .active && model.linked && model.remote?.hardware != nil && model.gate == .main) {
+                guard phase == .active, model.linked, model.remote?.hardware != nil, model.gate == .main else { return }
+                while !Task.isCancelled {
+                    await model.pollStatus()
+                    if let current = model.phase, (current == .tracking) != sleep.isTracking && !model.isSavingAlarms {
+                        if await model.inspect() { sleep.receiveBoardNight(model.remote) }
+                    }
+                    do { try await Task.sleep(for:.seconds(12)) } catch { return }
+                }
+            }
+            .onChange(of:sleep.state) {
+                if sleep.isTracking, model.linked, let start = sleep.started, abs(start.timeIntervalSinceNow)<60 {
+                    RitualAudio.shared.begin(model.local.ritual)
+                } else { RitualAudio.shared.stop() }
+            }
             .onChange(of: model.loaded) { publish() }
             .onChange(of: state, initial: true) { publish() }
             .onChange(of: watch) { publish() }
@@ -46,6 +64,9 @@ struct CompanionSync: ViewModifier {
         if snapshot.enabled && model.remote == nil && model.reach == .checking { return }
         PhoneWatch.shared.send(watch ? snapshot : BedsideSnapshot(), model: model, sleep: sleep)
         var widget = snapshot
+        widget.activity = nil
+        widget.windDown = nil
+        widget.contact = nil
         widget.sleepMinutes = nil
         widget.wakeDate = nil
         if let defaults = UserDefaults(suiteName: BedsideSnapshot.group),

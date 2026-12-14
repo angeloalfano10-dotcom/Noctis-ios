@@ -157,7 +157,9 @@ struct DeviceView: View {
 
     @State private var controller: EyesController
 
-    init(mood: EyeMood = .rest, wakeUp: Bool = false, interactive: Bool = true, hopSignal: Int = 0, bloom: Double = 0.5, seed: UInt64 = 1) {
+    private let tapped: () -> Void
+    init(mood: EyeMood = .rest, wakeUp: Bool = false, interactive: Bool = true, hopSignal: Int = 0, bloom: Double = 0.5, seed: UInt64 = 1, tapped: @escaping () -> Void = {}) {
+        self.tapped = tapped
         self.mood = mood
         self.wakeUp = wakeUp
         self.interactive = interactive
@@ -191,7 +193,7 @@ struct DeviceView: View {
         .accessibilityLabel("NOCTIS")
         .accessibilityHint(interactive ? "Makes its eyes hop" : "")
         .accessibilityAddTraits(interactive ? .isButton : [])
-        .accessibilityAction { if interactive { controller.hop() } }
+        .accessibilityAction { if interactive { controller.hop(); tapped() } }
     }
 
     /// A finger is on the device: the eyes look toward it.
@@ -205,7 +207,7 @@ struct DeviceView: View {
     /// The finger is gone. A touch that hardly moved was a tap: the eyes hop.
     private func lift(travelled: CGSize) {
         controller.lookAway()
-        if hypot(travelled.width, travelled.height) < 10 { controller.hop() }
+        if hypot(travelled.width, travelled.height) < 10 { controller.hop(); tapped() }
     }
 }
 
