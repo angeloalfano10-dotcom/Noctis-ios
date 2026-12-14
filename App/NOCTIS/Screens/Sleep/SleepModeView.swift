@@ -5,13 +5,14 @@ import NoctisCore
 /// The screen while a night is tracked, and the morning summary after it. It covers the whole app: a dark room shouldn't have
 /// a bright tab bar in it.
 struct SleepModeView: View {
+    var minimize: () -> Void = {}
     @Environment(SleepSession.self) private var sleep
 
     var body: some View {
         ZStack {
             switch sleep.state {
             case .morning: MorningView().transition(.opacity)
-            default: NightView().transition(.opacity)
+            default: NightView(minimize: minimize).transition(.opacity)
             }
         }
         .animation(Pace.page, value: sleep.state)
@@ -22,6 +23,7 @@ struct SleepModeView: View {
 // MARK: - The night
 
 private struct NightView: View {
+    let minimize: () -> Void
     @Environment(SleepSession.self) private var sleep
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,7 +37,14 @@ private struct NightView: View {
             NightSky(strength: 1.2).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()
             VStack(spacing: 0) {
-                listeningPill.padding(.top, 12)
+                HStack {
+                    Button(action: minimize) { Image(systemName: "chevron.down").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Minimize sleep mode").tint(.white)
+                    Spacer()
+                    listeningPill
+                    Spacer()
+                    Color.clear.frame(width: 44, height: 44)
+                }.padding(.horizontal, 12)
                 Spacer(minLength: 12)
                 clock
                 DeviceView(mood: .sleep, bloom: 0.25)
@@ -228,6 +237,13 @@ private struct MorningView: View {
                         NightReport(night: night)
                     }
                 }
+            }
+            .padding(.horizontal, Metric.margin)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .safeAreaInset(edge: .bottom) {
+            SheetBar {
                 PillButton(title: "Done") {
                     let readable = sleep.finished != nil && !sleep.finishedTooShort
                     sleep.closeMorning()
@@ -240,9 +256,6 @@ private struct MorningView: View {
                     }
                 }
             }
-            .padding(.horizontal, Metric.margin)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
         }
         .background(Ink.page)
         .overlay(alignment: .top) {
@@ -259,7 +272,7 @@ private struct MorningView: View {
         ZStack(alignment: .bottomLeading) {
             DawnSky()
             VStack(alignment: .leading, spacing: 12) {
-                DeviceView(mood: .rest, hopSignal: hop, bloom: 0.6)
+                DeviceView(mood: .rest, wakeUp: true, hopSignal: hop, bloom: 0.6)
                     .frame(width: 120)
                     .frame(maxWidth: .infinity)
                 Text(greeting).noctis(.hero, .night).accessibilityAddTraits(.isHeader)

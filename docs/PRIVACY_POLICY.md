@@ -34,6 +34,10 @@ sync to iCloud.
 
 Uninstalling the app removes the file. The key is removed the next time the app is installed fresh.
 
+## Widgets, Live Activities and Apple Watch
+
+The app shares the next alarm, its confirmation time and tracking status locally with the NOCTIS widget. A Live Activity can show the session start and alarm on your Lock Screen if you turn it on. Apple Watch sharing is optional. Your paired watch receives that summary and the date and estimated duration of your latest night. It can ask the phone to refresh or start sleep. Disabling Watch sharing sends an empty summary on the next connection. No raw room readings go to the watch or widget.
+
 ## Sleep tracking, and the microphone
 
 Tap **Start sleep** on the bedside device or start from Tonight on the phone. For each 30-second interval, the bedside device keeps a relative sound level and a count of short bursts. It does not record or send audio for sleep tracking. Voice conversations are a separate feature.

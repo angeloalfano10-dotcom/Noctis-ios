@@ -1,7 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// The nights the phone has tracked: last night in full, the week, and every night before it.
+/// Latest estimate, trends, then individual nights by wake date.
 struct SleepTab: View {
     @Environment(SleepSession.self) private var sleep
     @Environment(\.noctisNow) private var adjustNow
@@ -10,34 +10,14 @@ struct SleepTab: View {
     var body: some View {
         TabPage(title: "Sleep") {
             if let last = sleep.book.latest {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(last.title(now: adjustNow(Date()))).noctis(.section).accessibilityAddTraits(.isHeader)
-                    NightReport(night: last)
-                }
-                LabeledSection("This week", detail: weekLine) {
-                    Tile { WeekChart(week: sleep.book.week(endingOn: adjustNow(Date()))) }
-                }
-                if sleep.book.nights.count > 1 { history }
+                NightReport(night: last, overview: true)
+                TrendPanel(nights: sleep.book.nights, today: adjustNow(Date()))
+                history
             } else {
                 empty
             }
             HowItWorks()
         }
-    }
-
-    /// "Average 7 h 04 min. Time asleep on the 3 nights NOCTIS tracked this week."
-    private var weekLine: String? {
-        let week = sleep.book.week(endingOn: adjustNow(Date())).compactMap(\.night)
-        guard let average = SleepTrend.averageAsleep(week) else { return nil }
-        let nights = week.count == 1 ? "the one night" : "the \(week.count) nights"
-        return "Average \(Self.padded(average)). Time asleep on \(nights) NOCTIS tracked in the last seven days."
-    }
-
-    /// "7 h 04 min": minutes always two digits, so the average reads the same width every week.
-    static func padded(_ seconds: TimeInterval) -> String {
-        let total = Int((seconds / 60).rounded())
-        let h = total / 60, m = total % 60
-        return h == 0 ? "\(m) min" : String(format: "%d h %02d min", h, m)
     }
 
     // MARK: Before the first night
@@ -63,11 +43,20 @@ struct SleepTab: View {
 
     // MARK: Every night
 
+    @State private var date = Date()
+    @State private var calendarOpen = false
     private var history: some View {
-        LabeledSection("Earlier nights") {
+        LabeledSection("Night history") {
+            DisclosureGroup("Browse by wake date", isExpanded: $calendarOpen) {
+                DatePicker("Wake date", selection: $date, in: ...adjustNow(Date()), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+            }
+            .onAppear { date = sleep.book.latest?.end ?? adjustNow(Date()) }
+            let entries = sleep.book.nights.filter { !calendarOpen || Calendar.current.isDate($0.end, inSameDayAs: date) }
+            if entries.isEmpty { Footnote("No night recorded for this date.") }
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    ForEach(Array(sleep.book.nights.dropFirst().prefix(30).enumerated()), id: \.element.id) { index, night in
+                    ForEach(Array(entries.prefix(calendarOpen ? 90 : 7).enumerated()), id: \.element.id) { index, night in
                         if index > 0 { Hairline().padding(.leading, Metric.rowPadding) }
                         NavigationLink(value: night.id) {
                             NightRow(night: night, title: night.title(now: adjustNow(Date())))

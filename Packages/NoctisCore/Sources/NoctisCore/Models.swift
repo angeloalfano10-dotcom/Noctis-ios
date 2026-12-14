@@ -203,6 +203,10 @@ public struct RemoteState: Equatable, Sendable {
     /// The alarms set on NOCTIS. Nil when this NOCTIS can't take alarms from the phone yet (it doesn't send them).
     public var alarms: [DeviceAlarm]?
     public var revision: Int?
+    public var volume: Int?
+    public var brightness: Int?
+    public var display: Int?
+    public var confirmed: Date?
     public var bedside = false
     public var boardOffline = false
     public var night: Date?
@@ -238,6 +242,10 @@ public struct RemoteState: Equatable, Sendable {
             voiceConsole: j["voice_console"].boolValue,
             alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]))
         revision = j["revision"].int
+        volume = j["volume"].int
+        brightness = j["brightness"].int
+        display = j["display"].int
+        confirmed = j["confirmed"].double.map { Date(timeIntervalSince1970: $0) }
         bedside = j["bedside"].boolValue
         boardOffline = j["boardOffline"].boolValue
         night = j["night"].double.map { Date(timeIntervalSince1970: $0) }

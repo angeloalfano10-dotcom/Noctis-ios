@@ -65,6 +65,13 @@ jobs:
           echo "swiftc exit status: $status"
           exit $status
 
+      - name: Check Watch and widgets
+        run: |
+          swiftc -typecheck -parse-as-library -swift-version 5 -sdk "$(xcrun --sdk watchsimulator --show-sdk-path)" \
+            -target arm64-apple-watchos10.0-simulator App/Watch/*.swift App/NOCTIS/Services/BedsideSnapshot.swift
+          swiftc -typecheck -parse-as-library -application-extension -swift-version 5 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -target arm64-apple-ios17.0-simulator App/Widgets/*.swift App/NOCTIS/Services/BedsideSnapshot.swift
+
   build:
     name: Build, test and screenshots
     if: github.event_name == 'workflow_dispatch' && inputs.full

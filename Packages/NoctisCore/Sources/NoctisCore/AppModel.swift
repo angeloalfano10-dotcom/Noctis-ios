@@ -46,6 +46,8 @@ public final class AppModel {
     /// True while the app is asking NOCTIS something it hasn't had an answer to.
     public private(set) var isRefreshing = false
     public private(set) var morning: Morning?
+    public private(set) var forecastHour = 7
+    public private(set) var forecastDay: Date?
     public private(set) var weatherState: WeatherState = .loading
     /// The next week from Google Calendar, nil until NOCTIS has sent it (or when it isn't connected).
     public private(set) var googleEvents: [CalendarEvent]?
@@ -446,6 +448,7 @@ public final class AppModel {
             refreshAgain = true
         }
         secrets.clearLink()
+        alarmsConfirmedAt = nil
         link = nil
         remote = nil
         googleEvents = nil
@@ -488,6 +491,14 @@ public final class AppModel {
                 self.refreshAgain = false
                 self.refresh(force: true)
             }
+        }
+    }
+
+    /// Await the requested refresh even when the previous one is still finishing.
+    public func refreshAndWait() async {
+        refresh(force: true)
+        while let task = refreshTask, !Task.isCancelled {
+            await task.value
         }
     }
 
@@ -607,7 +618,7 @@ public final class AppModel {
     /// Takes NOCTIS's state. Settings changed by voice ("be calmer") come back to the app this way, unless the owner
     /// has changes of their own still on their way.
     private func adopt(_ state: RemoteState) {
-        if state.bedside { alarmsConfirmedAt = now() }
+        if state.bedside { alarmsConfirmedAt = state.confirmed ?? now() }
         remote = state
         mutate { d in
             if !d.aiPending, var s = state.settings {
@@ -681,9 +692,38 @@ public final class AppModel {
     /// The alarms set on NOCTIS. Nil when it can't be asked, or its software can't take alarms from the phone yet.
     public var alarms: [DeviceAlarm]? { remote?.alarms }
 
-    /// True while new alarms are on their way to NOCTIS.
+    /// The timestamp of the board snapshot, which the bridge may have cached.
     public private(set) var alarmsConfirmedAt: Date?
     public private(set) var isSavingAlarms = false
+    public private(set) var alarmFeedback = 0
+
+    @discardableResult
+    public func control(_ key: String, value: Int, occurrence: (DeviceAlarm, Date)? = nil) async -> Bool {
+        guard !isSavingAlarms, let l = link, let device = bridges.bridge(for: l) as? SealedBridge,
+              remote?.brightness != nil else { return false }
+        isSavingAlarms = true
+        defer { isSavingAlarms = false }
+        var args: [String: JSON] = ["key": .string(key), "value": .number(Double(value))]
+        if let (alarm, at) = occurrence {
+            guard let revision = remote?.revision, alarms?.contains(alarm) == true else { return false }
+            args["id"] = .string(alarm.id)
+            args["at"] = .number(at.timeIntervalSince1970)
+            args["revision"] = .number(Double(revision))
+        }
+        do {
+            let result = try await device.call("control", args: .object(args))
+            let state = RemoteState(json: result["state"])
+            guard link?.channel == l.channel, state.brightness != nil else { return false }
+            adopt(state)
+            if occurrence != nil { alarmFeedback += 1; say(Say.alarmsSet) }
+            return true
+        } catch {
+            guard link?.channel == l.channel else { return false }
+            if (error as? BridgeError) == .forgotten { forget() }
+            else { say((error as? BridgeError)?.message ?? "Couldn’t confirm the change. Check NOCTIS.") }
+            return false
+        }
+    }
 
     /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
     /// that didn't reach NOCTIS wouldn't ring, so a failure says so and changes nothing.
@@ -704,6 +744,7 @@ public final class AppModel {
             }
             guard link?.channel == l.channel else { return false }
             adopt(state)
+            alarmFeedback += 1
             say(Say.alarmsSet)
             return true
         } catch let e as BridgeError {
@@ -848,8 +889,19 @@ public final class AppModel {
             return
         }
         do {
-            let m = try await weatherService.tomorrow(at: p)
+            let instant = now()
+            let hour = Calendar.current.component(.hour, from: instant)
+            let tomorrow = hour >= 18
+            let slot = tomorrow ? 7 : max(7, hour)
+            let m: Morning
+            if let service = weatherService as? OpenMeteo {
+                m = try await service.forecast(at: p, dayIndex: tomorrow ? 1 : 0, hour: slot)
+            } else {
+                m = try await weatherService.tomorrow(at: p)
+            }
             guard local.place == p else { return }           // another place was chosen meanwhile
+            forecastHour = weatherService is OpenMeteo ? slot : 7
+            forecastDay = Calendar.current.date(byAdding: .day, value: tomorrow ? 1 : 0, to: instant)
             morning = m
             weatherState = .ready
         } catch is CancellationError {

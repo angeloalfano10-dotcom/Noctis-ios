@@ -40,6 +40,7 @@ struct AssistantTab: View {
                         next.voice = v
                         model.saveAi(next, confirm: "\(VoicePicker.gender(v)) voice. It starts next conversation")
                     }
+                    VoiceSample()
                     if let remote = model.remote, !remote.voiceConsole {
                         Footnote("NOCTIS can’t switch voices at the moment, so it keeps its current one. Your choice is saved.")
                     }

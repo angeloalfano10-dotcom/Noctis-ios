@@ -14,6 +14,7 @@ extension EnvironmentValues {
 
 /// What a screen can ask of the app around it: open the profile, the list of people, the weather place, or another tab.
 struct NoctisActions {
+    var resume: () -> Void = {}
     var profile: () -> Void = {}
     var people: () -> Void = {}
     var place: () -> Void = {}

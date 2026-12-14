@@ -2,8 +2,8 @@ import Foundation
 import NoctisCore
 
 /// The tracked nights: files in the app's private storage on this phone, kept out of backups, readable once the phone has been
-/// unlocked after a restart (so a night can still be written while the phone is locked on the bedside table). Nothing about
-/// a night leaves the phone.
+/// unlocked after a restart (so a night can still be written while the phone is locked on the bedside table). Only the optional Watch summary
+/// shares a duration and date. Detailed night files stay on the phone.
 final class FileSleepStore: SleepStoring, @unchecked Sendable {
     private let nightsURL: URL
     private let currentURL: URL

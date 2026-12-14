@@ -80,7 +80,7 @@ struct Hypnogram: View {
     static func spoken(_ night: SleepNight) -> String {
         let span = "In bed \(night.start.formatted(date: .omitted, time: .shortened)) to \(night.end.formatted(date: .omitted, time: .shortened)). "
         let parts = [SleepStage.deep, .light, .rem, .awake].compactMap { s -> String? in
-            let d = night.duration(of: s)
+            let d = s == .awake ? max(0, night.inBed - night.asleep) : night.duration(of: s)
             return d >= 60 ? "\(s.title) \(spokenDuration(d))" : nil
         }
         return span + parts.joined(separator: ", ") + "."
@@ -95,54 +95,4 @@ func spokenDuration(_ seconds: TimeInterval) -> String {
     if h > 0 { parts.append(h == 1 ? "1 hour" : "\(h) hours") }
     if m > 0 || h == 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
     return parts.joined(separator: " ")
-}
-
-/// Seven nights side by side: one bar a night, its day under it and its hours above it, so the best and worst nights can be
-/// named from the labels alone. The average is said in words above the chart, not drawn.
-struct WeekChart: View {
-    let week: [(day: Date, night: SleepNight?)]
-
-    private struct Bar: Identifiable {
-        let id: Date
-        let hours: Double
-        let label: String
-    }
-
-    private var bars: [Bar] {
-        week.map { entry in
-            let hours = (entry.night?.asleep ?? 0) / 3600
-            return Bar(id: entry.day, hours: hours, label: entry.night == nil ? "" : Self.short(hours))
-        }
-    }
-
-    /// "7.2 h": short enough to sit over a narrow bar.
-    static func short(_ hours: Double) -> String {
-        String(format: "%.1f h", (hours * 10).rounded() / 10)
-    }
-
-    var body: some View {
-        Chart(bars) { bar in
-            BarMark(x: .value("Night", bar.id, unit: .day), y: .value("Hours asleep", bar.hours), width: .ratio(0.6))
-                .foregroundStyle(SleepInk.color(.light).gradient)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .annotation(position: .top, spacing: 4) {
-                    Text(bar.label).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.secondary)
-                }
-        }
-        .chartXScale(domain: (week.first?.day ?? Date())...(Calendar.current.date(byAdding: .day, value: 1, to: week.last?.day ?? Date()) ?? Date()))
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true).foregroundStyle(Ink.secondary)
-            }
-        }
-        .chartYAxis(.hidden)
-        .chartYScale(domain: 0...11)
-        .chartLegend(.hidden)
-        .frame(height: 170)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Hours asleep, the last seven nights")
-        .accessibilityValue(week.compactMap { entry in
-            entry.night.map { entry.day.formatted(.dateTime.weekday(.wide)) + ", " + spokenDuration($0.asleep) }
-        }.joined(separator: ". "))
-    }
 }

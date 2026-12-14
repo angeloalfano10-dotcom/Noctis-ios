@@ -63,6 +63,7 @@ struct NoctisApp: App {
                 .environment(sampleSleep ?? sleep)
                 .environment(\.preview, preview)
                 .tint(Ink.accent)
+                .modifier(CompanionSync(model: model, sleep: sleep))
                 .onChange(of: model.alarmsConfirmedAt) { _, _ in
                     if sample == nil { sleep.receiveBoardNight(model.remote) }
                 }

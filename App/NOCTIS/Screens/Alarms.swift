@@ -1,8 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// The alarms on NOCTIS. NOCTIS keeps and rings them; the app sets them, and while it tracks your sleep it tells NOCTIS when a
-/// light moment comes inside an alarm's wake window.
+/// NOCTIS stores and rings alarms and evaluates the wake window even without the phone.
 struct AlarmsSection: View {
     @Environment(AppModel.self) private var model
     @State private var editing: Editing?
@@ -15,6 +14,12 @@ struct AlarmsSection: View {
         var alarm: DeviceAlarm
         let isNew: Bool
         var id: String { alarm.id }
+        static var newAlarm: Self {
+            var alarm = DeviceAlarm()
+            alarm.tone = 0
+            alarm.sunrise = 10
+            return Self(alarm: alarm, isNew: true)
+        }
     }
 
     private var list: [DeviceAlarm] { draft ?? model.alarms ?? [] }
@@ -51,10 +56,7 @@ struct AlarmsSection: View {
                     }
                     if list.count < DeviceAlarm.limit {
                         SmallPill(title: list.isEmpty ? "Add an alarm" : "Add another") {
-                            var alarm = DeviceAlarm()
-                            alarm.tone = 0
-                            alarm.sunrise = 10
-                            editing = Editing(alarm: alarm, isNew: true)
+                            editing = .newAlarm
                         }
                     }
                     if model.isSavingAlarms {
@@ -72,22 +74,7 @@ struct AlarmsSection: View {
                 .animation(Pace.page, value: list)
             }
         }
-        .sheet(item: $editing) { e in
-            AlarmSheet(alarm: e.alarm, isNew: e.isNew) { result in
-                if !e.isNew && list.first(where: { $0.id == e.id }) != e.alarm {
-                    return false
-                }
-                var next = list
-                switch result {
-                case .save(let a):
-                    if let i = next.firstIndex(where: { $0.id == a.id }) { next[i] = a } else { next.append(a) }
-                    next.sort { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
-                case .delete(let id):
-                    next.removeAll { $0.id == id }
-                }
-                return await send(next)
-            }
-        }
+        .sheet(item: $editing) { AlarmEditor(item: $0) }
     }
 
     private func binding(for alarm: DeviceAlarm) -> Binding<Bool> {
@@ -102,9 +89,15 @@ struct AlarmsSection: View {
                 draft = next
                 Haptics.selection()
                 saveTask?.cancel()
+                let original = model.alarms
                 saveTask = Task {
                     try? await Task.sleep(for: .milliseconds(600))
                     guard !Task.isCancelled else { return }
+                    guard original == model.alarms else {
+                        draft = nil
+                        model.say("Alarms changed on NOCTIS. Check the latest times.")
+                        return
+                    }
                     await send(next)
                 }
             })
@@ -174,7 +167,11 @@ struct AlarmSheet: View {
     @State private var alarm: DeviceAlarm
     @State private var time: Date
     @State private var busy = false
-    @State private var unconfirmed = false
+    @Environment(AppModel.self) private var model
+    @State private var failed: Result?
+    @State private var preview = SoundPreview()
+    @State private var glow = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDelete = false
 
     init(alarm: DeviceAlarm, isNew: Bool, commit: @escaping (Result) async -> Bool) {
@@ -190,7 +187,7 @@ struct AlarmSheet: View {
     }
 
     var body: some View {
-        SheetPage(title: isNew ? "New alarm" : "Alarm", onClose: { dismiss() }) {
+        SheetPage(title: isNew ? "New alarm" : "Alarm", onClose: { if !busy { dismiss() } }) {
             DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
@@ -202,17 +199,41 @@ struct AlarmSheet: View {
                 }
 
             LabeledSection("Repeat", trailing: alarm.daysText) {
-                DayPicker(days: $alarm.days)
+                VStack(spacing: 12) {
+                    Menu {
+                        Button("Once") { alarm.days = [] }
+                        Button("Weekdays") { alarm.days = [1,2,3,4,5] }
+                        Button("Weekends") { alarm.days = [6,7] }
+                        Button("Every day") { alarm.days = Array(1...7) }
+                    } label: { Label("Repeat presets", systemImage: "repeat").frame(minHeight: 44) }
+                    DayPicker(days: $alarm.days)
+                }
             }
 
             LabeledSection("Sound on NOCTIS") {
                 Segmented(items: DeviceAlarm.tones, selection: Binding(
                     get: { alarm.tone ?? 0 }, set: { alarm.tone = $0 }), title: "Alarm sound")
+                if let tone = alarm.tone {
+                    Button { preview.play(tone) } label: {
+                        Label("Preview " + DeviceAlarm.tones[tone], systemImage: "play.circle").frame(minHeight: 44)
+                    }
+                } else { Footnote("Uses the sound selected on NOCTIS.") }
             }
             LabeledSection("Screen glow before alarm") {
                 Segmented(items: ["Off", "5 min", "10 min", "20 min"], selection: Binding(
                     get: { DeviceAlarm.lights.firstIndex(of: alarm.sunrise ?? 10) ?? 2 },
                     set: { alarm.sunrise = DeviceAlarm.lights[$0] }), title: "Screen glow")
+                if (alarm.sunrise ?? 10) > 0 {
+                    Button {
+                        glow.toggle()
+                    } label: {
+                        Label(glow ? "Reset preview" : "Preview glow", systemImage: "sun.max")
+                            .foregroundStyle(glow ? Color.black : Color.white)
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .background(glow ? Ink.lamp : Color(hex: 0x141934), in: Capsule())
+                            .animation(reduceMotion ? nil : .easeInOut(duration: glow ? 2 : 0.3), value: glow)
+                    }
+                }
             }
             LabeledSection("Wake window") {
                 VStack(alignment: .leading, spacing: 10) {
@@ -224,19 +245,37 @@ struct AlarmSheet: View {
                 }
             }
 
-            if unconfirmed {
-                Notice(text: "Save wasn’t confirmed. Close this sheet and refresh alarms before editing again.", kind: .error)
-            }
             if !isNew {
                 PillButton(title: "Delete alarm", kind: .destructive) { confirmDelete = true }
             }
         } bar: {
             SheetBar {
+                if let failed {
+                    Notice(text: "NOCTIS didn’t confirm. Check the connection and return the device to its face.", kind: .error)
+                    Button("Refresh and retry") {
+                        Task {
+                            busy = true
+                            await model.refreshAndWait()
+                            switch failed {
+                            case .save: await run(.save(alarm))
+                            case .delete: await run(failed)
+                            }
+                        }
+                    }.disabled(busy)
+                }
+                if alarm.window > 0 {
+                    let earliest = time.addingTimeInterval(-60 * Double(alarm.window))
+                    Text("With tracking: " + earliest.formatted(date: .omitted, time: .shortened) + " – " +
+                         time.formatted(date: .omitted, time: .shortened)).noctis(.small, .secondary)
+                }
                 PillButton(title: isNew ? "Set on NOCTIS" : "Save on NOCTIS", busy: busy) {
                     Task { await run(.save(alarm)) }
                 }
             }
         }
+        .disabled(busy)
+        .onDisappear { preview.stop() }
+        .interactiveDismissDisabled(busy)
         .confirmationDialog("Delete this alarm?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await run(.delete(alarm.id)) } }
             Button("Cancel", role: .cancel) {}
@@ -253,7 +292,7 @@ struct AlarmSheet: View {
         busy = true
         let ok = await commit(result)
         busy = false
-        unconfirmed = !ok
+        failed = ok ? nil : result
         if ok { dismiss() }
     }
 }
@@ -281,5 +320,75 @@ private struct DayPicker: View {
             }
         }
         .animation(Pace.state, value: days)
+    }
+}
+
+struct AlarmEditor: View {
+    @Environment(AppModel.self) private var model
+    let item: AlarmsSection.Editing
+
+    var body: some View {
+        AlarmSheet(alarm: item.alarm, isNew: item.isNew) { result in
+            guard var list = model.alarms else { return false }
+            let current = list.first { $0.id == item.id }
+            switch result {
+            case .save(let alarm):
+                if current?.json == alarm.json { return true }
+                guard current == (item.isNew ? nil : item.alarm) else {
+                    model.say("Alarm changed on NOCTIS. Reopen it to see the new time.")
+                    return false
+                }
+                list.removeAll { $0.id == alarm.id }
+                list.append(alarm)
+                list.sort { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
+            case .delete(let id):
+                if current == nil { return true }
+                guard current == item.alarm else { return false }
+                list.removeAll { $0.id == id }
+            }
+            let ok = await model.saveAlarms(list)
+            if ok { Haptics.success() } else { Haptics.warning() }
+            return ok
+        }
+    }
+}
+
+struct AlarmOccurrence: Identifiable {
+    let alarm: DeviceAlarm
+    let at: Date
+    var id: String { alarm.id }
+}
+
+struct OccurrenceEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: AlarmOccurrence
+    @State private var time: Date
+    @State private var failed = false
+    init(item: AlarmOccurrence) {
+        self.item = item
+        _time = State(initialValue: item.at)
+    }
+    var body: some View {
+        SheetPage(title: "Change once", onClose: { dismiss() }) {
+            Text(item.at.formatted(date: .complete, time: .omitted)).noctis(.headline)
+            DatePicker("New time", selection: $time, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel)
+            Footnote("NOCTIS skips this occurrence and adds a one-time alarm for the same date. The usual schedule resumes afterwards.")
+            if failed { Notice(text: "Couldn’t confirm. Choose a future time and check the alarm on NOCTIS.", kind: .error) }
+        } bar: {
+            SheetBar {
+                PillButton(title: "Change once", busy: model.isSavingAlarms) {
+                    Task {
+                        var calendar = Calendar.current
+                        if let zone = item.alarm.zone.flatMap(TimeZone.init(identifier:)) { calendar.timeZone = zone }
+                        let minutes = calendar.component(.hour, from: time) * 60 + calendar.component(.minute, from: time)
+                        let ok = await model.control("exception", value: minutes, occurrence: (item.alarm, item.at))
+                        if ok { Haptics.success(); dismiss() } else { failed = true }
+                    }
+                }.disabled(time <= Date() || time == item.at)
+            }
+        }
+        .environment(\.timeZone, item.alarm.zone.flatMap(TimeZone.init(identifier:)) ?? .current)
     }
 }

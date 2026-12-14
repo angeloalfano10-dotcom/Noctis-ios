@@ -1,8 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// NOCTIS itself: tap it and its eyes hop. Below it, in one order: Now, Alarms, Calendar and email, Voice, Privacy, About,
-/// and Unlink at the very end.
+/// Device controls, alarms, connected services and privacy.
 struct DeviceTab: View {
     @Environment(AppModel.self) private var model
     /// The pages opened inside this tab: how it talks, and calendar and email.
@@ -51,8 +50,8 @@ struct DeviceTab: View {
     private var hero: some View {
         NightWindow {
             VStack(spacing: 14) {
-                DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop, bloom: 0.55)
-                    .frame(maxWidth: isLinking ? 132 : 250)
+                DeviceView(mood: model.eyesAsleep ? .sleep : .rest, hopSignal: hop + model.alarmFeedback, bloom: 0.55)
+                    .frame(maxWidth: isLinking ? 132 : 150)
                     .animation(Pace.page, value: isLinking)
                 if !isLinking {
                     VStack(spacing: 6) {
@@ -78,32 +77,37 @@ struct DeviceTab: View {
 
     // MARK: Linked
 
-    /// One order, one purpose per section: Now, Alarms, Calendar and email, Voice, Privacy, About, and Unlink at the end.
     @ViewBuilder private var linkedContent: some View {
-        LabeledSection("Now", detail: "How NOCTIS is right now.") {
-            VStack(spacing: 12) {
-                Tile(padding: 0) {
-                    VStack(spacing: 0) {
-                        RowItem(glyph: .voice, title: "Assistant", detail: assistantLine)
-                        divider
-                        RowItem(glyph: .link, title: "Linked to this phone",
-                                detail: model.link.map { $0.linkedAt.formatted(date: .abbreviated, time: .omitted) } ?? "")
+        LabeledSection("Now") {
+            DeviceControls()
+            DisclosureGroup("Connection details") {
+                VStack(spacing: 12) {
+                    Tile(padding: 0) {
+                        VStack(spacing: 0) {
+                            RowItem(glyph: .voice, title: "Assistant", detail: assistantLine)
+                            divider
+                            RowItem(glyph: .link, title: "Linked to this phone",
+                                    detail: model.link.map { $0.linkedAt.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                        }
                     }
+                    if model.reach == .offline {
+                        Notice(text: Say.noAnswer, kind: .info)
+                    }
+                    if model.hasPendingChanges { PendingNote() }
+                    SmallPill(title: "Check again", busy: model.reach == .checking && model.isRefreshing) { model.refresh(force: true) }
+                        .frame(maxWidth: .infinity)
                 }
-                if model.reach == .offline {
-                    Notice(text: Say.noAnswer, kind: .info)
-                }
-                if model.hasPendingChanges { PendingNote() }
-                SmallPill(title: "Check again", busy: model.reach == .checking && model.isRefreshing) { model.refresh(force: true) }
-                    .frame(maxWidth: .infinity)
             }
         }
-
         AlarmsSection()
 
         LabeledSection("Calendar and email", detail: "What’s first tomorrow, and notes NOCTIS sends for you.") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
+                    if model.appleCalendarOn {
+                        RowItem(glyph: .calendar, title: "Apple Calendar", detail: "Connected, read only")
+                        divider
+                    }
                     if nothingConnected {
                         RowItem(glyph: .calendar, title: "No calendar yet", detail: "Connect it to see what’s first.")
                         divider
@@ -122,7 +126,12 @@ struct DeviceTab: View {
             }
         }
 
-        voice
+        DisclosureGroup("Tips and setup") {
+            VStack(alignment: .leading, spacing: 16) {
+                Footnote("Hold NOCTIS’s face, speak, then let go.")
+                Suggestions()
+            }.padding(.top, 12)
+        }
 
         LabeledSection("Privacy", detail: "What NOCTIS keeps, who receives it, and how to stop it.") {
             VStack(spacing: 12) {
@@ -173,24 +182,7 @@ struct DeviceTab: View {
     private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
 
     private var nothingConnected: Bool {
-        model.remote?.calendar.linked != true && model.remote?.gmail.linked != true
-    }
-
-    // MARK: Voice, and the two pages inside this tab
-
-    private var voice: some View {
-        LabeledSection("Voice", detail: "How NOCTIS talks to you, and how to start a conversation.") {
-            Tile(padding: 0) {
-                VStack(spacing: 0) {
-                    NavigationLink(value: MainTab.assistant) {
-                        RowItem(glyph: .voice, title: "How it talks", detail: talkLine) { Chevron() }
-                    }
-                    .buttonStyle(RowPressStyle())
-                    divider
-                    RowItem(glyph: .quote, title: "Talk to it", detail: "Hold its face, then ask.")
-                }
-            }
-        }
+        !model.appleCalendarOn && model.remote?.calendar.linked != true && model.remote?.gmail.linked != true
     }
 
     /// While linking: the two pages, so the owner can set NOCTIS up before the code arrives.
@@ -219,6 +211,7 @@ struct DeviceTab: View {
 
     private var connectionsLine: String {
         var parts: [String] = []
+        if model.appleCalendarOn { parts.append("Apple Calendar") }
         if model.remote?.calendar.linked == true { parts.append("Calendar") }
         if model.remote?.gmail.linked == true { parts.append("Gmail") }
         if let place = model.local.place { parts.append(place.name) }

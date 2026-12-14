@@ -27,7 +27,7 @@ public struct EyePose: Equatable, Sendable {
 
 public enum EyeMood: Equatable, Sendable {
     /// Awake: blinks and glances now and then.
-    case rest
+    case rest, drowsy, concerned, curious
     /// Looks from side to side while NOCTIS works something out.
     case think
     /// Nearly shut, breathing slowly. Used when NOCTIS can't be reached.
@@ -188,7 +188,7 @@ public final class EyesAnimator {
         started = time
         last = time
         sleepStart = time
-        nextBlink = time + rng.next(in: 2.4...6.5) + (wakeUp ? 1.2 : 0)
+        nextBlink = time + rng.next(in: 2.4...6.5) * (mood == .drowsy ? 1.7 : 1) + (wakeUp ? 1.2 : 0)
         nextBehaviour = time + rng.next(in: 2.8...6.2) + (wakeUp ? 1.2 : 0)
         nextThink = time
     }
@@ -217,8 +217,9 @@ public final class EyesAnimator {
             lookX.set(0, stiffness: 60, ratio: 1)
             lookY.set(0, stiffness: 60, ratio: 1)
             openBase.set(0.12, stiffness: 25, ratio: 1)                // about 0.6 s to close
-        case .rest, .think:
-            openBase.set(1, stiffness: 60, ratio: 1)
+        case .rest, .think, .drowsy, .concerned, .curious:
+            openBase.set(mood == .drowsy ? 0.48 : mood == .concerned ? 0.72 : 1, stiffness: 35, ratio: 1)
+            lookY.set(mood == .concerned ? 0.5 : 0, stiffness: 35, ratio: 1)
             nextBlink = time + rng.next(in: 1.0...3.0)
             nextThink = time
         }
@@ -256,7 +257,9 @@ public final class EyesAnimator {
                 thinkSide = -thinkSide
                 nextThink = time + 0.5
             }
-        case .rest:
+        case .concerned:
+            return
+        case .rest, .curious, .drowsy:
             guard time >= nextBehaviour, queue.allSatisfy({ if case .lookX = $0.action { return false } else { return true } }) else { return }
             let t = time
             var length = 0.6
@@ -282,7 +285,7 @@ public final class EyesAnimator {
                 break
             }
             queue.sort { $0.at < $1.at }
-            nextBehaviour = time + length + rng.next(in: 2.8...6.2)
+            nextBehaviour = time + length + rng.next(in: 2.8...6.2) * (mood == .curious ? 0.45 : mood == .drowsy ? 2 : 1)
         }
     }
 
@@ -298,7 +301,7 @@ public final class EyesAnimator {
             blinksLeft -= 1
             if blinksLeft <= 0 {
                 blinkStart = nil
-                nextBlink = time + rng.next(in: 2.4...6.5)
+                nextBlink = time + rng.next(in: 2.4...6.5) * (mood == .drowsy ? 1.7 : 1)
                 return 1
             }
             start += 0.29                                              // 0.2 s blink and a 0.09 s pause

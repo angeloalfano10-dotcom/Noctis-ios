@@ -84,31 +84,35 @@ public struct OpenMeteo: WeatherServing {
     }
 
     public func tomorrow(at place: Place) async throws -> Morning {
+        try await forecast(at: place, dayIndex: 1, hour: 7)
+    }
+
+    func forecast(at place: Place, dayIndex: Int, hour: Int) async throws -> Morning {
         let j = try await get("https://api.open-meteo.com/v1/forecast", [
             ("latitude", String(place.lat)), ("longitude", String(place.lon)),
             ("hourly", "temperature_2m,weather_code,precipitation_probability"),
             ("daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
             ("timezone", "auto"), ("forecast_days", "3"),
         ])
-        return try Self.morning(from: j, place: place)
+        return try Self.morning(from: j, place: place, dayIndex: dayIndex, hour: hour)
     }
 
-    /// Tomorrow is the second day the forecast lists, in the place's own time zone, so the 7:00 slot is the right one
-    /// wherever the phone is.
-    static func morning(from j: JSON, place: Place) throws -> Morning {
+    /// Choose a local hour in the forecast location. Existing callers default to tomorrow at seven.
+    static func morning(from j: JSON, place: Place, dayIndex: Int = 1, hour: Int = 7) throws -> Morning {
         let days = j["daily"]["time"].arrayValue.compactMap(\.string)
         guard days.count >= 2 else { throw WeatherError.unavailable }
-        let day = days[1]
+        guard days.indices.contains(dayIndex) else { throw WeatherError.unavailable }
+        let day = days[dayIndex]
         let hours = j["hourly"]["time"].arrayValue.compactMap(\.string)
         guard !hours.isEmpty else { throw WeatherError.unavailable }
-        let slot = min(hours.firstIndex(of: "\(day)T07:00") ?? 31, hours.count - 1)
+        let slot = min(hours.firstIndex(of: day + String(format: "T%02d:00", hour)) ?? (dayIndex * 24 + hour), hours.count - 1)
 
         func number(_ list: JSON, _ i: Int) -> Double? { list[i].double }
         guard let temp = number(j["hourly"]["temperature_2m"], slot),
-              let high = number(j["daily"]["temperature_2m_max"], 1),
-              let low = number(j["daily"]["temperature_2m_min"], 1) else { throw WeatherError.unavailable }
+              let high = number(j["daily"]["temperature_2m_max"], dayIndex),
+              let low = number(j["daily"]["temperature_2m_min"], dayIndex) else { throw WeatherError.unavailable }
         let code = j["hourly"]["weather_code"][slot].int ?? -1
-        let rain = j["daily"]["precipitation_probability_max"][1].int ?? 0
+        let rain = j["daily"]["precipitation_probability_max"][dayIndex].int ?? 0
         return Morning(place: place.name, tempAt7: roundHalfUp(temp), words: words(forCode: code),
                        high: roundHalfUp(high), low: roundHalfUp(low), rainChance: rain)
     }

@@ -54,6 +54,8 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
             return [
                 Line(glyph: .lock, title: "On this phone",
                      detail: "Until you delete your account, clear the data or uninstall the app. Up to 90 nights of sleep estimates."),
+                Line(glyph: .device, title: "Optional displays",
+                     detail: "Widgets show the last known alarm. Live Activities show tracking time. If enabled, Apple Watch receives the next alarm, tracking status and latest sleep duration. Turn off Watch sharing in the NOCTIS tab to clear it on the next sync."),
                 Line(glyph: .device, title: "At NOCTIS’s service",
                      detail: "Your settings, people and Google connection, until you turn off sharing or delete your account. Then they are deleted."),
                 Line(glyph: .moon, title: "On NOCTIS",

@@ -13,6 +13,27 @@ final class SleepTests: XCTestCase {
         utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
 
+    func testInsightsAcrossMidnightAndMissingDays() {
+        let dates = [date(1, 23, 55), date(3, 0, 5), date(4, 0, 25)]
+        XCTAssertEqual(SleepInsights.variation(dates, calendar: utc), 15)
+        XCTAssertNil(SleepInsights.variation([dates[0]], calendar: utc))
+        let history = [1, 4, 8, 9].map { SampleSleep.night(endingOn: date($0, 8), calendar: utc, seed: UInt64($0)) }
+        let period = SleepInsights.period(history + [history[2]], ending: date(8, 12), days: 7, calendar: utc)
+        XCTAssertEqual(period.map(\.id), [history[1].id, history[2].id])
+        XCTAssertNil(SleepInsights.comparison(history[1], history: history, calendar: utc))
+        XCTAssertNotNil(SleepInsights.comparison(history[2], history: history, calendar: utc))
+    }
+
+    func testControlSnapshotAndOlderFirmware() {
+        let state = RemoteState(json: ["bedside": true, "confirmed": 1_798_000_000, "brightness": 55,
+                                       "volume": 0, "display": 2])
+        XCTAssertEqual(state.brightness, 55)
+        XCTAssertEqual(state.volume, 0)
+        XCTAssertEqual(state.display, 2)
+        XCTAssertEqual(state.confirmed, Date(timeIntervalSince1970: 1_798_000_000))
+        XCTAssertNil(RemoteState(json: ["bedside": true]).brightness)
+    }
+
     // MARK: Sound to slices
 
     func testAQuietRoomMakesQuietSlices() {

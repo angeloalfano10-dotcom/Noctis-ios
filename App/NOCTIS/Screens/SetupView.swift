@@ -1,7 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// First run after signing in: link NOCTIS, choose how it talks and what it calls you, see how nights are read, connect calendar and email.
+/// First run after signing in: link NOCTIS, choose how it talks and what it calls you, learn how nights work and set an alarm.
 struct SetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -112,6 +112,7 @@ struct SetupView: View {
                     ai.voice = v
                     model.saveAi(ai, confirm: nil)
                 }
+                VoiceSample()
             }
         case 2:
             PageHeading("Sleep, read gently.", spec: .display)
@@ -132,12 +133,17 @@ struct SetupView: View {
             }
             Footnote("Your phone never needs microphone access. Sleep stages are estimates.")
         default:
-            PageHeading("Your day, out loud.", spec: .display)
-            Text("Connect your calendar and email so NOCTIS can tell you what’s first and send a quick note when you ask.")
-                .noctis(.body, .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            AccountCard(toolkit: .calendar, why: "What’s first in the morning, and plans added by voice.", glyph: .calendar)
-            AccountCard(toolkit: .gmail, why: "Short notes to people you choose, read back before sending.", glyph: .mail)
+            NightWindow {
+                DeviceView(wakeUp: true, hopSignal: model.alarmFeedback)
+                    .frame(width: 108).frame(maxWidth: .infinity).padding()
+            }
+            if model.alarmFeedback > 0 {
+                PageHeading("Alarm saved on NOCTIS.", spec: .display)
+            } else {
+                PageHeading("When should we wake you?", spec: .display)
+            }
+            AlarmsSection()
+            Footnote("Add calendars and email anytime in the NOCTIS tab.")
         }
     }
 
@@ -167,7 +173,6 @@ struct SetupView: View {
             }
         default:
             PillButton(title: "Finish") { finish() }
-            PillButton(title: "Skip for now", kind: .quiet) { finish() }
         }
     }
 

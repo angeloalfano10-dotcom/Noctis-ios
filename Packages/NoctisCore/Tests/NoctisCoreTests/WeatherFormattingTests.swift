@@ -34,6 +34,14 @@ final class WeatherTests: XCTestCase {
 
     let place = Place(name: "Limassol", detail: "Cyprus", lat: 34.68, lon: 33.04)
 
+    func testAfterMidnightUsesTodayAndAfternoonUsesCurrentHour() throws {
+        let today = try OpenMeteo.morning(from: forecast(), place: place, dayIndex: 0, hour: 7)
+        XCTAssertEqual(today.tempAt7, 2)
+        XCTAssertEqual(today.high, 20)
+        let afternoon = try OpenMeteo.morning(from: forecast(), place: place, dayIndex: 0, hour: 16)
+        XCTAssertEqual(afternoon.tempAt7, 4)
+    }
+
     func testTomorrowAtSevenFromTheSecondDay() throws {
         let m = try OpenMeteo.morning(from: forecast(), place: place)
         XCTAssertEqual(m.place, "Limassol")
