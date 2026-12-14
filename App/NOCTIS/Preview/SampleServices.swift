@@ -126,7 +126,7 @@ final class SampleBridges: BridgeProviding, @unchecked Sendable {
     func bridge(for link: Link) -> any BridgeAPI { shared }
 }
 
-final class SampleBridge: BridgeAPI, @unchecked Sendable {
+final class SampleBridge: BridgeAPI, FirmwareControl, @unchecked Sendable {
     private let mode: SampleBridges.Mode
     private let now: Date
     private var state: RemoteState
@@ -153,7 +153,9 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
                                 Note(to: "Dad", subject: "Dinner on Sunday", at: stamp(now, daysAgo: 3, hour: 20, minute: 5))] : [],
             now: format(now, "yyyy-MM-dd HH:mm"), voiceConsole: false,
             alarms: [DeviceAlarm(id: "weekdays", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30),
-                     DeviceAlarm(id: "weekend", hour: 9, minute: 0, days: [6, 7], window: 20, on: false)])
+                     DeviceAlarm(id: "weekend", hour: 9, minute: 0, days: [6, 7], window: 20, on: false)],
+            firmware: Firmware(version: "1.0.0", phase: .available, checked: now.addingTimeInterval(-3600), latest: "1.1.0",
+                               notes: "Smoother sunrise and a calmer Wi-Fi list."))
     }
 
     /// "11 Dec 18:40", the way NOCTIS writes the time of a note.
@@ -212,6 +214,20 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
     }
 
     func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await gate(); return update { $0.alarms = list } }
+
+    // NOCTIS's software: a believable update that installs at once.
+    func firmwareCheck() async throws -> RemoteState {
+        try await gate()
+        return update { $0.firmware?.checked = Date() }
+    }
+    func firmwareInstall(version: String) async throws -> RemoteState {
+        try await gate()
+        return update { $0.firmware = Firmware(version: version, checked: Date(), last: "Updated to \(version)") }
+    }
+    func firmwareAutomatic(_ on: Bool) async throws -> RemoteState {
+        try await gate()
+        return update { $0.firmware?.automatic = on }
+    }
     func wake(alarm id: String) async throws { try await gate() }
 
     func unlink() async throws { try await gate() }

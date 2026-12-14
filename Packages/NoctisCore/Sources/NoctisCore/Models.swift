@@ -207,10 +207,12 @@ public struct RemoteState: Equatable, Sendable {
     public var boardOffline = false
     public var night: Date?
     public var tracking = false
+    /// NOCTIS's software and any update for it. Nil when this NOCTIS can't update over the internet.
+    public var firmware: Firmware?
 
     public init(board: String = "NOCTIS", assistant: Bool = true, calendar: Conn = Conn(), gmail: Conn = Conn(),
                 settings: AiSettings? = nil, contacts: [Contact] = [], notes: [Note] = [], now: String = "",
-                voiceConsole: Bool = false, alarms: [DeviceAlarm]? = nil) {
+                voiceConsole: Bool = false, alarms: [DeviceAlarm]? = nil, firmware: Firmware? = nil) {
         self.board = board
         self.assistant = assistant
         self.calendar = calendar
@@ -221,6 +223,7 @@ public struct RemoteState: Equatable, Sendable {
         self.now = now
         self.voiceConsole = voiceConsole
         self.alarms = alarms
+        self.firmware = firmware
     }
 
     public init(json j: JSON) {
@@ -242,6 +245,7 @@ public struct RemoteState: Equatable, Sendable {
         boardOffline = j["boardOffline"].boolValue
         night = j["night"].double.map { Date(timeIntervalSince1970: $0) }
         tracking = j["tracking"].boolValue
+        firmware = Firmware(json: j["fw"])
         if let zone = j["boardZone"].string {
             for index in (alarms ?? []).indices { alarms?[index].zone = zone }
         }

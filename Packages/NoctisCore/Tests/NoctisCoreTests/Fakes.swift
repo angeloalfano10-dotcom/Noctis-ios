@@ -94,6 +94,14 @@ final class FakeNoctis: @unchecked Sendable {
     var takesAlarms = true
     var alarms: [DeviceAlarm] = []
     private(set) var wakes: [String] = []
+    /// NOCTIS's software, as it reports it. Nil = a NOCTIS that can't update over the internet (no `fw` in its state).
+    var fw: [String: JSON]?
+    /// What NOCTIS answers to `fwinstall` when it isn't a good moment.
+    var installRefusal: String?
+    /// What the next `fwcheck` finds: the version it announces.
+    var announces: String?
+    /// What `fwinstall` was asked for.
+    private(set) var installs: [String] = []
     var connectURL: String? = "https://connect.example.test/abc"
     /// An error to answer the next request with.
     var errorForNext: String?
@@ -135,6 +143,7 @@ final class FakeNoctis: @unchecked Sendable {
             "notes": .array(notes.map { ["to": .string($0.to), "subject": .string($0.subject), "at": .string($0.at)] }),
             "now": "Saturday 12 December 2026, 21:14", "voice_console": .bool(voiceConsole)]
         if takesAlarms { out["alarms"] = .array(alarms.map(\.json)) }
+        if let fw { out["fw"] = .object(fw) }
         return .object(out)
     }
 
@@ -185,6 +194,23 @@ final class FakeNoctis: @unchecked Sendable {
                 out["state"] = state()
             case "wake" where takesAlarms:
                 wakes.append(args["id"].stringValue)
+            case "fwcheck" where fw != nil:
+                fw?["checked"] = .number(1_800_000_100)
+                if let version = announces {
+                    fw?["state"] = "available"; fw?["latest"] = .string(version); fw?["notes"] = "Smoother sunrise."
+                }
+                out["state"] = state()
+            case "fwinstall" where fw != nil:
+                if let why = installRefusal {
+                    out = ["re": .string(id), "ok": false, "error": .string(why)]
+                } else {
+                    installs.append(args["v"].stringValue)
+                    fw?["v"] = args["v"]; fw?["state"] = "trial"; fw?["latest"] = nil; fw?["last"] = .string("Updated to \(args["v"].stringValue)")
+                    out["state"] = state()
+                }
+            case "fwauto" where fw != nil:
+                fw?["auto"] = .bool(args["on"].boolValue)
+                out["state"] = state()
             case "unlink":
                 links[channel] = nil
             case "agenda":
