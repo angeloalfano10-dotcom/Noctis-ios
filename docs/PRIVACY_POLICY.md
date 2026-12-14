@@ -85,7 +85,7 @@ and the network address they come from. It holds sealed messages in memory for u
 None of them is given anything to advertise to you, and none of it is sold.
 
 **What NOCTIS does with sound.** For sleep tracking, NOCTIS keeps a sound level and a count of short sounds every 30
-seconds; no audio is recorded or sent. For a conversation (after "Hey Willow", or a double tap on its face), NOCTIS sends
+seconds; no audio is recorded or sent. For a conversation (while you hold its face), NOCTIS sends
 what you say to xiaozhi.me, which turns it into text, writes an answer and speaks it back. [CONFIRM: whether xiaozhi.me keeps
 the audio or the text of conversations, for how long, and how to have it deleted. The website says conversations are not
 stored and audio stays on the device: for conversations that isn't so, so the website sentence must change too.]

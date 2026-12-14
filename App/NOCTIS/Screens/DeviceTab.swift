@@ -157,7 +157,7 @@ struct DeviceTab: View {
         LabeledSection("About", detail: "Things you do on NOCTIS itself.") {
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    RowItem(glyph: .sun, title: "Sunrise light", detail: "Its screen brightens slowly before an alarm. Swipe up on its face to change how.")
+                    RowItem(glyph: .sun, title: "Screen glow", detail: "Its screen can brighten slowly before an alarm. Choose how long in each alarm.")
                     divider
                     RowItem(glyph: .wifi, title: "Wi-Fi", detail: "Swipe up on its face, then tap Wi-Fi. 2.4 GHz networks only.")
                 }
@@ -187,7 +187,7 @@ struct DeviceTab: View {
                     }
                     .buttonStyle(RowPressStyle())
                     divider
-                    RowItem(glyph: .quote, title: "Talk to it", detail: "Hold its face, double-tap it, or say “Hey Willow”.")
+                    RowItem(glyph: .quote, title: "Talk to it", detail: "Hold its face, then ask.")
                 }
             }
         }

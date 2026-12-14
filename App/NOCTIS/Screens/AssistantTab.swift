@@ -84,7 +84,7 @@ struct AssistantTab: View {
                             }
                         }
                     }
-                    Footnote("Hold NOCTIS’s face, double-tap it, or say “Hey Willow” first.")
+                    Footnote("Hold NOCTIS’s face, then ask.")
                 }
             }
         }

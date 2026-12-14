@@ -116,7 +116,7 @@ struct NightSummary: View {
                             .noctis(.small, .primary)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "sunrise.fill").foregroundStyle(Ink.accent)
+                        Image(systemName: "alarm.fill").foregroundStyle(Ink.accent)
                     }
                 }
             }

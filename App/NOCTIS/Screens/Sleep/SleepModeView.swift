@@ -133,7 +133,7 @@ private struct NightView: View {
             Label {
                 Text(line).noctis(.small, .night).fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "sunrise").foregroundStyle(Ink.lamp)
+                Image(systemName: "alarm").foregroundStyle(Ink.lamp)
             }
             .frame(maxWidth: .infinity)
         } else {
