@@ -8,6 +8,7 @@ on:
       - "Packages/**"
       - "README.md"
       - "docs/**"
+      - "android/**"
   workflow_dispatch:
     inputs:
       full:
