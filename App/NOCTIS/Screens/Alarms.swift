@@ -35,7 +35,7 @@ struct AlarmsSection: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if list.isEmpty {
                         Tile(padding: 0) {
-                            RowItem(glyph: .moon, title: "No alarms yet", detail: "Add one and NOCTIS wakes you with light first, then sound.")
+                            RowItem(glyph: .moon, title: "No alarms yet", detail: "Add one and NOCTIS wakes you gradually, with sound and a buzz.")
                         }
                     } else {
                         Tile(padding: 0) {
@@ -209,10 +209,10 @@ struct AlarmSheet: View {
                 Segmented(items: DeviceAlarm.tones, selection: Binding(
                     get: { alarm.tone ?? 0 }, set: { alarm.tone = $0 }), title: "Alarm sound")
             }
-            LabeledSection("Sunrise before alarm") {
+            LabeledSection("Screen glow before alarm") {
                 Segmented(items: ["Off", "5 min", "10 min", "20 min"], selection: Binding(
                     get: { DeviceAlarm.lights.firstIndex(of: alarm.sunrise ?? 10) ?? 2 },
-                    set: { alarm.sunrise = DeviceAlarm.lights[$0] }), title: "Sunrise")
+                    set: { alarm.sunrise = DeviceAlarm.lights[$0] }), title: "Screen glow")
             }
             LabeledSection("Wake window") {
                 VStack(alignment: .leading, spacing: 10) {

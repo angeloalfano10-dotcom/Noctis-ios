@@ -1,6 +1,6 @@
 import Foundation
 
-/// Linking this phone to a NOCTIS with the six-digit code it reads out ("Hey Willow, link my phone").
+/// Linking this phone to a NOCTIS with the six-digit code it reads out (held face, “Link my phone”).
 public enum Pairing {
     /// How long to wait for NOCTIS to answer the code.
     public static let answerTimeout: TimeInterval = 15

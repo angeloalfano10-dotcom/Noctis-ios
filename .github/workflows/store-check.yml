@@ -1,7 +1,7 @@
 name: Store check
 
 # Reads the project and says, in plain words, what the App Store would turn the app away for. It builds nothing and takes
-# seconds, on a Linux machine, so it costs next to nothing. Run it before every submission:
+# seconds, on a Linux machine (it also reads offhours.tech: the privacy notice must cover the app), so it costs next to nothing. Run it before every submission:
 # Actions > Store check > Run workflow, then open the run and read the summary.
 on:
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
       - name: Check
         run: |
           set +e
-          python3 Tools/preflight/store_check.py | tee check.txt
+          python3 Tools/preflight/store_check.py --live | tee check.txt
           status=${PIPESTATUS[0]}
           { echo '## Store check'; echo; echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status

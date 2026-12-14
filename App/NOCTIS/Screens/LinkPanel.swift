@@ -68,7 +68,7 @@ struct LinkPanel: View {
                 }
                 Tile {
                     VStack(alignment: .leading, spacing: 16) {
-                        Instruction(number: 1, title: "Say “Hey Willow, link my phone.”", detail: "Or double-tap its face and ask.")
+                        Instruction(number: 1, title: "Hold NOCTIS’s face and say “Link my phone.”", detail: "Hold, speak, then let go.")
                         Instruction(number: 2, title: "NOCTIS reads out a six-digit code.", detail: "Type it here. It works for 10 minutes.")
                     }
                 }

@@ -26,7 +26,7 @@ struct TonightTab: View {
         Tile {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "sunrise.fill")
+                    Image(systemName: "alarm.fill")
                         .font(.title2)
                         .foregroundStyle(Ink.accent)
                         .symbolRenderingMode(.hierarchical)

@@ -428,9 +428,12 @@ struct NoctisField<Tag: Hashable>: View {
                         revealed.toggle()
                         if wasFocused { DispatchQueue.main.async { focus.wrappedValue = tag } }
                     } label: {
-                        Glyph(name: revealed ? .eyeOff : .eye, size: 21, color: Ink.secondary).frame(width: 44, height: 44)
+                        Glyph(name: revealed ? .eyeOff : .eye, size: 21, color: Ink.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel(revealed ? "Hide password" : "Show password")
                 }
             }

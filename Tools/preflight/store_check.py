@@ -5,7 +5,8 @@ It reads the project (no network, no build) and says, in plain words, what is fi
 (STOP) and what only needs a look (note). It can't see the App Store Connect forms or the live website; docs/APP_STORE.md
 covers those.
 
-    python3 Tools/preflight/store_check.py
+    python3 Tools/preflight/store_check.py          # the project
+    python3 Tools/preflight/store_check.py --live   # also read offhours.tech (needs the internet)
 
 Exit status is 1 if anything says STOP.
 """
@@ -14,6 +15,7 @@ import re
 import struct
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -175,6 +177,53 @@ note("Weather uses Open-Meteo's free service, which is for non-commercial use on
      "(or another forecast source) before launch.")
 note("In App Store Connect: privacy policy URL, support URL, age rating, App Privacy answers, review notes with the preview steps "
      "and a short video of the device (docs/APP_STORE.md).")
+
+
+# 10. The live website (only with --live) ----------------------------------------------------------------------------------
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "noctis-store-check"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return response.status, response.read().decode("utf-8", "replace")
+
+
+def words(html):
+    html = re.sub(r"(?is)<(script|style).*?</\1>", " ", html)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).lower()
+
+
+if "--live" in sys.argv:
+    try:
+        status, html = fetch("https://offhours.tech/privacy")
+        page = words(html)
+        if status != 200:
+            stop(f"https://offhours.tech/privacy answers {status}. App Store Connect needs a working privacy policy URL (guideline 5.1.1(i)).")
+        else:
+            missing = [name for name, needle in (("the app", "noctis app"), ("Apple Calendar", "apple calendar"),
+                                                 ("account deletion", "delete your account"), ("Google sign-in", "google")) if needle not in page]
+            if missing:
+                stop("https://offhours.tech/privacy doesn't cover the app yet (no mention of: " + ", ".join(missing) + "). "
+                     "Guideline 5.1.1(i): the notice must say what the app collects, who gets it, how long, and how to delete it. "
+                     "Publish docs/PRIVACY_POLICY.md there.")
+            else:
+                ok("https://offhours.tech/privacy covers the app.")
+            if re.search(r"snore clip|short recordings|saved to your app", page):
+                stop("https://offhours.tech/privacy says short recordings (snore clips) are saved to the app. The app and its notice say NOCTIS "
+                     "never records audio for sleep tracking (numbers only). One of them is wrong; Apple reads both (guideline 2.3.1, 5.1.1).")
+            if "[confirm" in page:
+                stop("https://offhours.tech/privacy still has a [CONFIRM] mark in it.")
+    except Exception as error:
+        stop(f"Couldn't read https://offhours.tech/privacy ({error}).")
+    try:
+        status, html = fetch("https://offhours.tech/")
+        page = words(html)
+        ok("https://offhours.tech answers (support URL).") if status == 200 else stop(f"https://offhours.tech answers {status}.")
+        if "hello@offhours.tech" not in page:
+            note("The home page doesn't show hello@offhours.tech; the support URL should give an easy way to reach you (guideline 1.5).")
+        if re.search(r"processed (entirely )?on[- ]the[- ]device|stays on (the|your) device", page):
+            stop("The home page says sound or conversations are processed on the device. NOCTIS's assistant runs on an online voice service "
+                 "(see the privacy notice). A false claim is grounds for removal (guideline 2.3.1).")
+    except Exception as error:
+        stop(f"Couldn't read https://offhours.tech ({error}).")
 
 # Output ------------------------------------------------------------------------------------------------------------------
 width = {"ok": "  ok  ", "STOP": " STOP ", "note": " note "}
