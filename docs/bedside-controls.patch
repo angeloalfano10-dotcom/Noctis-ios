@@ -1,0 +1,295 @@
+diff --git a/nx/nx_os.c b/nx/nx_os.c
+--- a/nx/nx_os.c
++++ b/nx/nx_os.c
+@@ -2091,4 +2091,18 @@
+   else if (S.m == M_VOICE) after(1700, EV_VOICE_END, 0);
+ }
++/* NOCTIS merge: called only on the UI timer, never from the network worker. */
++int nx_phone_light(int value) {
++  if (value >= 5 && value <= 100 && !light_strip.tracking) {
++    S.cfg.bright = value;
++    save_soon();
++  }
++  return S.cfg.bright;
++}
++bool nx_phone_hop(void) {
++  if (S.m != M_IDLE) return false;
++  nx_eyes_end_beh(&E);
++  nx_eyes_run(&E, NX_B_HOP, lv_tick_get());
++  return true;
++}
+ void nx_os_stir(void) { if (S.m != M_SLEEP) return; for (int i = 0; i < 2; i++) nx_sp_set(&E.cl[i], .55f, 120, 14); nx_sp_set(&E.gx, (nx_eyes_rand(&E, 0, 1) < .5f ? -6.f : 6.f), 90, 16); after(1600, EV_STIR_CLOSE, 0); }
+ void nx_os_force(const char *w) {
+diff --git a/nx/nx_bridge.c b/nx/nx_bridge.c
+--- a/nx/nx_bridge.c
++++ b/nx/nx_bridge.c
+@@ -36,4 +36,12 @@
+ static wake_options wake;
+ static uint8_t alarm_level, level_draft, night_mode;
++/* NOCTIS merge: use the same persistent setting as the board's display picker. */
++int nx_phone_display(int value) {
++  if (value >= 0 && value <= 2) {
++    night_mode = (uint8_t)value;
++    hal_settings_save("night_mode", &night_mode, 1);
++  }
++  return night_mode;
++}
+ static int night_display(void) { return night_mode; }
+ static void open_tonight(void);
+diff --git a/src/noctis/noctis.h b/src/noctis/noctis.h
+--- a/src/noctis/noctis.h
++++ b/src/noctis/noctis.h
+@@ -39,4 +39,6 @@
+ const alarm_book_t *alarm_book(void);
+ bool alarm_replace(alarm_book_t *next);
++/* NOCTIS merge: suppress one occurrence and optionally add its replacement in the same write. */
++bool alarm_exception(time_t now, time_t occurrence, const char *id, uint32_t revision, int minute);
+ /* NOCTIS merge: stored order is append-only. */
+ #define NOCTIS_FIELD_COUNT 4
+diff --git a/src/noctis/alarms.c b/src/noctis/alarms.c
+--- a/src/noctis/alarms.c
++++ b/src/noctis/alarms.c
+@@ -197,4 +197,40 @@
+     hal_settings_save("skip_v1", &skip, sizeof skip);
+     return true;
++}
++
++/* NOCTIS merge: a failed replacement must never leave the original skipped. */
++bool alarm_exception(time_t now, time_t occurrence, const char *id, uint32_t revision, int minute)
++{
++    time_t at;
++    int slot;
++    if (minute < -1 || minute >= 1440 || !noctis_alarm_next(now, &at, &slot) ||
++        at != occurrence || revision != book.revision || strcmp(id, book.links[slot].id) ||
++        !alarms[slot].days || fired[slot] >= now - 60 || early[slot] == at ||
++        now >= at - alarms[slot].sunrise_min * 60) return false;
++    alarm_book_t next = book;
++    if (minute >= 0) {
++        int i = 0;
++        while (i < 8 && next.rows[i].used) i++;
++        if (i == 8) return false;
++        struct tm day;
++        localtime_r(&at, &day);
++        day.tm_hour = minute / 60;
++        day.tm_min = minute % 60;
++        day.tm_isdst = -1;
++        time_t changed = mktime(&day);
++        if (changed <= now || changed == at || day.tm_hour != minute / 60 || day.tm_min != minute % 60) return false;
++        noctis_alarm_t *a = &next.rows[i];
++        *a = alarms[slot];
++        a->days = 0;
++        a->year = day.tm_year + 1900;
++        a->month = day.tm_mon + 1;
++        a->mday = day.tm_mday;
++        a->hour = day.tm_hour;
++        a->minute = day.tm_min;
++        next.links[i].window = book.links[slot].window;
++        next.tones[i] = book.tones[slot];
++    }
++    next.rang[slot] = at;
++    return alarm_replace(&next);
+ }
+
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -597,4 +597,20 @@
+         CHECK("no second ring at deadline", noctis_alarm_poll(now + 600, &left) < 0);
+         CHECK("next day still rings", noctis_alarm_poll(now + 600 + 86400, &left) == slot);
++        /* NOCTIS merge: phone exceptions must leave all later repeats intact. */
++        now += 86400 * 2;
++        uint32_t rev = alarm_book()->revision;
++        const char *id = remote.links[slot].id;
++        CHECK("stale skip rejected", !alarm_exception(now, now + 600, id, rev + 1, -1));
++        CHECK("wrong occurrence rejected", !alarm_exception(now, now + 660, id, rev, -1));
++        CHECK("change just one morning", alarm_exception(now, now + 600, id, rev, 30));
++        CHECK("original suppressed", noctis_alarm_poll(now + 600, &left) < 0);
++        int replacement = noctis_alarm_poll(now + 2100, &left);
++        CHECK("replacement rings", replacement >= 0 && replacement != slot && left == 0);
++        if (replacement >= 0) noctis_alarm_rang(replacement);
++        now += 86400;
++        CHECK("skip one morning", alarm_exception(now, now + 600, id, alarm_book()->revision, -1));
++        CHECK("skip blocks early wake", !alarm_early(id, now));
++        CHECK("skipped deadline silent", noctis_alarm_poll(now + 600, &left) < 0);
++        CHECK("regular schedule resumes", noctis_alarm_poll(now + 86400 + 600, &left) == slot);
+
+         printf(bad ? "%d FAILED\n" : "ALL PASS\n", bad);
+diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/night_sync.inc
+--- a/ai/noctis-overlay/board/night_sync.inc
++++ b/ai/noctis-overlay/board/night_sync.inc
+@@ -3,4 +3,8 @@
+ #include <esp_random.h>
+ #include <cmath>
++
++extern "C" int nx_phone_light(int);
++extern "C" int nx_phone_display(int);
++extern "C" bool nx_phone_hop(void);
+
+ namespace bedside {
+@@ -140,4 +144,7 @@
+
+ static void snapshot(cJSON* out, time_t now) {
++    cJSON_AddNumberToObject(out,"volume",hal_volume_get());
++    cJSON_AddNumberToObject(out,"brightness",nx_phone_light(-1));
++    cJSON_AddNumberToObject(out,"display",nx_phone_display(-1));
+     auto book = alarm_book();
+     cJSON_AddNumberToObject(out, "rev", book->revision);
+@@ -196,4 +203,18 @@
+         last_seq = seq;
+         if (!strcmp(op,"read")) snapshot(out,now);
++        else if (!strcmp(op,"control")) {
++            int v = num(req,"value");
++            auto key = str(req,"key");
++            bool ok = editable;
++            if (ok && !strcmp(key,"brightness") && v >= 5 && v <= 100) ok = nx_phone_light(v) == v;
++            else if (ok && !strcmp(key,"volume") && v >= 0 && v <= 100) hal_volume_set(v);
++            else if (ok && !strcmp(key,"display") && v >= 0 && v <= 2) nx_phone_display(v);
++            else if (ok && !strcmp(key,"hop")) ok = nx_phone_hop();
++            else if (ok && !strcmp(key,"exception") && cJSON_IsNumber(cJSON_GetObjectItem(req,"value")))
++                ok = alarm_exception(now,num(req,"at"),str(req,"id"),num(req,"rev"),v);
++            else ok = false;
++            if (ok) snapshot(out,now);
++            else cJSON_AddStringToObject(out,"error","Return to the face, check your alarm and refresh NOCTIS.");
++        }
+         else if (!strcmp(op,"alarms")) {
+             if (!editable || !replace(req,now))
+diff --git a/cloud/package.json b/cloud/package.json
+--- a/cloud/package.json
++++ b/cloud/package.json
+@@ -4,5 +4,5 @@
+   "type": "module",
+   "scripts": {
+-    "test": "node test/crypto.test.mjs",
++    "test": "node test/crypto.test.mjs && node test/control.test.mjs",
+     "dev": "wrangler dev",
+     "deploy": "wrangler deploy"
+diff --git a/cloud/src/index.js b/cloud/src/index.js
+--- a/cloud/src/index.js
++++ b/cloud/src/index.js
+@@ -6,4 +6,5 @@
+ // Everything runs in one Durable Object ("noctis"); a cron trigger wakes it every minute should it ever be evicted.
+ import { Relay, json } from "./relay.js";
++import { controlCommand } from "./control.js";
+ import * as C from "./crypto.js";
+ import * as T from "./time.js";
+@@ -653,7 +654,7 @@
+       const out = {};
+       const owner = await this.isOwner(channel, board.name);
+-      if (["alarms", "wake", "start", "finish"].includes(op)) {
++      if (["alarms", "wake", "start", "finish", "control"].includes(op)) {
+         const result = await this.bedRequest(owner, channel, rid, op, args, tz);
+-        if (op === "alarms") {
++        if (op === "alarms" || op === "control") {
+           this.snap.set(board.name, [Date.now(), result]);
+           out.state = { ...(await this.appState(board)), ...result };
+@@ -725,5 +726,5 @@
+         throw new Error(`Unknown request ${op}.`);
+       }
+-      if (owner && out.state && op !== "alarms") Object.assign(out.state, await this.boardSnapshot(channel, board));
++      if (owner && out.state && op !== "alarms" && op !== "control") Object.assign(out.state, await this.boardSnapshot(channel, board));
+       return { re: rid, ok: true, ...out };
+     } catch (e) {
+@@ -777,5 +778,5 @@
+     else if (Date.now() - seen[0] > BOARD_FRESH_MS && !this.refreshing.has(name)) refresh();
+     if (!seen) return { boardOffline: true };
+-    const out = { ...seen[1] };
++    const out = { ...seen[1], confirmed: Math.floor(seen[0] / 1000) };
+     if (Date.now() - seen[0] > BOARD_OFFLINE_MS) out.boardOffline = true;
+     return out;
+@@ -817,4 +818,8 @@
+     this.rows(items);
+     const state = { alarms: items, revision: reply.rev, boardZone: zone, bedside: true };
++    state.confirmed = Math.floor(Date.now() / 1000);
++    for (const k of ["volume", "brightness", "display"]) {
++      if (Number.isInteger(reply[k])) state[k] = reply[k];
++    }
+     if (reply.night) Object.assign(state, { night: T.utcFromWall(reply.night, zone), tracking: reply.active });
+     return state;
+@@ -842,4 +847,6 @@
+         if (!Number.isInteger(rev)) throw new Error("Refresh alarms before saving.");
+         Object.assign(cmd, { rows: this.rows(args.list), rev });
++      } else if (op === "control") {
++        Object.assign(cmd, controlCommand(args, zone));
+       } else if (op === "wake") {
+         if (args.why !== "light" || !/^[a-zA-Z0-9_-]{1,32}$/.test(String(args.id || ""))) throw new Error("Invalid wake request.");
+@@ -855,5 +862,7 @@
+       if (op !== "read") await this.claim(channel, rid);
+       const result = await this.exchange(cmd, zone);
+-      if (op === "read" || op === "alarms") {
++      if (op === "read" || op === "alarms" || op === "control") {
++        if (op === "control" && (!Number.isInteger(result.brightness) || !Array.isArray(result.rows)))
++          throw new Error("Update NOCTIS to use remote controls.");
+         const state = this.snapshotOf(result, zone);
+         (this.lastRead = this.lastRead || {})[channel] = state.revision;
+diff --git a/cloud/src/control.js b/cloud/src/control.js
+new file mode 100644
+--- /dev/null
++++ b/cloud/src/control.js
+@@ -0,0 +1,14 @@
++import { wallSeconds } from "./time.js";
++
++export function controlCommand({ key, value, revision, id, at }, zone) {
++  const limits = new Map([["volume", [0, 100]], ["brightness", [5, 100]], ["display", [0, 2]],
++    ["hop", [1, 1]], ["exception", [-1, 1439]]]);
++  const range = limits.get(key);
++  if (!range || !Number.isInteger(value) || value < range[0] || value > range[1])
++    throw new Error("Check the selected control.");
++  if (key !== "exception") return { key, value };
++  if (!Number.isInteger(revision) || revision < 0 || !Number.isInteger(at) || at <= Date.now() / 1000 ||
++      at > Date.now() / 1000 + 15 * 86400 || typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(id))
++    throw new Error("Refresh the next alarm.");
++  return { key, value, rev: revision, id, at: wallSeconds(zone, at * 1000) };
++}
+diff --git a/cloud/test/control.test.mjs b/cloud/test/control.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/cloud/test/control.test.mjs
+@@ -0,0 +1,48 @@
++import assert from "node:assert/strict";
++import { controlCommand } from "../src/control.js";
++import { wallSeconds } from "../src/time.js";
++const zone = "Europe/Chisinau";
++const valid = { key: "exception", value: -1, id: "n-10", revision: 42, at: Math.floor(Date.now()/1000)+3600 };
++assert.deepEqual(controlCommand(valid, zone), { key: "exception", value: -1, id: "n-10", rev: 42, at: wallSeconds(zone, valid.at*1000) });
++for (const bad of [{at: 0}, {id:""}, {revision:-1}, {key:"unknown"}, {value:1440}, {value:-2}, {value:1.5}])
++  assert.throws(() => controlCommand({...valid, ...bad},zone));
++for (const [key, value] of [["brightness", 5], ["volume", 0], ["display", 2], ["hop", 1]]) {
++  assert.deepEqual(controlCommand({key,value},zone),{key,value});
++  assert.throws(() => controlCommand({key,value:101},zone));
++}
++console.log("PASS owner control parameters and alarm exceptions");
++
++// Exercise the actual owner check, request mapping and snapshot decoding without contacting a device.
++import { Bridge3 } from "../src/index.js";
++import { sha256hex } from "../src/crypto.js";
++const board = { name: "test", timezone: zone };
++const seen = new Map(), commands = [];
++const bridge = Object.assign(Object.create(Bridge3.prototype), {
++  bedside: { board: board.name, owner: await sha256hex("paired") },
++  byName: new Map([[board.name, board]]), log() {}, snap: new Map(),
++  store: { get: k => seen.get(k), put: (k,v) => seen.set(k,v) },
++  appState: async () => ({ board: "test" }),
++  exchange: async cmd => {
++    commands.push(cmd);
++    return { brightness: 45, volume: 0, display: 2, rows: [
++      { id: valid.id, h: 7, m: 30, w: 10, d: 62, on: 1, omit: cmd.at }
++    ], rev: 43 };
++  },
++});
++const request = (channel, id) => bridge.appRequest(channel, {board: "test"}, {id,op:"control",args:valid});
++assert.equal((await request("visitor","one")).ok, false);
++assert.equal(commands.length,0);
++const {ok, state} = await request("paired","one");
++assert.ok(ok);
++assert.equal(state.brightness,45);
++assert.equal(state.volume,0);
++assert.deepEqual(state.alarms[0].days,[1,2,3,4,5]);
++assert.match(state.alarms[0].omit,/^\d{8}$/);
++assert.equal(state.revision,43);
++assert.equal(commands[0].at,wallSeconds(zone,valid.at*1000));
++assert.equal((await request("paired","one")).ok,false);
++assert.equal(commands.length,1);
++bridge.exchange = async () => ({});
++assert.equal((await request("paired","two")).ok,false);
++assert.equal(bridge.snap.get("test")[1].alarms.length,1);
++console.log("PASS owner-only requests, duplicate rejection and old firmware fallback");

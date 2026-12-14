@@ -17,3 +17,14 @@ The iPhone, widget extension and paired Watch app are generated from project.yml
 4. Add the alarm widget to the Home Screen, Lock Screen and StandBy. Check the last confirmed time, offline status and expired alarm message. The widget gets snapshots from the phone and never polls the board.
 5. Turn on Live Activity, start a night and verify the Lock Screen and Dynamic Island where supported. End the session and verify dismissal. Test the Start sleep and Manage alarms shortcuts, including cold launch.
 6. Verify forecast and first event before and after midnight. Check the 7, 30 and 90 day charts with gaps and sessions spanning midnight. Each date uses the longest eligible night. Missing dates do not lower the average.
+
+## Device and Worker patch
+
+[bedside-controls.patch](bedside-controls.patch) contains only the matching changes for the sibling firmware checkout. The development checkout already includes them. On an unmodified matching checkout, run these commands from its root.
+
+```powershell
+git apply --check --ignore-space-change ../Noctis-ios/docs/bedside-controls.patch
+git apply --ignore-space-change ../Noctis-ios/docs/bedside-controls.patch
+```
+
+For an existing Xiaozhi build tree, also copy the updated ai/noctis-overlay/board/night_sync.inc to ai/xiaozhi-esp32/main/boards/noctis/night_sync.inc before rebuilding. Run the bridge tests in cloud with npm test and the rebuilt simulator with --alarmflow.
