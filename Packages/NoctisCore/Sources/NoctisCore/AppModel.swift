@@ -31,6 +31,8 @@ public enum Say {
     public static let appleCalendarOn = "Apple Calendar connected"
     public static let appleCalendarOff = "Apple Calendar disconnected"
     public static let appleCalendarDenied = "Calendar access is off. Turn it on in Settings > Privacy & Security > Calendars."
+    public static let updatesNotYet = "This NOCTIS can’t update over the internet yet. It needs one update by cable first."
+    public static let updateStarted = "NOCTIS is downloading the update. It restarts by itself in a few minutes. You can close the app."
     public static let alarmsNotYet = "This NOCTIS can’t take alarms from the phone yet. Set them on its face or by voice."
 }
 
@@ -830,6 +832,90 @@ public final class AppModel {
         } catch {
             return false
         }
+    }
+
+    // MARK: NOCTIS's software
+
+    /// NOCTIS's software and any update, as NOCTIS last said. Nil when this NOCTIS can't update over the internet.
+    public var firmware: Firmware? { remote?.firmware }
+    /// True while a request about the software is on its way, or NOCTIS is installing.
+    public private(set) var isUpdating = false
+    /// What happened with the last update request, in words for the owner. Cleared by the next one.
+    public private(set) var updateNote: String?
+    /// How long to wait before asking again after a check or an install, in order. Tests shorten them.
+    var updateWaits: [Duration] = [.seconds(5), .seconds(8), .seconds(12), .seconds(15)]
+    var installWaits: [Duration] = [.seconds(3), .seconds(10)] + Array(repeating: .seconds(20), count: 28)
+
+    private func firmwareCall(_ ask: (any FirmwareControl) async throws -> RemoteState) async -> Bool {
+        guard let l = link else { say(BridgeError.notLinked.message); return false }
+        guard let control = bridges.bridge(for: l) as? any FirmwareControl else { updateNote = Say.updatesNotYet; return false }
+        do {
+            let state = try await ask(control)
+            guard link?.channel == l.channel else { return false }
+            adopt(state)
+            return true
+        } catch let e as BridgeError {
+            if e == .forgotten { forget() } else { updateNote = e.message }
+            return false
+        } catch {
+            return false
+        }
+    }
+
+    /// Asks NOCTIS to look for an update, then asks again a few times until it has looked.
+    public func checkForUpdate() async {
+        guard !isUpdating else { return }
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        let before = firmware?.checked
+        guard await firmwareCall({ try await $0.firmwareCheck() }) else { return }
+        guard let l = link else { return }
+        for wait in updateWaits {
+            try? await Task.sleep(for: wait)
+            guard link?.channel == l.channel, let state = try? await bridges.bridge(for: l).hello(who: person) else { continue }
+            adopt(state)
+            if let fw = state.firmware, fw.checked != before || fw.updateReady { break }
+        }
+        if let fw = firmware, !fw.updateReady, fw.checked == before {
+            updateNote = "NOCTIS hasn’t looked yet. It does when it’s quiet. Try again in a minute."
+        } else if let fw = firmware, !fw.updateReady {
+            updateNote = fw.needsCable ? "There is an update, but this NOCTIS needs a cable update first. Ask Nick." : "NOCTIS is up to date."
+        }
+    }
+
+    /// Asks NOCTIS to install the update it announced, then follows it until it has restarted on the new version.
+    @discardableResult
+    public func installUpdate() async -> Bool {
+        guard !isUpdating, let fw = firmware, let latest = fw.latest, fw.updateReady else { return false }
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        guard await firmwareCall({ try await $0.firmwareInstall(version: latest) }) else { return false }
+        updateNote = Say.updateStarted
+        guard let l = link else { return true }
+        for wait in installWaits {
+            try? await Task.sleep(for: wait)
+            guard link?.channel == l.channel else { return true }
+            guard let state = try? await bridges.bridge(for: l).hello(who: person), let now = state.firmware else { continue }
+            adopt(state)
+            if now.version != fw.version { updateNote = "NOCTIS is now on version \(now.version)."; return true }
+            if now.phase == .available, let why = now.last?.replacingOccurrences(of: "'", with: "’"),
+               why.contains("didn’t work") || why.contains("failed") {
+                updateNote = why
+                return false
+            }
+        }
+        updateNote = "NOCTIS hasn’t restarted yet. Check again later."
+        return true
+    }
+
+    public func setAutomaticUpdates(_ on: Bool) async {
+        guard !isUpdating else { return }
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        _ = await firmwareCall({ try await $0.firmwareAutomatic(on) })
     }
 
     // MARK: Google Calendar and Gmail

@@ -2,7 +2,7 @@ import SwiftUI
 import NoctisCore
 
 /// NOCTIS itself: tap it and its eyes hop. Below it, in one order: Now, Alarms, Calendar and email, Voice, Privacy, About,
-/// and Unlink at the very end.
+/// Software (when this NOCTIS can update over the internet), and Unlink at the very end.
 struct DeviceTab: View {
     @Environment(AppModel.self) private var model
     /// The pages opened inside this tab: how it talks, and calendar and email.
@@ -164,6 +164,8 @@ struct DeviceTab: View {
             }
         }
 
+        software
+
         LabeledSection("Unlink", detail: "This phone stops changing NOCTIS. NOCTIS keeps working.") {
             PillButton(title: "Unlink NOCTIS", kind: .destructive, busy: model.isUnlinking) { confirmUnlink = true }
         }
@@ -171,6 +173,58 @@ struct DeviceTab: View {
     }
 
     private var divider: some View { Hairline().padding(.leading, Metric.rowInset) }
+
+    // MARK: Software
+
+    /// NOCTIS's own software: the version, an update when there is one, and a switch for updating by itself.
+    @ViewBuilder private var software: some View {
+        if let fw = model.firmware {
+            LabeledSection("Software", detail: "NOCTIS updates itself when it’s quiet: never near an alarm, never while it listens to your night.") {
+                VStack(spacing: 12) {
+                    Tile(padding: 0) {
+                        VStack(spacing: 0) {
+                            RowItem(glyph: .refresh, title: "Version \(fw.version)", detail: softwareLine(fw))
+                            divider
+                            HStack(spacing: 14) {
+                                Text("Update by itself").noctis(.label)
+                                Spacer(minLength: 8)
+                                Toggle("Update by itself", isOn: Binding(get: { fw.automatic },
+                                                                         set: { on in Task { await model.setAutomaticUpdates(on) } }))
+                                    .labelsHidden()
+                                    .tint(Ink.accent)
+                                    .disabled(model.isUpdating)
+                            }
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, Metric.rowPadding)
+                        }
+                    }
+                    if let latest = fw.latest, fw.updateReady {
+                        Notice(text: fw.notes.isEmpty ? "Version \(latest) is ready." : "Version \(latest) is ready. \(fw.notes)")
+                        if let why = fw.blockedBecause { Notice(text: "Not now: \(why).") }
+                        PillButton(title: "Install \(latest)", busy: model.isUpdating) { Task { await model.installUpdate() } }
+                            .disabled(fw.blockedBecause != nil || model.isUpdating)
+                    }
+                    if let note = model.updateNote ?? fw.last { Notice(text: note) }
+                    SmallPill(title: "Check for updates", busy: model.isUpdating && !fw.updateReady) { Task { await model.checkForUpdate() } }
+                        .frame(maxWidth: .infinity)
+                        .disabled(model.isUpdating || fw.working)
+                }
+            }
+        }
+    }
+
+    private func softwareLine(_ fw: Firmware) -> String {
+        switch fw.phase {
+        case .installing: return fw.percent.map { "Installing, \($0) %" } ?? "Installing"
+        case .trial: return "Just updated. NOCTIS is making sure it works."
+        case .checking: return "Looking for an update"
+        default: break
+        }
+        if fw.needsCable { return "An update is out, but this NOCTIS needs a cable update first." }
+        if let latest = fw.latest, fw.updateReady { return "Version \(latest) is ready" }
+        guard let checked = fw.checked else { return "Up to date" }
+        return "Up to date. Checked " + checked.formatted(.relative(presentation: .numeric, unitsStyle: .wide))
+    }
 
     private var nothingConnected: Bool {
         model.remote?.calendar.linked != true && model.remote?.gmail.linked != true
