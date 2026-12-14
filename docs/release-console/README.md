@@ -1,4 +1,17 @@
-# NOCTIS OS release console
+# NOCTIS control center and OS release console
+
+One signed-in page for the whole system. It is served by the Cloudflare bridge at **/releases** (also **/console**):
+
+| Tab | What it does |
+|---|---|
+| Home | Is NOCTIS online and what it is doing, Wi-Fi, uptime, firmware, linked phones, the voice assistant, Calendar and Gmail, recent bridge activity. |
+| Alarms | View, edit, add and delete the alarms on the bedside NOCTIS. Saved with the device's own revision, so a change made on the phone first is never overwritten. |
+| Controls | Volume, brightness, night display, face style, morning briefing, hop, and a message NOCTIS delivers at a chosen time. |
+| Updates | Upload an OS build and queue it for the fleet (see below). |
+
+The control tabs use the same owner operations as the iPhone app, so everything is validated, confirmed by the board and shown in the app. The page never touches the Xiaozhi voice assistant and shows no chat, notes, contacts, e-mail or sleep data. The Apple Watch talks only to the phone, so it appears here as phone activity.
+
+**The release token now unlocks device control as well as rollouts.** Treat it like a password, keep it out of the repo, and put Cloudflare Access in front of /releases and /admin/console before sharing it. Ten wrong tokens lock the page for a minute.
 
 ## Local rehearsal
 
@@ -10,7 +23,7 @@ npm test
 npm start
 ~~~
 
-Open [the rehearsal console](http://127.0.0.1:4862/releases) and enter **preview**. All three units are simulated. The process binds only to loopback, uses temporary keys and keeps the image and queue in memory. Restarting clears everything. Queue one unit first, then the others. Bedroom cycles between busy and ready. Refresh after two check-ins. The test suite also works without a firmware file.
+Open [the rehearsal console](http://127.0.0.1:4862/releases) and enter **preview**. The bedside NOCTIS (alarms, controls, messages) and four fleet units are simulated. The process binds only to loopback, uses temporary keys and keeps the image and queue in memory. Restarting clears everything. Queue one unit first, then the others. Bedroom cycles between busy and ready. Refresh after two check-ins. The test suite also works without a firmware file.
 
 ## Set up the live bridge
 

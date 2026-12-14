@@ -423,9 +423,128 @@ diff --git a/cloud/package.json b/cloud/package.json
    "type": "module",
    "scripts": {
 -    "test": "node test/crypto.test.mjs",
-+    "test": "node test/crypto.test.mjs && node test/control.test.mjs && node test/fleet.test.mjs",
++    "test": "node test/crypto.test.mjs && node test/control.test.mjs && node test/fleet.test.mjs && node test/console.test.mjs",
      "dev": "wrangler dev",
      "deploy": "wrangler deploy"
+@@ -17,2 +17,3 @@
+   }
+ }
++
+diff --git a/cloud/src/console.js b/cloud/src/console.js
+new file mode 100644
+--- /dev/null
++++ b/cloud/src/console.js
+@@ -0,0 +1,110 @@
++import { randomHex, sha256hex } from "./crypto.js";
++import { nowText } from "./time.js";
++
++// The control center API: one signed-in page for the bridge, the phones, the bedside NOCTIS and its updates.
++// It reuses the bridge's own owner operations (the same ones the iPhone app drives), so a change made here is
++// checked, confirmed by the board and visible in the app. It never touches the voice assistant (Xiaozhi).
++const CHANNEL = "web-console";
++const PHASES = ["Awake", "Listening", "Thinking", "Speaking", "Alarm ringing", "Asleep", "Morning briefing", "Tracking sleep"];
++const KEYS = new Set(["volume", "brightness", "display", "style", "briefing", "hop"]);
++const reply = (data, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const digest = (text) => sha256hex(String(text));
++
++async function signedIn(bridge, request, url) {
++  const token = String(bridge.env.RELEASE_TOKEN || "").trim();
++  const secure = url.protocol === "https:" || ["localhost", "127.0.0.1"].includes(url.hostname);
++  if (!token || !secure) return false;
++  const given = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
++  return (await digest(given)) === (await digest(token));
++}
++
++// Too many wrong tokens in a row lock the page for a minute.
++function throttled(bridge) {
++  const now = Date.now();
++  bridge.consoleFails = (bridge.consoleFails || []).filter((t) => t > now - 60000);
++  return bridge.consoleFails.length >= 10;
++}
++
++async function snapshot(bridge, board) {
++  try { await Promise.race([bridge.boardSnapshot(CHANNEL, board), sleep(8000)]); } catch { /* the board's age says which */ }
++  const seen = bridge.snap.get(board.name);
++  return seen ? { at: seen[0], state: seen[1] } : null;
++}
++
++function deviceView(bridge, board, seen) {
++  if (!seen) return { name: board.display_name || board.name, online: false, heard: null };
++  const s = seen.state, pulse = bridge.pulse;
++  const live = pulse && pulse.board === board.name && Date.now() - pulse.ts < 110000;
++  const phase = live ? pulse.mode : Number.isInteger(s.mode) ? s.mode : null;
++  const out = { name: board.display_name || board.name, online: Date.now() - seen.at < 120000, heard: seen.at,
++    phase, phaseLabel: PHASES[phase] || "Awake", zone: board.timezone };
++  for (const k of ["build", "firmware", "uptime", "rssi", "volume", "brightness", "display", "style", "briefing",
++    "birthday", "occasion", "revision", "alarms", "note", "noteAt", "night", "tracking"]) if (k in s) out[k] = s[k];
++  if (live && Number.isInteger(pulse.progress)) out.progress = pulse.progress;
++  return out;
++}
++
++async function services(bridge, board) {
++  try {
++    const st = await Promise.race([bridge.appState(board), sleep(5000).then(() => null)]);
++    if (!st) return { checked: false };
++    return { checked: true, assistant: !!st.assistant, calendar: !!st.calendar?.linked, gmail: !!st.gmail?.linked,
++      personality: st.settings?.personality || "", voice: st.settings?.voice || "" };
++  } catch { return { checked: false }; }
++}
++
++async function overview(bridge, board) {
++  const owner = bridge.bedside && bridge.bedside.owner;
++  const [seen, svc] = await Promise.all([snapshot(bridge, board), services(bridge, board)]);
++  const phones = [];
++  for (const [channel, link] of Object.entries(bridge.st.links || {}))
++    phones.push({ linked: link.linked, owner: !!owner && (await sha256hex(channel)) === owner });
++  const log = (bridge.lines || []).slice(-40).filter((l) => !/email|google|voice change|owner record/i.test(l));
++  return { now: nowText(board.timezone), device: deviceView(bridge, board, seen), services: svc, phones,
++    bridge: { assistant: !!bridge.agentUp(board.name), phoneSeen: bridge.phoneSeen || null, topics: bridge.relay?.topics?.size ?? 0 },
++    log };
++}
++
++async function run(bridge, board, op, args) {
++  try {
++    const result = await bridge.bedRequest(true, CHANNEL, randomHex(12), op, args, board.timezone);
++    bridge.snap.set(board.name, [Date.now(), result]);
++    bridge.log(`[${board.name}] web console: ${op}${args.key ? " " + args.key : ""}`);
++    return reply({ ok: true, device: deviceView(bridge, board, { at: Date.now(), state: result }) });
++  } catch (e) {
++    return reply({ error: String(e.message || "That didn't work.").slice(0, 200) }, 502);
++  }
++}
++
++export async function consoleRoute(bridge, request, url) {
++  if (throttled(bridge)) return reply({ error: "Too many wrong tokens. Wait a minute." }, 429);
++  if (!(await signedIn(bridge, request, url))) {
++    (bridge.consoleFails = bridge.consoleFails || []).push(Date.now());
++    return reply({ error: "Sign in with the release token." }, 401);
++  }
++  const op = url.pathname.replace(/^\/admin\/console\//, "");
++  const bed = bridge.bedside, board = bed && bridge.byName.get(bed.board);
++  if (!board) return reply({ error: "No bedside NOCTIS is linked to this bridge yet." }, 409);
++  if (op === "overview" && request.method === "GET") return reply(await overview(bridge, board));
++  if (request.method !== "POST") return reply({}, 405);
++  if (+request.headers.get("content-length") > 8000) return reply({ error: "Request too large." }, 413);
++  let body;
++  try { body = await request.json(); } catch { return reply({ error: "Invalid request." }, 400); }
++  if (!body || typeof body !== "object") return reply({ error: "Invalid request." }, 400);
++
++  if (op === "refresh") return run(bridge, board, "read", {});
++  if (op === "device") {
++    if (!KEYS.has(body.key)) return reply({ error: "Unknown control." }, 400);
++    return run(bridge, board, "control", { key: body.key, value: body.key === "hop" ? 1 : body.value });
++  }
++  if (op === "alarms") {
++    if (!Array.isArray(body.list) || !Number.isInteger(body.revision)) return reply({ error: "Refresh the alarms before saving." }, 400);
++    return run(bridge, board, "alarms", { list: body.list, revision: body.revision });
++  }
++  if (op === "note") {
++    const text = typeof body.text === "string" ? body.text.trim() : "";
++    return run(bridge, board, "control", { key: "note", text, at: text ? body.at : 0 });
++  }
++  return reply({}, 404);
++}
 diff --git a/cloud/src/control.js b/cloud/src/control.js
 new file mode 100644
 --- /dev/null
@@ -509,7 +628,7 @@ new file mode 100644
 +}
 +export async function releaseRoute(bridge, request, url) {
 +  const path=url.pathname;
-+  if (path==="/releases") return new Response(consolePage,{headers:{"content-type":"text/html; charset=utf-8",
++  if (path==="/releases" || path==="/console") return new Response(consolePage,{headers:{"content-type":"text/html; charset=utf-8",
 +    "cache-control":"no-store","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 +  const store=bridge.store;
 +  if (path.startsWith("/fleet/image/")) {
@@ -528,7 +647,7 @@ new file mode 100644
 +    return new Response(bytes,{headers:{"content-type":"application/octet-stream","cache-control":"private,no-store"}});
 +  }
 +  const check=path.startsWith("/fleet/check/");
-+  const token=bridge.env.RELEASE_TOKEN;
++  const token=String(bridge.env.RELEASE_TOKEN || "").trim();
 +  if (!check && (!token || request.headers.get("authorization")!=="Bearer "+token || url.protocol!=="https:" && !["localhost","127.0.0.1"].includes(url.hostname)))
 +    return response({error:"Sign in with the release token."},401);
 +  const roster=members(bridge);
@@ -681,27 +800,33 @@ new file mode 100644
 diff --git a/cloud/src/index.js b/cloud/src/index.js
 --- a/cloud/src/index.js
 +++ b/cloud/src/index.js
-@@ -6,4 +6,6 @@
+@@ -6,4 +6,7 @@
  // Everything runs in one Durable Object ("noctis"); a cron trigger wakes it every minute should it ever be evicted.
  import { Relay, json } from "./relay.js";
 +import { fleet, ownerRelease, fleetProgress } from "./fleet.js";
++import { consoleRoute } from "./console.js";
 +import { controlCommand, releaseFor } from "./control.js";
  import * as C from "./crypto.js";
  import * as T from "./time.js";
-@@ -97,4 +99,6 @@
+@@ -97,4 +100,7 @@
      await this.ready;
      const url = new URL(request.url);
-+    if (url.pathname === "/releases" || url.pathname.startsWith("/fleet/") || url.pathname.startsWith("/admin/releases"))
++    if (url.pathname === "/releases" || url.pathname === "/console" || url.pathname.startsWith("/fleet/") || url.pathname.startsWith("/admin/releases"))
 +      return fleet(this,request,url);
++    if (url.pathname.startsWith("/admin/console/")) return consoleRoute(this,request,url);
      this.wake();
      if (url.pathname === "/_tick" || url.pathname === "/") {
-@@ -498,4 +502,5 @@
+@@ -498,4 +504,5 @@
      const m = /^noctis-app-([0-9a-f]{32})-up$/.exec(topic);
      if (m) return this.appMessage(m[1], topic, msg);
 +    if (topic.endsWith("-out")) fleetProgress(this,topic,msg.message).catch(()=>{});
      if (this.bedside && topic === this.bedside.topic + "-out") return this.bedReply(topic, msg);
      for (const b of this.boards) {
-@@ -653,10 +658,38 @@
+@@ -650,13 +657,42 @@
+     const tz = board.timezone;
+     this.log(`[${board.name}] app: ${op}`);
++    this.phoneSeen = Date.now();
+     try {
        const out = {};
        const owner = await this.isOwner(channel, board.name);
 -      if (["alarms", "wake", "start", "finish"].includes(op)) {
@@ -744,21 +869,21 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +        }
        } else if (op === "hello") {
          const who = req.who || {};
-@@ -725,5 +758,5 @@
+@@ -725,5 +761,5 @@
          throw new Error(`Unknown request ${op}.`);
        }
 -      if (owner && out.state && op !== "alarms") Object.assign(out.state, await this.boardSnapshot(channel, board));
 +      if (owner && out.state && op !== "alarms" && op !== "control") Object.assign(out.state, await this.boardSnapshot(channel, board));
        return { re: rid, ok: true, ...out };
      } catch (e) {
-@@ -777,5 +810,5 @@
+@@ -777,5 +813,5 @@
      else if (Date.now() - seen[0] > BOARD_FRESH_MS && !this.refreshing.has(name)) refresh();
      if (!seen) return { boardOffline: true };
 -    const out = { ...seen[1] };
 +    const out = { ...seen[1], confirmed: Math.floor(seen[0] / 1000) };
      if (Date.now() - seen[0] > BOARD_OFFLINE_MS) out.boardOffline = true;
      return out;
-@@ -817,4 +850,14 @@
+@@ -817,4 +853,14 @@
      this.rows(items);
      const state = { alarms: items, revision: reply.rev, boardZone: zone, bedside: true };
 +    state.confirmed = Math.floor(Date.now() / 1000);
@@ -773,14 +898,14 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +    }
      if (reply.night) Object.assign(state, { night: T.utcFromWall(reply.night, zone), tracking: reply.active });
      return state;
-@@ -842,4 +885,6 @@
+@@ -842,4 +888,6 @@
          if (!Number.isInteger(rev)) throw new Error("Refresh alarms before saving.");
          Object.assign(cmd, { rows: this.rows(args.list), rev });
 +      } else if (op === "control") {
 +        Object.assign(cmd, controlCommand(args, zone, releaseFor(this.env,this.bedside.board)));
        } else if (op === "wake") {
          if (args.why !== "light" || !/^[a-zA-Z0-9_-]{1,32}$/.test(String(args.id || ""))) throw new Error("Invalid wake request.");
-@@ -850,13 +895,19 @@
+@@ -850,13 +898,19 @@
          if (!Number.isInteger(args.start)) throw new Error("Choose a night.");
          cmd.start = T.wallSeconds(zone, args.start * 1000);
 -      } else if (op !== "read") {
@@ -802,7 +927,7 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +        return {chat:result.chat.slice(-1400)};
        }
        if ("start" in result) {
-@@ -892,9 +943,14 @@
+@@ -892,9 +946,14 @@
 
    async bedReply(dn, msg) {
 -    if (!this.bedWait) return;
@@ -822,40 +947,84 @@ diff --git a/cloud/src/release-page.js b/cloud/src/release-page.js
 new file mode 100644
 --- /dev/null
 +++ b/cloud/src/release-page.js
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,249 @@
 +export const consolePage = String.raw`<!doctype html>
 +<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-+<title>NOCTIS · Releases</title>
++<title>NOCTIS · Control center</title>
 +<style>
-+*{box-sizing:border-box}body{margin:0;color:#f5f6fb;background:#10131c;font:16px/1.5 system-ui,sans-serif;--muted:#b2b9cd;--line:#313748;--sun:#ffbf7e}
++*{box-sizing:border-box}body{margin:0;color:#f5f6fb;background:#10131c;font:16px/1.5 system-ui,sans-serif;--muted:#b2b9cd;--line:#313748;--sun:#ffbf7e;--ok:#8fe0a8;--bad:#ff9d94}
 +main,header{width:min(1080px,91vw);margin:auto}header,.row,.actions{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-+header{height:86px;border-bottom:1px solid var(--line)}header strong{letter-spacing:.18em;font-size:15px;display:flex;align-items:center;gap:16px}
++header{min-height:86px;border-bottom:1px solid var(--line);padding:10px 0}header strong{letter-spacing:.18em;font-size:15px;display:flex;align-items:center;gap:16px}
 +i{display:inline-block;width:11px;height:20px;border-radius:8px;background:currentColor;box-shadow:17px 0 currentColor;margin-right:18px}
-+h1,h2,p{margin:0}h1{font-size:clamp(34px,5vw,58px);letter-spacing:-.05em;line-height:1.04;font-weight:600}h2{font-size:21px;letter-spacing:-.03em}
-+p,small,time,label{color:var(--muted)}small,th{font:500 13px/1.5 ui-monospace,monospace;letter-spacing:.03em}
-+button,input,textarea{font:inherit;color:inherit;border:1px solid #444d61;background:#202635;border-radius:12px;padding:11px 16px}button{cursor:pointer;font-weight:600}
++h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,5vw,58px);letter-spacing:-.05em;line-height:1.04;font-weight:600}h2{font-size:21px;letter-spacing:-.03em}h3{font-size:16px}
++p,small,time,label,dt{color:var(--muted)}small,th{font:500 13px/1.5 ui-monospace,monospace;letter-spacing:.03em}
++button,input,textarea,select{font:inherit;color:inherit;border:1px solid #444d61;background:#202635;border-radius:12px;padding:11px 16px}button{cursor:pointer;font-weight:600}
 +button:hover{border-color:var(--sun)}button:disabled{opacity:.5;cursor:default}button.primary{background:var(--sun);color:#281c13;border-color:transparent}
-+input:not([type=checkbox]),textarea{width:100%;margin:7px 0 16px;background:#111621}input[type=checkbox]{width:19px;height:19px;accent-color:var(--sun)}:focus-visible{outline:3px solid #fff;outline-offset:3px}
++input:not([type=checkbox]):not([type=range]),textarea,select{width:100%;margin:7px 0 16px;background:#111621}input[type=checkbox]{width:19px;height:19px;accent-color:var(--sun);margin:0}
++input[type=range]{width:100%;accent-color:var(--sun);margin:10px 0 18px;padding:0;border:0;background:none}:focus-visible{outline:3px solid #fff;outline-offset:3px}
 +section{margin:32px 0}.sky{background:radial-gradient(ellipse at 87% 132%,#db895e 0%,#624046 23%,transparent 56%),linear-gradient(125deg,#1b2036,#272f55);padding:clamp(23px,4vw,48px);border-radius:26px;overflow:hidden;position:relative}
-+.sky small{color:#ffcca0}.sky h1{margin:12px 0}.sky p{color:#d8dced;max-width:52ch}.sky .row{margin-top:32px}.sky i{position:absolute;right:13%;top:20%;width:30px;height:50px;box-shadow:51px 0 currentColor,0 0 60px #fff3;transform:rotate(5deg)}
++.sky small{color:#ffcca0}.sky h1{margin:12px 0}.sky p{color:#d8dced;max-width:56ch}.sky .row{margin-top:32px}.sky i{position:absolute;right:13%;top:20%;width:30px;height:50px;box-shadow:51px 0 currentColor,0 0 60px #fff3;transform:rotate(5deg)}
 +#login{max-width:475px;margin:9vh auto}#login h1{font-size:37px}#login p{margin-bottom:20px}
++nav{display:flex;gap:6px;flex-wrap:wrap}nav button{border-color:transparent;background:none;color:var(--muted);padding:9px 15px}nav button[aria-current=page]{background:#202635;color:#fff;border-color:#444d61}
++.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;margin:26px 0}.card{border:1px solid var(--line);border-radius:20px;padding:22px;background:#151a27;min-width:0}.card h2{margin-bottom:12px}.card.wide{grid-column:1/-1}
++dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 18px}dd{margin:0;text-align:right;overflow-wrap:anywhere}dt{white-space:nowrap}
++.good{color:var(--ok)}.warn{color:var(--bad)}output{float:right;color:#fff}pre{margin:0;max-height:260px;overflow:auto;font:12px/1.55 ui-monospace,monospace;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
++.alarm{display:grid;grid-template-columns:auto auto 1fr;gap:10px 18px;align-items:center;margin:0 0 14px}.alarm input[type=time]{width:auto;margin:0}.alarm select{width:auto;margin:0;padding:9px 12px}
++.days{display:flex;gap:5px;flex-wrap:wrap}.days button{width:40px;height:40px;padding:0;border-radius:50%}.days button[aria-pressed=true]{background:var(--sun);color:#281c13;border-color:transparent}
++.opts{display:flex;gap:10px;flex-wrap:wrap;grid-column:1/-1;align-items:center}.opts label{display:flex;gap:8px;align-items:center}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 +.actions{justify-content:flex-start}.table{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:left;padding:17px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
 +td:first-child{width:36px}td small{display:block;color:var(--muted)}progress{accent-color:var(--sun);width:105px}dialog{border:1px solid var(--line);border-radius:24px;color:inherit;background:#191e2c;padding:28px;width:min(460px,92vw)}dialog::backdrop{background:#050811c9}
-+dialog p{margin:12px 0 20px}#notice{color:#ffcf9f;min-height:24px;overflow-wrap:anywhere}#build{display:block;margin-top:16px}#notes{white-space:pre-wrap;overflow-wrap:anywhere}
-+[hidden]{display:none!important}@media(max-width:720px){.sky i{display:none}.sky .row{margin-top:20px}header{height:72px}button{font-size:14px}.actions{gap:7px}td,th{padding:14px 6px}}
++dialog p{margin:12px 0 20px}#notice{color:#ffcf9f;min-height:24px;overflow-wrap:anywhere;position:sticky;bottom:0;background:#10131cf0;padding:8px 0}#build{display:block;margin-top:16px}#notes{white-space:pre-wrap;overflow-wrap:anywhere}
++[hidden]{display:none!important}@media(max-width:720px){.sky i{display:none}.sky .row{margin-top:20px}button{font-size:14px}.actions{gap:7px}td,th{padding:14px 6px}.alarm{grid-template-columns:1fr}}
 +</style>
-+<header><strong><i></i>NOCTIS</strong><small>OS releases</small><button id="logout" hidden>Lock</button></header>
++<header><strong><i></i>NOCTIS</strong>
++<nav id="tabs" aria-label="Sections" hidden><button data-tab="home">Home</button><button data-tab="alarms">Alarms</button><button data-tab="controls">Controls</button><button data-tab="updates">Updates</button></nav>
++<button id="logout" hidden>Lock</button></header>
 +<main>
-+<section id="login" class="sky"><h1>Release console</h1><p>Manage updates for enrolled bedside devices.</p>
-+<form id="auth"><label>Release token<input id="token" type="password" autocomplete="off" required></label><button class="primary">Unlock console</button></form></section>
++<section id="login" class="sky"><h1>Control center</h1><p>Your NOCTIS, its phones and its updates, in one place.</p>
++<form id="auth"><label>Release token<input id="token" type="password" autocomplete="off" required></label><button class="primary">Unlock</button></form></section>
 +<div id="dash" hidden>
++
++<div id="p-home">
++<section class="sky"><i></i><small id="hs">NOCTIS</small><h1 id="ht">Checking in…</h1><p id="hp"></p>
++<div class="row"><span id="ha"></span><div class="actions"><button id="syncnow" class="primary">Check in now</button></div></div></section>
++<div class="grid" id="cards"></div>
++</div>
++
++<div id="p-alarms" hidden>
++<div class="row" style="margin-top:28px"><h2>Alarms on the bedside NOCTIS</h2><small id="arev"></small></div>
++<p style="margin:8px 0 22px">Changes go to the device and are confirmed by it, exactly like the iPhone app. If the phone changed an alarm first, you will be asked to refresh.</p>
++<div id="alist"></div>
++<div class="actions"><button id="aadd">Add alarm</button><button id="asave" class="primary">Save to NOCTIS</button><button id="adiscard">Discard changes</button></div>
++</div>
++
++<div id="p-controls" hidden>
++<div class="grid">
++<div class="card"><h2>Sound and light</h2>
++<label for="vol">Volume <output id="volo"></output></label><input type="range" id="vol" min="0" max="100">
++<label for="bri">Brightness <output id="brio"></output></label><input type="range" id="bri" min="5" max="100">
++<label for="disp">Night display</label><select id="disp"><option value="0">Eyes</option><option value="1">Dim clock</option><option value="2">Dark</option></select></div>
++<div class="card"><h2>Character</h2>
++<label for="style">Face style</label><select id="style"></select>
++<label for="brief">Morning briefing</label><select id="brief"><option value="0">Full</option><option value="1">Brief</option><option value="2">Calendar only</option></select>
++<button id="hop">Make NOCTIS hop</button></div>
++<div class="card wide"><h2>Message for the bedside</h2><p>NOCTIS shows and reads it at the time you choose. Leave it empty and send to clear a waiting message.</p>
++<form id="noteform"><label for="notet">Message (up to 72 characters)</label><input id="notet" maxlength="72" autocomplete="off">
++<label for="notea">Deliver at <span id="zone"></span></label><input id="notea" type="datetime-local">
++<div class="actions"><button class="primary">Schedule message</button><button type="button" id="noteclear">Clear waiting message</button></div></form></div>
++</div></div>
++
++<div id="p-updates" hidden>
 +<section class="sky"><i></i><small id="status">NOCTIS OS</small><h1 id="version"></h1><p id="notes"></p><small id="build"></small>
 +<div class="row"><button id="upload" class="primary">Upload OS</button><div class="actions"><span id="totals"></span><button id="pause">Pause rollout</button></div></div></section>
 +<div class="row"><h2>Bedside devices</h2><button id="reload">Refresh</button></div>
 +<section class="table"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select eligible devices"></th><th>Device</th><th>Last contact</th><th>Installed build</th><th>Rollout</th></tr></thead><tbody id="devices"></tbody></table>
 +<p id="empty">The first device will appear here after enrollment.</p></section>
 +<div class="actions"><button id="queue" class="primary">Queue selected</button><button id="cancel">Cancel queued</button><button id="everyone">Queue all eligible</button></div>
-+<section><p>Devices wait during sleep, during snooze, within an hour of an alarm and while a night still needs to sync. A pause prevents new downloads. Installs already in progress finish normally.</p></section></div>
++<section><p>Devices wait during sleep, during snooze, within an hour of an alarm and while a night still needs to sync. A pause prevents new downloads. Installs already in progress finish normally.</p></section>
++</div>
++
++</div>
 +<p role="status" id="notice"></p>
 +<dialog id="modal"><form id="fileform"><h2>Stage a release</h2><p>Choose the 4B fleet app binary. Staging never starts an update.</p>
 +<label>Application image<input type="file" id="file" accept=".bin" required></label>
@@ -864,12 +1033,118 @@ new file mode 100644
 +</main>
 +<script>
 +const $=id=>document.getElementById(id), chosen=new Set();
-+let token="",state={},timer,busy=false;
-+async function api(path="",body,headers={}){
-+ const res=await fetch("/admin/releases"+path,{method:body?"POST":"GET",headers:{authorization:"Bearer "+token,...headers},body});
-+ const data=await res.json(); if(!res.ok)throw Error(data.error||"Request failed");return data;
++const STYLES=["Original","Playful","Sleepy","Curious","Minimal","Energetic"],DISPLAYS=["Eyes","Dim clock","Dark"],BRIEFS=["Full","Brief","Calendar only"],
++ TONES=["Chimes","Birds","Rain","Waves"],LIGHTS=[0,5,10,20],WINDOWS=[0,10,20,30,45],DAYS=["M","T","W","T","F","S","S"],
++ DAYN=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
++let token="",ov=null,state={devices:[],latest:null,paused:false},timer,busy=false,tab="home",draft=null,draftRev=null,dirty=false;
++function el(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==="class")e.className=v;else if(k.startsWith("on"))e[k]=v;else if(v===true)e.setAttribute(k,"");else if(v!==false&&v!=null)e.setAttribute(k,v)}e.append(...kids.flat().filter(x=>x!=null&&x!==false));return e}
++async function call(url,body,headers={}){
++ const res=await fetch(url,{method:body===undefined?"GET":"POST",headers:{authorization:"Bearer "+token,...headers},body});
++ let data={};try{data=await res.json()}catch(e){}
++ if(!res.ok)throw Error(data.error||"Request failed ("+res.status+")");return data;
 +}
-+function render(){
++const con=(p,b)=>call("/admin/console/"+p,b===undefined?undefined:JSON.stringify(b));
++const rel=(p,b,h)=>call("/admin/releases"+(p||""),b||undefined,h);
++const note=t=>{$("notice").textContent=t};
++function ago(t){if(!t)return"never";const s=Math.max(0,Math.round((Date.now()-t)/1000));if(s<60)return s+" s ago";if(s<3600)return Math.round(s/60)+" min ago";if(s<86400)return Math.round(s/3600)+" h ago";return Math.round(s/86400)+" d ago"}
++function dur(sec){const h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;return h>=24?Math.floor(h/24)+"d "+h%24+"h":h+"h "+m+"m"}
++function when(v){const n=Number(v),t=new Date(!isNaN(n)&&n<1e11?n*1000:isNaN(n)?v:n);return isNaN(t)?String(v):t.toLocaleDateString()}
++function daysText(a){if(a.date)return"Once on "+a.date.slice(0,4)+"-"+a.date.slice(4,6)+"-"+a.date.slice(6);const d=a.days||[];if(!d.length)return"Once";if(d.length===7)return"Every day";
++ if(d.join()==="1,2,3,4,5")return"Weekdays";if(d.join()==="6,7")return"Weekend";return d.map(n=>DAYN[n-1].slice(0,3)).join(" ")}
++function card(title,rows,extra){return el("div",{class:"card"},el("h2",{},title),el("dl",{},rows.filter(Boolean).flatMap(([k,v,c])=>[el("dt",{},k),el("dd",{class:c||""},v)])),extra)}
++const yes=(v,a="Connected",b="Not connected")=>v?[a,"good"]:[b,"warn"];
++
++function showTab(name){
++ tab=name;for(const t of["home","alarms","controls","updates"])$("p-"+t).hidden=t!==name;
++ for(const b of $("tabs").querySelectorAll("button"))b.dataset.tab===name?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
++ history.replaceState(null,"","#"+name);
++}
++function renderHome(){
++ const d=ov&&ov.device;
++ if(!d){$("hs").textContent="NOCTIS";$("ht").textContent="No bedside NOCTIS yet";$("hp").textContent=ovError||"Link a phone to a NOCTIS first.";$("ha").textContent="";$("cards").replaceChildren();renderPhonesOnly();return}
++ $("hs").textContent=!d.heard?"NOT HEARD YET":d.online?"● ONLINE":"○ OFFLINE";
++ $("ht").textContent=d.online?d.phaseLabel:d.heard?"Not answering":"Waiting for NOCTIS";
++ $("hp").textContent=d.heard?["Heard "+ago(d.heard),Number.isInteger(d.rssi)&&d.rssi?d.rssi+" dBm Wi-Fi":"",d.uptime?"up "+dur(d.uptime):"",ov.now].filter(Boolean).join("  ·  "):"The bridge has not received an answer from the device yet.";
++ const on=(d.alarms||[]).filter(a=>a.on).sort((a,b)=>a.time<b.time?-1:1);
++ $("ha").textContent=on.length?on.length+" alarm"+(on.length>1?"s":"")+" on  ·  first at "+on[0].time+"  ·  "+daysText(on[0]):"No alarms are on";
++ const s=ov.services||{},b=ov.bridge||{};
++ const cards=[
++  card("Device",[["Firmware",d.firmware||"—"],["Build",d.build?d.build.slice(0,12):"—"],["Volume",Number.isInteger(d.volume)?d.volume+"%":"—"],["Brightness",Number.isInteger(d.brightness)?d.brightness+"%":"—"],
++   ["Night display",DISPLAYS[d.display]||"—"],["Face",STYLES[d.style]||"—"],["Briefing",BRIEFS[d.briefing]||"—"],["Sleep tracking",d.tracking?"On":"Off"],
++   d.note?["Waiting message",d.note]:null]),
++  card("Connections",[["Bridge","Running","good"],["Voice assistant",...yes(b.assistant)],
++   s.checked?["Calendar",...yes(s.calendar,"Linked","Not linked")]:null,s.checked?["Gmail",...yes(s.gmail,"Linked","Not linked")]:null,
++   s.personality?["Personality",s.personality]:null,s.voice?["Voice",s.voice]:null]),
++  card("Phones and Watch",(ov.phones||[]).length?[...ov.phones.map((p,i)=>[p.owner?"Owner phone":"Phone "+(i+1),"linked "+when(p.linked)]),["Last phone activity",ago(b.phoneSeen)],
++   ["Apple Watch","syncs through the phone"]]:[["Phones","None linked","warn"]]),
++  card("OS updates",[["Staged build",state.latest?"OS "+state.latest.version:"None"],["Installed",state.devices.filter(x=>x.state==="installed").length+" of "+state.devices.length],
++   ["Rollout",state.paused?"Paused":"Active"]],el("div",{class:"chips"},el("button",{onclick:()=>showTab("updates")},"Open updates"))),
++  el("div",{class:"card wide"},el("h2",{},"Recent activity"),el("pre",{},(ov.log||[]).slice(-14).join("\n")||"Nothing yet."))
++ ];
++ $("cards").replaceChildren(...cards);
++}
++let ovError="";
++function renderPhonesOnly(){}
++function setIf(id,v){const e=$(id);if(document.activeElement!==e&&v!==undefined&&v!==null)e.value=v}
++function renderControls(){
++ const d=ov&&ov.device;if(!d||!d.heard)return;
++ setIf("vol",d.volume);setIf("bri",d.brightness);setIf("disp",d.display);setIf("style",d.style);setIf("brief",d.briefing);
++ $("volo").textContent=Number.isInteger(d.volume)?d.volume+"%":"";$("brio").textContent=Number.isInteger(d.brightness)?d.brightness+"%":"";
++ $("zone").textContent=d.zone?"(browser time; the device is in "+d.zone+")":"";
++ for(const id of["vol","bri","disp","style","brief","hop"])$(id).disabled=!d.online||!Number.isInteger(d.volume);
++}
++function copyAlarms(){const d=ov&&ov.device;if(!d||!d.alarms||dirty)return;draft=d.alarms.map(a=>({...a,days:[...(a.days||[])]}));draftRev=d.revision;renderAlarms()}
++function renderAlarms(){
++ const box=$("alist");if(!draft){box.replaceChildren(el("p",{},"No alarm list from NOCTIS yet. Use Check in now on the Home tab."));return}
++ $("arev").textContent="Revision "+draftRev+(dirty?"  ·  unsaved changes":"");
++ box.replaceChildren(...draft.map((a,i)=>el("div",{class:"card alarm"},
++  el("input",{type:"time",value:a.time,"aria-label":"Alarm time",onchange:e=>{a.time=e.target.value;edit()}}),
++  el("label",{},el("input",{type:"checkbox",checked:!!a.on,onchange:e=>{a.on=e.target.checked;edit()}})," On"),
++  el("div",{class:"days"},DAYS.map((n,k)=>el("button",{type:"button","aria-pressed":String(a.days.includes(k+1)),"aria-label":DAYN[k],disabled:!!a.date,onclick:()=>{const at=a.days.indexOf(k+1);at<0?a.days.push(k+1):a.days.splice(at,1);a.days.sort();edit()}},n))),
++  el("div",{class:"opts"},
++   el("label",{},"Wake window",pick(WINDOWS,a.window,v=>v?v+" min":"Exact",v=>{a.window=+v;edit()})),
++   el("label",{},"Sound",pick(TONES.map((_,n)=>n),a.tone,v=>TONES[v],v=>{a.tone=v===""?undefined:+v;edit()},true)),
++   el("label",{},"Sunrise glow",pick(LIGHTS,a.light,v=>v?v+" min":"Off",v=>{a.light=v===""?undefined:+v;edit()},true)),
++   el("span",{},daysText(a)+(a.omit?"  ·  skipping one day":"")),
++   el("button",{type:"button",onclick:()=>{draft.splice(i,1);edit()}},"Delete")))));
++}
++function pick(values,current,label,change,blank){
++ const s=el("select",{onchange:e=>change(e.target.value)});s.style.margin="0";
++ if(blank||current===undefined)s.append(el("option",{value:""},"Default"));
++ for(const v of values)s.append(el("option",{value:v,selected:v===current},label(v)));
++ return s;
++}
++function edit(){dirty=true;renderAlarms()}
++$("aadd").onclick=()=>{if(!draft)return;if(draft.length>=8)return note("NOCTIS holds up to eight alarms.");draft.push({id:"w"+Math.random().toString(36).slice(2,10),time:"07:30",days:[1,2,3,4,5],window:20,on:true,tone:0,light:10});edit()};
++$("adiscard").onclick=()=>{dirty=false;copyAlarms();note("Changes discarded.")};
++$("asave").onclick=async()=>{
++ if(!draft||!dirty)return note("Nothing to save.");if(busy)return;busy=true;$("asave").disabled=true;note("Saving to NOCTIS…");
++ try{
++  const list=draft.map(a=>{const r={id:a.id,time:a.time,days:a.date?[]:a.days,window:a.window,on:!!a.on};if(a.tone!==undefined)r.tone=a.tone;if(a.light!==undefined)r.light=a.light;return r});
++  const r=await con("alarms",{list,revision:draftRev});ov.device=r.device;dirty=false;copyAlarms();renderHome();note("Saved. NOCTIS confirmed the alarms.");
++ }catch(e){note(e.message)}finally{busy=false;$("asave").disabled=false}
++};
++async function send(key,value,msg){
++ if(busy)return;busy=true;note("Sending to NOCTIS…");
++ try{const r=await con("device",{key,value});ov.device=r.device;renderHome();renderControls();note(msg||"NOCTIS confirmed.")}
++ catch(e){note(e.message);renderControls()}finally{busy=false}
++}
++$("vol").onchange=e=>send("volume",+e.target.value,"Volume set.");$("bri").onchange=e=>send("brightness",+e.target.value,"Brightness set.");
++$("vol").oninput=e=>$("volo").textContent=e.target.value+"%";$("bri").oninput=e=>$("brio").textContent=e.target.value+"%";
++$("disp").onchange=e=>send("display",+e.target.value,"Night display changed.");$("style").onchange=e=>send("style",+e.target.value,"Face style changed.");
++$("brief").onchange=e=>send("briefing",+e.target.value,"Briefing changed.");$("hop").onclick=()=>send("hop",1,"NOCTIS hopped.");
++$("style").replaceChildren(...STYLES.map((n,i)=>el("option",{value:i},n)));
++$("noteform").onsubmit=async e=>{
++ e.preventDefault();if(busy)return;const text=$("notet").value.trim(),at=Math.floor(new Date($("notea").value).getTime()/1000);
++ if(!text)return note("Type a message first, or use Clear.");if(!at)return note("Choose when NOCTIS should deliver it.");
++ busy=true;try{const r=await con("note",{text,at});ov.device=r.device;$("notet").value="";renderHome();note("Message scheduled.")}catch(err){note(err.message)}finally{busy=false}
++};
++$("noteclear").onclick=async()=>{if(busy)return;busy=true;try{const r=await con("note",{text:""});ov.device=r.device;renderHome();note("Waiting message cleared.")}catch(err){note(err.message)}finally{busy=false}};
++$("syncnow").onclick=async()=>{if(busy)return;busy=true;$("syncnow").disabled=true;note("Asking NOCTIS…");
++ try{const r=await con("refresh",{});ov.device=r.device;renderAll();note("NOCTIS answered.")}catch(e){note(e.message)}finally{busy=false;$("syncnow").disabled=false}};
++
++/* ---------- updates (the release queue) ---------- */
++function renderUpdates(){
 + const {devices,latest,paused}=state;
 + $("version").textContent=latest?"OS "+latest.version:"Ready for your first build";
 + $("status").textContent=paused?"ROLLOUT PAUSED":"NOCTIS OS   /   4B";
@@ -895,21 +1170,142 @@ new file mode 100644
 + $("everyone").disabled=!state.latest||!available.length;$("all").checked=available.length>0&&available.every(d=>chosen.has(d.name));
 + $("queue").disabled=$("cancel").disabled=!chosen.size;$("queue").textContent="Queue selected ("+chosen.size+")";
 +}
-+async function refresh(){if(!token||busy)return;try{const data=await api();if(!token)return;state=data;$("login").hidden=true;$("dash").hidden=$("logout").hidden=false;render()}catch(e){$("notice").textContent=e.message}}
-+$("auth").onsubmit=async e=>{e.preventDefault();token=$("token").value.trim();$("token").value="";$("notice").textContent="";await refresh();clearInterval(timer);if($("login").hidden)timer=setInterval(refresh,15000)};
++function renderAll(){renderHome();renderControls();copyAlarms();renderUpdates()}
++async function refresh(){
++ if(!token||busy)return;
++ const [o,r]=await Promise.allSettled([con("overview"),rel("")]);
++ if(!token)return;
++ const bad=[o,r].find(x=>x.status==="rejected"&&/Sign in|Too many/.test(x.reason.message));
++ if(bad){note(bad.reason.message);token="";return}
++ if(r.status==="fulfilled")state=r.value;
++ if(o.status==="fulfilled"){ov=o.value;ovError=""}else{ov=null;ovError=o.reason.message}
++ $("login").hidden=true;$("dash").hidden=$("tabs").hidden=$("logout").hidden=false;renderAll();
++}
++$("auth").onsubmit=async e=>{e.preventDefault();token=$("token").value.trim();$("token").value="";note("");await refresh();clearInterval(timer);if($("login").hidden)timer=setInterval(refresh,15000);else note("Wrong token, or the page needs HTTPS.")};
 +$("logout").onclick=()=>location.reload();$("reload").onclick=refresh;
++for(const b of $("tabs").querySelectorAll("button"))b.onclick=()=>showTab(b.dataset.tab);
 +$("upload").onclick=()=>{$("error").textContent="";$("modal").showModal()};$("back").onclick=()=>$("modal").close();
 +$("fileform").onsubmit=async e=>{e.preventDefault();const file=$("file").files[0];busy=true;$("stage").disabled=true;
-+try{if(file.size>0x3f0000)throw Error("Too large for the update slot.");$("error").textContent="Uploading and checking the digest…";await api("/upload",file,{"x-release-notes":encodeURIComponent($("changes").value)});$("modal").close();chosen.clear();$("notice").textContent="Build verified. No devices queued."}
++try{if(file.size>0x3f0000)throw Error("Too large for the update slot.");$("error").textContent="Uploading and checking the digest…";await rel("/upload",file,{"x-release-notes":encodeURIComponent($("changes").value)});$("modal").close();chosen.clear();note("Build verified. No devices queued.")}
 +catch(err){$("error").textContent=err.message}finally{busy=false;$("stage").disabled=false;await refresh()}};
 +$("all").onchange=()=>{for(const box of $("devices").querySelectorAll("input:enabled")){box.checked=$("all").checked;box.onchange()}};
 +async function act(action,all=false){
 + const names=all?state.devices.filter(d=>d.build&&d.build!==state.latest.build&&!["downloading","verifying"].includes(d.state)).map(d=>d.name):Array.from(chosen);
 + if(busy||!confirm(action.toUpperCase()+" · OS "+state.latest.version+" · "+state.latest.build.slice(0,12)+"\n"+(action==="queue"||action==="cancel"?names.join(", "):"Entire rollout")))return;
-+ busy=true;try{const r=await api("/queue",JSON.stringify({action,names,hash:state.latest.hash}));chosen.clear();$("notice").textContent=r.changed===undefined?"Rollout updated.":r.changed+" devices updated in queue."}catch(e){$("notice").textContent=e.message}finally{busy=false;await refresh()}
++ busy=true;try{const r=await rel("/queue",JSON.stringify({action,names,hash:state.latest.hash}));chosen.clear();note(r.changed===undefined?"Rollout updated.":r.changed+" devices updated in queue.")}catch(e){note(e.message)}finally{busy=false;await refresh()}
 +}
 +$("pause").onclick=()=>act(state.paused?"resume":"pause");$("queue").onclick=()=>act("queue");$("everyone").onclick=()=>act("queue",true);$("cancel").onclick=()=>act("cancel");
++showTab(["home","alarms","controls","updates"].includes(location.hash.slice(1))?location.hash.slice(1):"home");
 +</script></html>`;
+diff --git a/cloud/test/console.test.mjs b/cloud/test/console.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/cloud/test/console.test.mjs
+@@ -0,0 +1,104 @@
++import assert from "node:assert/strict";
++import { Bridge3 } from "../src/index.js";
++import { consoleRoute } from "../src/console.js";
++import { consolePage } from "../src/release-page.js";
++import { sha256hex } from "../src/crypto.js";
++
++new Function(consolePage.split("<script>")[1].split("</script>")[0]);   // the page's script must at least parse
++const zone = "Europe/Chisinau", token = "t".repeat(40);
++const board = { name: "test", display_name: "NOCTIS", timezone: zone };
++const seen = new Map(), commands = [];
++const device = { rows: [{ id: "school", h: 7, m: 0, w: 20, d: 62, on: 1, tone: 1, light: 10 }], rev: 5,
++  volume: 40, brightness: 60, display: 0, style: 0, briefing: 0, mode: 0, uptime: 7200, rssi: -58, build: "b".repeat(64), firmware: "1.2.3" };
++const bridge = Object.assign(Object.create(Bridge3.prototype), {
++  env: { RELEASE_TOKEN: token }, bedside: { board: board.name, owner: await sha256hex("paired-phone") },
++  byName: new Map([[board.name, board]]), log() {}, snap: new Map(), refreshing: new Set(), lines: ["2026-12-15T00:00:00 [test] app: alarms", "2026-12-15T00:00:01 email note sent to Mom"],
++  st: { links: { "paired-phone": { linked: 1760000000, board: "test" }, "other-phone": { linked: 1760000100, board: "test" } } },
++  relay: { topics: new Map([["a", 1]]) }, store: { get: k => seen.get(k), put: (k, v) => seen.set(k, v) },
++  agentUp: () => true, phoneSeen: Date.now() - 5000,
++  appState: async () => ({ assistant: true, calendar: { linked: true }, gmail: { linked: false }, settings: { personality: "Calm", voice: "Soft", about: "PRIVATE" }, contacts: [{ name: "Mom" }] }),
++  exchange: async cmd => {
++    commands.push(structuredClone(cmd));
++    if (cmd.op === "alarms") {
++      if (cmd.rev !== device.rev) throw new Error("Alarms changed on NOCTIS. Refresh first.");
++      device.rows = cmd.rows; device.rev++;
++    } else if (cmd.op === "control") {
++      if (cmd.key === "note") { device.note = cmd.text; device.noteAt = cmd.at; }
++      else if (cmd.key !== "hop") device[cmd.key] = cmd.value;
++    }
++    return structuredClone(device);
++  },
++});
++const call = (path, body, auth = token) => consoleRoute(bridge, new Request("https://noctis.example" + path, {
++  method: body === undefined ? "GET" : "POST", body: body === undefined ? undefined : JSON.stringify(body),
++  headers: auth ? { authorization: "Bearer " + auth } : {} }), new URL("https://noctis.example" + path));
++
++// sign-in
++assert.equal((await call("/admin/console/overview", undefined, "wrong")).status, 401);
++assert.equal((await call("/admin/console/overview", undefined, null)).status, 401);
++assert.equal((await consoleRoute(bridge, new Request("http://noctis.example/admin/console/overview", { headers: { authorization: "Bearer " + token } }),
++  new URL("http://noctis.example/admin/console/overview"))).status, 401, "plain HTTP is refused");
++bridge.consoleFails = [];
++console.log("PASS control center sign-in");
++
++// overview: bridge, device, phones, services â€” and nothing private
++const view = await (await call("/admin/console/overview")).json();
++assert.equal(view.device.online, true);
++assert.equal(view.device.volume, 40);
++assert.equal(view.device.rssi, -58);
++assert.equal(view.device.alarms[0].time, "07:00");
++assert.deepEqual(view.device.alarms[0].days, [1, 2, 3, 4, 5]);
++assert.equal(view.services.calendar, true);
++assert.equal(view.services.gmail, false);
++assert.equal(view.bridge.assistant, true);
++assert.deepEqual(view.phones.map(p => p.owner), [true, false]);
++assert.ok(!JSON.stringify(view).includes("PRIVATE") && !JSON.stringify(view).includes("Mom"), "no private data in the overview");
++assert.ok(!JSON.stringify(view).includes("paired-phone"), "no phone secrets in the overview");
++console.log("PASS overview");
++
++// device controls
++let res = await call("/admin/console/device", { key: "volume", value: 80 });
++assert.equal(res.status, 200);
++assert.equal((await res.json()).device.volume, 80);
++assert.equal(commands.at(-1).key, "volume");
++assert.equal((await call("/admin/console/device", { key: "volume", value: 101 })).status, 502);
++assert.equal((await call("/admin/console/device", { key: "update", value: 1 })).status, 400);
++assert.equal((await call("/admin/console/device", { key: "style", value: 3 })).status, 200);
++assert.equal((await call("/admin/console/device", { key: "hop" })).status, 200);
++console.log("PASS device controls");
++
++// alarms: saved with the device's revision, a stale revision is refused, bad rows are refused
++const mine = [{ id: "school", time: "06:45", days: [1, 2, 3, 4, 5], window: 30, on: true, tone: 2, light: 5 },
++  { id: "weekend", time: "09:30", days: [6, 7], window: 0, on: true }];
++res = await call("/admin/console/alarms", { list: mine, revision: 5 });
++assert.equal(res.status, 200);
++const saved = (await res.json()).device;
++assert.equal(saved.alarms.length, 2);
++assert.equal(saved.alarms[0].time, "06:45");
++assert.equal(saved.revision, 6);
++assert.equal((await call("/admin/console/alarms", { list: mine, revision: 5 })).status, 502, "stale revision");
++assert.equal((await call("/admin/console/alarms", { list: [{ ...mine[0], time: "25:00" }], revision: 6 })).status, 502);
++assert.equal((await call("/admin/console/alarms", { list: mine })).status, 400);
++console.log("PASS alarms");
++
++// bedside message
++const at = Math.floor(Date.now() / 1000) + 3600;
++res = await call("/admin/console/note", { text: "Bring the chemistry notebook", at });
++assert.equal(res.status, 200);
++assert.equal((await res.json()).device.note, "Bring the chemistry notebook");
++assert.equal((await call("/admin/console/note", { text: "late", at: 5 })).status, 502);
++assert.equal((await call("/admin/console/note", { text: "x".repeat(100), at })).status, 502);
++res = await call("/admin/console/note", { text: "" });
++assert.equal(res.status, 200);
++console.log("PASS bedside message");
++
++// the board not answering is reported, never faked
++bridge.exchange = async () => { throw new Error("NOCTIS hasnâ€™t confirmed. Check its screen and refresh before trying again."); };
++assert.equal((await call("/admin/console/device", { key: "volume", value: 10 })).status, 502);
++
++// too many wrong tokens lock the page
++bridge.consoleFails = [];
++for (let i = 0; i < 10; i++) await call("/admin/console/overview", undefined, "nope");
++assert.equal((await call("/admin/console/overview")).status, 429);
++console.log("PASS lockout after repeated wrong tokens");
++
 diff --git a/cloud/test/control.test.mjs b/cloud/test/control.test.mjs
 new file mode 100644
 --- /dev/null
@@ -1080,20 +1476,46 @@ diff --git a/cloud/test/preview.mjs b/cloud/test/preview.mjs
 new file mode 100644
 --- /dev/null
 +++ b/cloud/test/preview.mjs
-@@ -0,0 +1,40 @@
-+// Isolated, loopback-only release rehearsal. No live credentials, bridge, hardware or disk storage.
+@@ -0,0 +1,66 @@
++// Isolated, loopback-only rehearsal of the control center. No live credentials, bridge, hardware or disk storage.
 +import {createServer} from "node:http";
 +import {fleet} from "../src/fleet.js";
-+import {randomHex,seal,unseal,unhex} from "../src/crypto.js";
++import {consoleRoute} from "../src/console.js";
++import {controlCommand} from "../src/control.js";
++import {randomHex,seal,unseal,unhex,sha256hex} from "../src/crypto.js";
 +import {wallSeconds} from "../src/time.js";
-+const devices=["Studio","Bedroom","Workshop"].map(name=>({name,topic:name,key:randomHex(32),timezone:"UTC",build:randomHex(32)}));
++const devices=["Studio","Bedroom","Workshop","Nightstand"].map(name=>({name,topic:name,key:randomHex(32),timezone:"UTC",build:randomHex(32)}));
 +const db=new Map();
-+const bridge={env:{RELEASE_TOKEN:"preview",NOCTIS_FLEET:JSON.stringify(devices)},store:{
-+  get:k=>structuredClone(db.get(k)),put:(k,v)=>Object.entries(typeof k==="string"?{[k]:v}:k).forEach(([n,r])=>db.set(n,structuredClone(r))),
++// A pretend bedside NOCTIS that answers like the real board does, so every control on the page really works.
++const board={name:"Nightstand",display_name:"NOCTIS",timezone:"UTC"};
++const toy={alarms:[{id:"school",time:"07:00",on:true,window:20,days:[1,2,3,4,5],tone:1,light:10},{id:"weekend",time:"09:30",on:true,window:45,days:[6,7],tone:3,light:20},
++  {id:"exam",time:"06:30",on:false,window:0,days:[],date:"20261220",tone:0,light:5}],
++  revision:11,volume:45,brightness:70,display:1,style:1,briefing:0,mode:0,uptime:93000,rssi:-61,build:devices[3].build,firmware:"2.0.0-rehearsal"};
++const bridge={
++  env:{RELEASE_TOKEN:"preview",NOCTIS_FLEET:JSON.stringify(devices)},
++  bedside:{board:board.name,topic:"Nightstand",key:devices[3].key,owner:await sha256hex("phone-a")},
++  byName:new Map([[board.name,board]]),log(){},snap:new Map(),relay:{topics:new Map([["a",1],["b",1]])},
++  lines:["12:00:01 [Nightstand] app: pulse","12:00:20 [Nightstand] app: alarms","12:01:02 [Nightstand] web console: control volume"],
++  st:{links:{"phone-a":{linked:Date.now()-9*86400000,board:board.name},"phone-b":{linked:Date.now()-2*86400000,board:board.name}}},
++  phoneSeen:Date.now()-40000,agentUp:()=>true,
++  appState:async()=>({assistant:true,calendar:{linked:true},gmail:{linked:false},settings:{personality:"Calm",voice:"Soft"}}),
++  async boardSnapshot(){toy.mode=Math.floor(Date.now()/20000)%3===0?1:0;this.snap.set(board.name,[Date.now(),structuredClone(toy)])},
++  async bedRequest(_owner,_channel,_rid,op,args){
++    if(op==="control"){
++      const c=controlCommand(args,"UTC",null);
++      if(c.key==="note"){toy.note=c.text;toy.noteAt=c.at}else if(c.key!=="hop")toy[c.key]=c.value;
++    } else if(op==="alarms"){
++      if(args.revision!==toy.revision)throw Error("Alarms changed on NOCTIS. Refresh first.");
++      toy.alarms=args.list.map(a=>({...toy.alarms.find(o=>o.id===a.id),...a}));toy.revision++;
++    }
++    await this.boardSnapshot();return structuredClone(toy);
++  },
++  store:{get:k=>structuredClone(db.get(k)),put:(k,v)=>Object.entries(typeof k==="string"?{[k]:v}:k).forEach(([n,r])=>db.set(n,structuredClone(r))),
 +  delete:k=>[k].flat().forEach(n=>db.delete(n))}};
 +const origin="http://127.0.0.1:4862";
 +function send(path,options){
 +  const u=new URL(path,origin);
++  if(u.pathname.startsWith("/admin/console/"))return consoleRoute(bridge,new Request(u,options),u);
 +  return fleet(bridge,new Request(u,options),u);
 +}
 +async function check(d,i){
@@ -1117,7 +1539,7 @@ new file mode 100644
 +    const reply=await send(url.pathname==="/" ? "/releases" : url.pathname,{method:req.method,headers:req.headers,body:length?Buffer.concat(chunks):undefined});
 +    res.writeHead(reply.status,Object.fromEntries(reply.headers));
 +    if((reply.headers.get("content-type")||"").startsWith("text/html"))
-+      res.end((await reply.text()).replace("OS releases","Local rehearsal · Simulated devices").replace("Release token","Use preview as the token"));
++      res.end((await reply.text()).replace("Control center</h1>","Control center · rehearsal</h1>").replace("Release token","Use preview as the token"));
 +    else res.end(Buffer.from(await reply.arrayBuffer()));
 +  }catch{res.writeHead(400).end()}
 +}).listen(4862,"127.0.0.1",()=>console.log(origin+"/releases"));

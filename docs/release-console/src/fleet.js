@@ -35,7 +35,7 @@ function members(bridge) {
 }
 export async function releaseRoute(bridge, request, url) {
   const path=url.pathname;
-  if (path==="/releases") return new Response(consolePage,{headers:{"content-type":"text/html; charset=utf-8",
+  if (path==="/releases" || path==="/console") return new Response(consolePage,{headers:{"content-type":"text/html; charset=utf-8",
     "cache-control":"no-store","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
   const store=bridge.store;
   if (path.startsWith("/fleet/image/")) {
@@ -54,7 +54,7 @@ export async function releaseRoute(bridge, request, url) {
     return new Response(bytes,{headers:{"content-type":"application/octet-stream","cache-control":"private,no-store"}});
   }
   const check=path.startsWith("/fleet/check/");
-  const token=bridge.env.RELEASE_TOKEN;
+  const token=String(bridge.env.RELEASE_TOKEN || "").trim();
   if (!check && (!token || request.headers.get("authorization")!=="Bearer "+token || url.protocol!=="https:" && !["localhost","127.0.0.1"].includes(url.hostname)))
     return response({error:"Sign in with the release token."},401);
   const roster=members(bridge);
