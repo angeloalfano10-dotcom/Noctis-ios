@@ -198,7 +198,7 @@ if "--live" in sys.argv:
         if status != 200:
             stop(f"https://offhours.tech/privacy answers {status}. App Store Connect needs a working privacy policy URL (guideline 5.1.1(i)).")
         else:
-            missing = [name for name, needle in (("the app", "iphone app"), ("Apple Calendar", "apple calendar"),
+            missing = [name for name, needle in (("the app", "noctis app"), ("Apple Calendar", "apple calendar"),
                                                  ("account deletion", "delete your account"), ("Google sign-in", "google")) if needle not in page]
             if missing:
                 stop("https://offhours.tech/privacy doesn't cover the app yet (no mention of: " + ", ".join(missing) + "). "
