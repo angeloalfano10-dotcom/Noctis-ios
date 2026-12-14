@@ -1,11 +1,12 @@
 # Getting NOCTIS through App Review
 
 What Apple turns an app away for, what this app does about each, and the few things only offhours can do. Rules are from
-Apple's App Review Guidelines (read on 12 Dec 2026). This is careful work, not a promise: Apple decides, and nobody can say
+Apple's App Review Guidelines (page last updated by Apple on 16 Oct 2026, re-read on 14 Dec 2026; the age-rating questions and SDK rules were re-read the same day). This is careful work, not a promise: Apple decides, and nobody can say
 an app will pass.
 
-Run **Actions > Store check > Run workflow** (or `python3 Tools/preflight/store_check.py`) before every submission. It reads the
-project and says in plain words what would stop the app. Today it says two things, both below.
+Run **Actions > Store check > Run workflow** (or `python3 Tools/preflight/store_check.py --live`) before every submission. It reads the
+project, and with `--live` also offhours.tech, and says in plain words what would stop the app. Today it says four things, all below
+(rows 1, 2 and 3, and the website sentence in row 5).
 
 ## 1. What only offhours can do
 
@@ -19,11 +20,15 @@ These are not code. Until they are done the App Store will turn the app away, or
 | 4 | **Check the services the app names**: xiaozhi.me, and Google through NOCTIS's own service on Cloudflare | The agreement sheet and the privacy notice name them. If NOCTIS uses others, the words must change (`Disclosure` in `App/NOCTIS/Screens/ConsentSheet.swift`, and `PrivacyParts.swift`) | Ask whoever runs NOCTIS's cloud |
 | 5 | **Check what the device does with sound**, and make the website and the app agree | The website says audio is processed on the device and conversations aren't stored. NOCTIS's assistant runs on an online voice service. If sound leaves the device, saying otherwise is a false claim (guideline 2.3.1, and the law) | Fix the website sentence, and say it in the privacy notice |
 | 6 | **Weather**: buy Open-Meteo's commercial plan, or use another forecast source, before the app or device is sold | Open-Meteo's free service is for non-commercial use. This is their licence, not Apple's rule (guideline 5.2.2: you must be allowed to use the services you use) | open-meteo.com, "Pricing" |
-| 7 | **Google verification** of the Calendar and Gmail connection | Until Google approves it, people see "Google hasn't verified this app". The app warns them first and still works. Apple's reviewer may stop there | Google Cloud console, OAuth consent screen, "Publish app", then verification |
+| 7 | **Google verification** of the Calendar and Gmail connection | Until Google approves it, people see "Google hasn't verified this app". The app warns them first and still works. Apple's reviewer may stop there. Reading Gmail is a restricted Google scope, which Google reviews more strictly (a yearly security assessment) when it is offhours's own Google project; find out whose Google project the connection uses | Google Cloud console, OAuth consent screen, "Publish app", then verification |
 | 8 | A **short video of the device** doing what it does (30 to 60 seconds) | Guideline 2.1(a): when an app needs hardware, give the reviewer a way to see it work | Link it in the review notes |
 | 9 | **Support page**: https://offhours.tech with a contact way (hello@offhours.tech is in the app) | Guideline 1.5 | |
 | 10 | Check the name **NOCTIS** isn't someone else's trademark in the stores you sell in | Guideline 5.2 | A trademark search for your country and the EU |
 | 11 | **Say whether you are a trader** (EU Digital Services Act) and give a contact the public may see | Apple asks every developer, even for a free app, and has taken apps off the EU App Store whose trader details were missing. A trader's address, phone number and email are shown on the app's page in the EU, and Apple asks you to confirm the phone and email and to upload a document that proves the business name and address | App Store Connect > Business > Agreements > Compliance > Digital Services Act. The status is your own call (does the app belong to selling something, here the NOCTIS device; do you work in a professional capacity?): ask your Junior Achievement adviser, and use contact details you are happy to show |
+| 12 | **Reserve the name** in App Store Connect now (Apps > New app) and keep a fallback | Names are unique in the store. An app called "Noctis: Digital Clock" (a paid clock app, category Lifestyle, same as NOCTIS) is already there, so "NOCTIS" may be taken or draw a complaint (guidelines 2.3.7, 4.1(c), 5.2). Fallback: "NOCTIS by offhours" (18 characters) | Only the paid account can try the name; the bundle id tech.offhours.noctis does not depend on it |
+| 13 | **Ask App Review, before you submit, to approve the built-in sample-data preview** | Guideline 2.1(a): "If you are unable to provide a demo account ... you may include a built-in demo mode in lieu of a demo account with prior approval by Apple." NOCTIS can't give a reviewer a working device, so the preview is that demo mode. Asking first, in the review notes and by the "Contact us" form in App Store Connect, is what makes it count | Say: "The app is a companion to a hardware device. We include a built-in preview with sample data that shows every screen. Please approve it as the demo mode." |
+| 14 | **Run the app on a real iPhone through TestFlight before submitting** | Guideline 2.1(a) asks that the app "has been tested on-device". Nothing so far ran anywhere but a cloud simulator on iOS 26. A crash on the reviewer's phone is the most common reason for a first rejection | README, "TestFlight from Windows". Install it on at least one iPhone with iOS 17 or 18 and one with iOS 26, and go through the review notes steps yourself |
+| 15 | **One truth about recordings** between the website's privacy page, the app and the device | The live privacy page says "Snore clips only if you opt in. Short recordings are saved to your app". The app and its notice say NOCTIS never records audio for sleep tracking and the phone keeps only numbers. If the device really can save clips, the app needs a consent step, an App Privacy "Audio Data" answer and a 2.5.14 indicator. If it can't, the website sentence must go | Nick/whoever wrote the firmware; then fix the website. The store check (`--live`) stops on this until the sentence is gone |
 
 For NOCTIS's cloud and not the app: the `forget` request (section 6) must be deployed to Cloudflare before review, and the
 bridge's status page checked the day before submitting.
@@ -97,7 +102,7 @@ Contact: hello@offhours.tech
 | Primary category | Lifestyle. Not Health & Fitness: it invites medical scrutiny (1.4.1) |
 | Secondary category | Utilities |
 | Price | Free. No in-app purchases |
-| Age rating | Answer "None" or "No" to every question, and expect 4+. One is a judgement: *Unrestricted Web Access*. The app opens only fixed pages in Apple's own Safari view (Google's sign-in, the privacy notice) and has no address bar, so "No" is the usual answer for that. If the wording makes you doubt, "Yes" is safe: only the rating goes up. The assistant lives on the device, not in the app, and the app has no chat, feed, user-generated content or ads |
+| Age rating | Apple's questions changed in 2026 (ratings are now 4+, 9+, 13+, 16+, 18+, and every app had to answer the new ones). Answer "No" to everything except two judgements. *Unrestricted Web Access* pushes an app to 16+: the app opens only fixed pages in Apple's own Safari view (Google's sign-in, the privacy notice) and has no address bar, so "No" is the usual answer, but if you answer "Yes" the rating becomes 16+. *Health or Wellness Topics* (infrequent) gives 9+: sleep estimates are wellness information, so answering it honestly is safer than hoping for 4+. Expect **9+**. Mis-rating is itself a reason to be rejected (2.3.6). The assistant lives on the device, not in the app, and the app has no chat, feed, user-generated content or ads |
 | Privacy Policy URL | https://offhours.tech/privacy (after row 3 of section 1) |
 | Support URL | https://offhours.tech |
 | Copyright | 2026 offhours |
@@ -140,9 +145,9 @@ Don't add claims about sleep quality, health or "better sleep". Say what it does
 
 **Screenshots.** The size Apple asks for is **1206 × 2622** ("iPhone with Dynamic Island, medium"), PNG or JPEG, no
 transparency, one to ten. The simulator pictures CI takes are exactly that size and have no transparency. The set made after
-the redesign (13 December) is on the `ci-screenshots` branch until the next screenshot run replaces it, and a copy is kept in
-the project files (`noctis-ios/app-store-pictures`): `store-1-welcome`, `store-2-tonight`, `store-3-assistant`,
-`store-4-connections` and `store-5-device`. They show invented people (2.3.9) and no demo banner. A new set (Actions > App > Run
+the sleep update (14 December) is on the `ci-screenshots` branch until the next screenshot run replaces it, and a copy is kept in
+the project files (`noctis-ios/app-store-pictures`): `store-1-welcome`, `store-2-tonight`, `store-3-sleep`,
+`store-4-night` and `store-5-device`. They show invented people (2.3.9), no demo banner, and the app in use, not only a login or splash screen (2.3.3). Keep the words on them true: no claims the app can't back up (2.3.1). A new set (Actions > App > Run
 workflow, "full" on, `tests` set to `NOCTISUITests/StoreScreenshotTests`) takes about 9 Mac minutes of the free allowance: see
 "The Mac in the cloud, and what it costs" in the README.
 
@@ -170,3 +175,11 @@ workflow, "full" on, `tests` set to `NOCTISUITests/StoreScreenshotTests`) takes 
 - Linking to a real NOCTIS was tested against the protocol (test vectors, and a conversation with the real bridge's phone side
   on a local copy), not with the device.
 - App Review's decision, Google's verification, and the legal wording of the privacy notice are not mine to promise.
+- The accessibility audit (Apple's `performAccessibilityAudit`, in `AccessibilityAuditTests`) was run on the demo screens on 14 Dec 2026;
+  its result is in the project files. It finds contrast, hit-area, clipped-text and missing-label problems. It does not replace
+  a person with VoiceOver. Apple's Accessibility Nutrition Labels on the App Store page are still voluntary (Apple has said they will
+  become required, with notice): only tick what the audit and a hands-on pass support.
+- Rules that don't apply, so nobody wonders: no in-app purchase (3.1.1), no ads or tracking (5.1.2, ATT), no user-generated content
+  (1.2), no kids category (1.3, 5.1.4), no HealthKit (5.1.3), no push notifications, no background modes (2.5.4), no location
+  (the place for the forecast is chosen by hand), no Contacts access (the people list is typed in, 5.1.2(iv)–(v)).
+- The star-rating prompt uses Apple's own API (`requestReview`), once, after the first readable night (guideline 5.6.1).
