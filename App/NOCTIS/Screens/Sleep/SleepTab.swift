@@ -12,6 +12,14 @@ struct SleepTab: View {
             if let last = sleep.book.latest {
                 NightReport(night: last, overview: true)
                 TrendPanel(nights: sleep.book.nights, today: adjustNow(Date()))
+                WatchComparison(night:last).id(last.id)
+                if let letter = SleepLetter.text(sleep.book.nights,at:adjustNow(Date())) {
+                    Tile {
+                        DisclosureGroup {
+                            Text(letter).noctis(.body).lineSpacing(4).padding(.top,12)
+                        } label: { Label("Your Sunday letter",systemImage:"envelope.open") }
+                    }
+                }
                 history
             } else {
                 empty

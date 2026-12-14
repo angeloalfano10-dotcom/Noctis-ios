@@ -227,6 +227,7 @@ private struct MorningView: View {
             VStack(alignment: .leading, spacing: 24) {
                 header
                 if let night = sleep.finished {
+                    if !preview.isOn && !sleep.finishedTooShort { Daybreak(night:night) }
                     if sleep.finishedTooShort {
                         Tile {
                             Text("NOCTIS needs ten minutes of room readings to estimate a night.")

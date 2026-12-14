@@ -25,6 +25,7 @@ struct ProfileSheet: View {
         SheetPage(title: "Profile", onClose: { dismiss() }) {
             Tile { header }
             LabeledSection("Account") { account }
+            if !preview.isOn, let person { BackupPanel(owner:person.uid) }
             LabeledSection("Privacy") { privacy }
             LabeledSection("About") { about }
             footer

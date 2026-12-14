@@ -108,8 +108,10 @@ public struct CompanionArchive: Codable, Sendable {
     public let ai: AiSettings
     public let place: Place?
     public let nights: [SleepNight]
+    public let owner: String?
     public let created: Date
-    public init(local: LocalData, nights: [SleepNight]) {
+    public init(local: LocalData, nights: [SleepNight], owner: String? = nil) {
+        self.owner = owner
         ritual = local.ritual; ai = local.ai; place = local.place; self.nights = nights; created = Date()
     }
     public static func recoveryKey() -> String {
@@ -130,7 +132,10 @@ public struct CompanionArchive: Codable, Sendable {
         guard data.count <= 64*1024*1024 else { throw BridgeError.tooLarge }
         let plain = try AES.GCM.open(AES.GCM.SealedBox(combined:data),using:key(code),authenticating:tag)
         let result = try JSONDecoder().decode(Self.self,from:plain)
-        guard result.nights.count<=90, result.ritual.profiles.allSatisfy(\.valid),
+        guard result.nights.count<=90, Set(result.nights.map(\.id)).count == result.nights.count,
+              result.nights.allSatisfy({ !$0.sample && $0.start <= $0.end && $0.epochs.count <= 10000 }),
+              Set(result.ritual.profiles.map(\.id)).count == result.ritual.profiles.count,
+              result.ritual.profiles.count == 3, result.ritual.profiles.allSatisfy(\.valid),
               (240...720).contains(result.ritual.goal), (0...90).contains(result.ritual.settle),
               (0...2).contains(result.ritual.ambience), (1...60).contains(result.ritual.ambientMinutes)
         else { throw BridgeError.unreadable }
