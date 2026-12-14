@@ -25,12 +25,13 @@ final class AccessibilityAuditTests: XCTestCase {
         var found: [String] = []
         try app.performAccessibilityAudit { issue in
             let what = issue.element?.debugDescription.split(separator: "\n").first.map(String.init) ?? "(no element)"
-            found.append("\(issue.auditType.rawValue) \(issue.compactDescription) | \(issue.detailedDescription) | \(what)")
+            found.append("\(issue.compactDescription) | \(what.replacingOccurrences(of: "SwiftUI.AccessibilityNode", with: "N").replacingOccurrences(of: #"0x[0-9a-f]+, "#, with: "", options: .regularExpression))")
             return true   // handled here: reported together below
         }
         let label = scenario + (dark ? " dark" : "") + (text == nil ? "" : " big text")
-        if !found.isEmpty {
-            XCTFail("AUDIT \(label): \(found.count) problem(s)\n" + found.map { "  - \($0)" }.joined(separator: "\n"), file: file, line: line)
+        // One failure per problem, so each one is a line of its own in the CI log.
+        for issue in Set(found).sorted() {
+            XCTFail("AUDIT \(label): \(issue)", file: file, line: line)
         }
         app.terminate()
     }
