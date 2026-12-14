@@ -1,0 +1,6 @@
+{
+  "name": "noctis-release-rehearsal",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node test/preview.mjs", "test": "node test/fleet.test.mjs" }
+}

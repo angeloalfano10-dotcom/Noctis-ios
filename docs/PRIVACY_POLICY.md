@@ -34,9 +34,19 @@ sync to iCloud.
 
 Uninstalling the app removes the file. The key is removed the next time the app is installed fresh.
 
+## Optional companion features
+
+When you request a comparison, the iPhone reads Apple Watch sleep intervals for the selected night from Health. It combines overlapping intervals on this phone. NOCTIS does not write to Health or send these intervals to the bridge, the Watch or an exported archive.
+
+Profile can export an encrypted file with your account identifier, routine preferences, assistant settings, forecast location and optionally NOCTIS nights. You choose where to save it in Files. Keep the key separately. Erasing data in the app leaves exported files in their chosen location.
+
+Loading the last exchange brings a copy from your bedside device through the bridge. Asking a follow-up sends the recent transcript and question to Cloudflare Workers AI. You choose whether to replace the last exchange stored on NOCTIS. Suggested preferences are local until saved. Bedside messages, celebrations and shared recaps are visible to people near the device.
+
+The bridge receives operating state, device build, application update status, signal and uptime. Release administrators can see enrolled device names, build identifiers, last contact and rollout progress. The console retains the latest deployment state for each device.
+
 ## Widgets, Live Activities and Apple Watch
 
-The app shares the next alarm, its confirmation time and tracking status locally with the NOCTIS widget. A Live Activity can show the session start and alarm on your Lock Screen if you turn it on. Apple Watch sharing is optional. Your paired watch receives that summary and the date and estimated duration of your latest night. It can ask the phone to refresh or start sleep. Disabling Watch sharing sends an empty summary on the next connection. No raw room readings go to the watch or widget.
+The app shares the next alarm, its confirmation time and tracking status locally with the NOCTIS widget. A Live Activity can show the session start and alarm on your Lock Screen if you turn it on. Apple Watch sharing is optional. Your paired watch receives that summary, your recommended wind-down time, device activity, last contact and the date and estimated duration of your latest night. It can ask the phone to refresh or start sleep. Disabling Watch sharing sends an empty summary on the next connection. No raw room readings go to the watch or widget.
 
 ## Sleep tracking, and the microphone
 
