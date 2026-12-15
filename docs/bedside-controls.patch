@@ -1,11 +1,13 @@
 diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/night_sync.inc
 --- a/ai/noctis-overlay/board/night_sync.inc
 +++ b/ai/noctis-overlay/board/night_sync.inc
-@@ -4,12 +4,47 @@
+@@ -4,12 +4,53 @@
  #include <cmath>
 
 +#include <esp_app_desc.h>
 +#include <esp_ota_ops.h>
++#include <esp_partition.h>
++#include <esp_rom_crc.h>
 +extern "C" void nx_phone_brief(int,int);
 +extern "C" int nx_phone_state(void);
 +extern "C" void nx_phone_note(const char*);
@@ -16,6 +18,10 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
 +extern "C" int nx_phone_display(int);
 +extern "C" bool nx_phone_hop(void);
 +
++// Slices (30 s each) between copies of the night to flash: 30 = every 15 minutes.
++#ifndef NOCTIS_NIGHT_SAVE_SLICES
++#define NOCTIS_NIGHT_SAVE_SLICES 30
++#endif
  namespace bedside {
 -#if __has_include("../../../../../server/private-sync/sync.h")
 +// NOCTIS merge. A private USB bootstrap persists the identity. Fleet images never contain it.
@@ -53,23 +59,120 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
 +static std::atomic<bool> canInstall{false};
  // Audio task publishes only a peak. No samples, allocations, locks or network calls here.
  static std::atomic<int> peak{0};
-@@ -32,5 +67,5 @@
+@@ -29,8 +70,10 @@
+ }
+
++struct Night;
++static void persist(const Night* n, bool handed);   // copies the night to flash, see "A night survives a restart" below
+ struct Night {
      uint8_t slices[1920]; // 16 h. Upper nibble = mean level in 2 dB steps, lower = bursts.
      int start, wake, count, sum, samples, bursts, previous;
 -    int64_t began;
 +    int64_t began, handedOff;
      float floor;
      bool loud;
-@@ -64,6 +99,7 @@
+@@ -53,4 +96,5 @@
+         slices[count++] = samples < 15 ? 255 : (std::min(15, (sum / samples + 1) / 2) << 4) |
+                                                std::min(14, bursts);
++        if (count % NOCTIS_NIGHT_SAVE_SLICES == 0 || count == 1920) persist(this, false);
+         if (!wake && samples >= 15 && bursts + previous >= 2 && alarm_early(nullptr, now))
+             wake = start + count * 30;
+@@ -62,8 +106,87 @@
+ static Night* night;
+
++// A night survives a restart (a crash, a power blip, an update). Every 15 minutes the recorded slices are copied to the
++// last 8 KB of the "assets" partition, far past the end of its files (they use 4.4 of its 8 MB). The settings storage is
++// nearly full, so it is not used. Two sectors alternate; each copy has a sequence number and a CRC and its header is
++// written last, so a power cut halfway through never destroys the previous good copy. Only the LVGL timer calls this:
++// its stack is in internal RAM, which flash writes require.
++namespace saved {
++struct Header { uint32_t magic, seq, crc; int32_t start, wake, count; uint32_t handed; };   // 28 bytes
++static constexpr uint32_t kMagic = 0x4E545331, kSector = 4096, kHeader = 32;
++static const esp_partition_t* part;
++static uint32_t seq;
++static int slot = -1;                       // the sector that holds the newest copy
++static bool ready() {
++    if (!part) part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "assets");
++    return part && part->size > 4 * kSector;
++}
++static size_t where(int s) { return part->size - 2 * kSector + (size_t)s * kSector; }
++static uint32_t checksum(const Header& h, const uint8_t* data) {
++    uint32_t c = esp_rom_crc32_le(0, (const uint8_t*)&h.start, 16);   // start, wake, count, handed
++    return esp_rom_crc32_le(c, data, (uint32_t)h.count);
++}
++static void write(const Night* n, bool handed) {
++    if (!ready() || !n || n->count < 1 || n->count > 1920) return;
++    int target = slot == 0 ? 1 : 0;
++    size_t base = where(target);
++    if (esp_partition_erase_range(part, base, kSector) != ESP_OK) return;
++    Header h{kMagic, seq + 1, 0, n->start, n->wake, n->count, handed ? 1u : 0u};
++    h.crc = checksum(h, n->slices);
++    uint8_t chunk[128];                                                // internal RAM, whatever the source's memory is
++    for (int at = 0; at < n->count; at += (int)sizeof chunk) {
++        int len = std::min((int)sizeof chunk, n->count - at);
++        memcpy(chunk, n->slices + at, len);
++        if (esp_partition_write(part, base + kHeader + at, chunk, len) != ESP_OK) return;
++    }
++    if (esp_partition_write(part, base, &h, sizeof h) != ESP_OK) return;   // the header last: it makes the copy valid
++    seq = h.seq;
++    slot = target;
++}
++static void forget() {                      // a new night starts: yesterday's copy must never come back
++    if (!ready()) return;
++    for (int s = 0; s < 2; s++) esp_partition_erase_range(part, where(s), kSector);
++    slot = -1;
++}
++// Puts the newest valid copy into n. True when there was one.
++static bool restore(Night* n) {
++    if (!ready()) return false;
++    Header h[2]{};
++    bool ok[2];
++    for (int s = 0; s < 2; s++)
++        ok[s] = esp_partition_read(part, where(s), &h[s], sizeof h[s]) == ESP_OK && h[s].magic == kMagic &&
++                h[s].count >= 1 && h[s].count <= 1920;
++    for (int pass = 0; pass < 2; pass++) {
++        int s = !ok[0] ? 1 : !ok[1] ? 0 : (h[0].seq > h[1].seq ? 0 : 1);
++        if (!ok[s]) return false;
++        if (esp_partition_read(part, where(s) + kHeader, n->slices, h[s].count) == ESP_OK &&
++            checksum(h[s], n->slices) == h[s].crc) {
++            n->start = h[s].start; n->wake = h[s].wake; n->count = h[s].count;
++            n->handedOff = h[s].handed ? -1000000000LL : 0;         // already on the phone, or still waiting for it
++            seq = h[s].seq; slot = s;
++            return true;
++        }
++        ok[s] = false;                                              // torn or damaged: try the other copy
++    }
++    return false;
++}
++} // namespace saved
++static void persist(const Night* n, bool handed) { saved::write(n, handed); }
++static void restoreNight() {
++    static bool done;
++    if (done) return;
++    done = true;
++    if (!night) night = (Night*)heap_caps_calloc(1,sizeof(Night),MALLOC_CAP_SPIRAM);
++    if (night && saved::restore(night)) ESP_LOGI("NOCTIS","restored a saved night: %d slices", night->count);
++}
++
  // All starts use board wall time. The bridge converts the session identifier
  // to UTC for the app, even when the owner started offline.
 +static int briefMode;
  static bool session(bool on) {
 -    if (!on) { tracking = false; return true; }
-+    if (!on) { if (tracking && night) nx_phone_brief(briefMode,night->count/2); tracking = false; return true; }
++    if (!on) {
++        if (tracking && night) { nx_phone_brief(briefMode,night->count/2); persist(night,false); }
++        tracking = false;
++        return true;
++    }
      if (tracking) return true;
      if (time(nullptr) < 1735689600) return false;
-@@ -139,5 +175,119 @@
+@@ -71,4 +194,5 @@
+     if (!night) return false;
+     memset(night,0,sizeof *night);
++    saved::forget();
+     night->start = time(nullptr);
+     night->began = esp_timer_get_time();
+@@ -139,5 +263,119 @@
  }
 
 +// NOCTIS merge. All display writes run on the existing UI timer.
@@ -189,13 +292,18 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
 +    cJSON_AddNumberToObject(out,"display",nx_phone_display(-1));
      auto book = alarm_book();
      cJSON_AddNumberToObject(out, "rev", book->revision);
-@@ -177,4 +327,5 @@
+@@ -176,5 +414,10 @@
+ static int64_t last_seq;
  static void tick(time_t now, bool editable) {
++    restoreNight();                       // once, after a restart: the night that was being recorded comes back
      if (night) night->tick(now);
++    // A night nobody collected within a day and a half is abandoned: it stays available, but stops blocking updates.
++    if (night && !tracking && !night->handedOff && night->count >= 20 && now > 1735689600 && now - night->start > 36 * 3600)
++        night->handedOff = -1000000000LL;
 +    companionTick(now, editable);
      auto req = pending.load();
      if (!req) return;
-@@ -196,4 +347,22 @@
+@@ -196,4 +439,22 @@
          last_seq = seq;
          if (!strcmp(op,"read")) snapshot(out,now);
 +        else if (!strcmp(op,"chat")) {
@@ -218,7 +326,7 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
 +        }
          else if (!strcmp(op,"alarms")) {
              if (!editable || !replace(req,now))
-@@ -206,9 +375,15 @@
+@@ -206,9 +467,17 @@
              if (!strcmp(op,"start")) {
                  if (!session(true)) cJSON_AddStringToObject(out,"error","Check the clock on NOCTIS.");
 -                else cJSON_AddNumberToObject(out,"start",night->start);
@@ -231,7 +339,9 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
              } else {
 -                tracking = false;
 +                bool wasTracking = tracking.exchange(false);
++                bool firstHandoff = night->handedOff == 0;
 +                night->handedOff = esp_timer_get_time();
++                if (wasTracking || firstHandoff) persist(night, true);   // keep the final slices, and that the phone has them
 +                if (wasTracking) nx_phone_brief(briefMode,night->count/2);
 +                if (editable && wasTracking) nx_phone_night(0);
                  cJSON_AddNumberToObject(out,"start",start);
@@ -239,9 +349,21 @@ diff --git a/ai/noctis-overlay/board/night_sync.inc b/ai/noctis-overlay/board/ni
 diff --git a/ai/noctis-overlay/board/night_transport.inc b/ai/noctis-overlay/board/night_transport.inc
 --- a/ai/noctis-overlay/board/night_transport.inc
 +++ b/ai/noctis-overlay/board/night_transport.inc
-@@ -26,4 +26,143 @@
+@@ -26,16 +26,159 @@
      return send ? encode(bytes,len+12) : plain.substr(0,len);
  }
+-static void poll() {
+-    if (!route[0]) return;
+-    std::string up = std::string(route)+"-in", down = std::string(route)+"-out";
+-    std::string body;
+-    if (feed_get(std::string(NOCTIS_RELAY)+up+"/json?poll=1&since=latest",body)!=200 || body.size()>5000) return;
+-    auto msg = cJSON_Parse(body.c_str());
+-    static std::string seen;
+-    std::string id = str(msg,"id");
+-    auto text = id == seen ? std::string{} : crypt(false,up,str(msg,"message"));
+-    cJSON_Delete(msg);
+-    if (text.empty()) return;
+-    seen = id;
 +// NOCTIS merge. Fleet apps contain no identity. Private updates use per-device encrypted records.
 +// The authenticated owner command pins the content hash before any boot slot switch.
 +static bool fleetPackage;
@@ -329,6 +451,21 @@ diff --git a/ai/noctis-overlay/board/night_transport.inc b/ai/noctis-overlay/boa
 +        upgrade=false; progress=-2;
 +    }
 +}
++// esp_ota_get_state_partition maps the otadata flash, and ESP-IDF asserts if that happens on a task whose stack is in PSRAM
++// (events_task's is: it crashed the board 30 s after boot). A short-lived task with an internal stack asks instead.
++static void otaStateTask(void* arg) {
++    esp_ota_img_states_t state;
++    bool ok = esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK && state==ESP_OTA_IMG_VALID;
++    static_cast<std::atomic<int>*>(arg)->store(ok ? 1 : 0);
++    vTaskDelete(nullptr);
++}
++static bool bootValid() {
++    static std::atomic<int> answer;
++    answer.store(-1);
++    if (xTaskCreate(otaStateTask,"noctis_state",4096,&answer,2,nullptr)!=pdPASS) return false;
++    for (int i=0;i<100 && answer.load()<0;i++) vTaskDelay(pdMS_TO_TICKS(20));
++    return answer.load()==1;
++}
 +// The authenticated response echoes a fresh challenge. No unauthenticated URL or boot selection.
 +static void fleetCheck() {
 +    static int64_t next;
@@ -337,8 +474,7 @@ diff --git a/ai/noctis-overlay/board/night_transport.inc b/ai/noctis-overlay/boa
 +    char build[65], challenge[25], body[300];
 +    buildID(build);
 +    snprintf(challenge,sizeof challenge,"%08lx%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random(),(unsigned long)esp_random());
-+    esp_ota_img_states_t state;
-+    bool valid = esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK && state==ESP_OTA_IMG_VALID;
++    bool valid = bootValid();
 +    snprintf(body,sizeof body,"{\"build\":\"%s\",\"nonce\":\"%s\",\"wall\":%lld,\"ready\":%s,\"valid\":%s,\"progress\":%d}",
 +        build,challenge,(long long)time(nullptr), canInstall?"true":"false",valid?"true":"false",progress.load());
 +    auto box=crypt(true,"fleet/check",body);
@@ -381,13 +517,49 @@ diff --git a/ai/noctis-overlay/board/night_transport.inc b/ai/noctis-overlay/boa
 +        sent=esp_timer_get_time(); previous=current; lastPercent=percent;
 +    }
 +}
- static void poll() {
-     if (!route[0]) return;
-@@ -49,4 +188,6 @@
++// Answers one authenticated command and posts the reply.
++static void answer(const std::string& text, const std::string& down) {
+     auto req = cJSON_Parse(text.c_str());
+     if (!cJSON_IsNumber(cJSON_GetObjectItem(req,"seq"))) { cJSON_Delete(req); return; }
+@@ -49,4 +192,40 @@
      cJSON_free(json);
      if (!box.empty() && box.size()<4096) feed_post(std::string(NOCTIS_RELAY)+down,box.c_str());
 +    launchInstaller();
-+
++}
++// How long to wait before asking the bridge again. The board never holds a connection open (that costs the assistant
++// memory it needs), so the reply to a phone is as quick as these visits: every 2.5 s normally, and every 0.7 s for a
++// minute and a half after the last command, which is when the app is open and talking to it.
++static int64_t lastCommand;
++static int pollGapMs() { return esp_timer_get_time() - lastCommand < 90000000LL ? 700 : 2500; }
++static void poll() {
++    if (!route[0]) return;
++    std::string up = std::string(route)+"-in", down = std::string(route)+"-out";
++    // Ask for everything after the last message handled, so two commands sent close together are both answered
++    // (the first visit asks for the newest one).
++    static std::string seen;
++    std::string body;
++    if (feed_get(std::string(NOCTIS_RELAY)+up+"/json?poll=1&since="+(seen.empty() ? "latest" : seen),body)!=200) return;
++    if (body.size()>5000) { seen.clear(); return; }
++    size_t pos = 0;
++    for (int handled=0; pos<body.size() && handled<4;) {
++        size_t nl = body.find('\n',pos);
++        std::string line = body.substr(pos, nl==std::string::npos ? std::string::npos : nl-pos);
++        pos = nl==std::string::npos ? body.size() : nl+1;
++        auto msg = cJSON_Parse(line.c_str());
++        if (!msg) continue;
++        std::string id = str(msg,"id");
++        double sent = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(msg,"time"));
++        auto text = id.empty() || id == seen ? std::string{} : crypt(false,up,str(msg,"message"));
++        cJSON_Delete(msg);
++        if (id.empty()) continue;
++        seen = id;
++        if (text.empty()) continue;
++        // a command its sender gave up on long ago is not run (it would only answer an error nobody is waiting for)
++        if (time(nullptr) > 1735689600 && sent > 0 && time(nullptr) - (time_t)sent > 45) continue;
++        lastCommand = esp_timer_get_time();
++        answer(text,down);
++        handled++;
++    }
  }
  } // namespace bedside
 diff --git a/ai/noctis-overlay/board/noctis_board.cc b/ai/noctis-overlay/board/noctis_board.cc
@@ -399,7 +571,19 @@ diff --git a/ai/noctis-overlay/board/noctis_board.cc b/ai/noctis-overlay/board/n
 +        bedside::loadIdentity();
          noctis_feeds_start();
          GetBacklight()->SetBrightness(0);         // SleepOS fades it in with the first frame
-@@ -1417,5 +1418,7 @@
+@@ -638,4 +639,11 @@
+         level = pmic_->GetBatteryLevel();
+         return true;
++    }
++    // Plugged in at the bedside, the assistant's deepest Wi-Fi sleep (it uses it whenever it is idle) kept the radio
++    // asleep most of the time: the bridge's answers arrived late and some requests timed out. While on mains power the
++    // radio wakes at every beacon instead; on battery nothing changes.
++    virtual void SetPowerSaveLevel(PowerSaveLevel level) override {
++        bool mains = pmic_ && !pmic_->IsDischarging();
++        WifiBoard::SetPowerSaveLevel(level == PowerSaveLevel::LOW_POWER && mains ? PowerSaveLevel::BALANCED : level);
+     }
+ };
+@@ -1417,5 +1425,7 @@
      for (;;) {
          // online and the assistant connected (its own TLS start-up needs the memory first), not in a conversation
 -        if (!WifiManager::GetInstance().IsConnected() || !assistant_idle()) { vTaskDelay(pdMS_TO_TICKS(3000)); continue; }
@@ -408,7 +592,7 @@ diff --git a/ai/noctis-overlay/board/noctis_board.cc b/ai/noctis-overlay/board/n
 +        if (!WifiManager::GetInstance().IsConnected() || !assistant_idle() || bedside::upgrade) { vTaskDelay(pdMS_TO_TICKS(3000)); continue; }
          if (s_cal_unlink) {
              if (feed_post(std::string(NOCTIS_RELAY) + topic + "-cmd", "calendar_disconnect")) s_cal_unlink = false;
-@@ -1423,5 +1426,6 @@
+@@ -1423,8 +1433,9 @@
          }
          if (!settled) { settled = true; if (!s_cal_watch) { vTaskDelay(pdMS_TO_TICKS(20000)); continue; } }
 -        bedside::poll();
@@ -416,6 +600,17 @@ diff --git a/ai/noctis-overlay/board/noctis_board.cc b/ai/noctis-overlay/board/n
 +        if (!bedside::upgrade) bedside::poll();
          static int64_t next_calendar;
          if (!calendar_due && !s_cal_watch && esp_timer_get_time() < next_calendar) {
+-            calendar_due = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(4000));
++            calendar_due = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(bedside::pollGapMs()));
+             continue;
+         }
+@@ -1444,5 +1455,5 @@
+             }
+         }
+-        calendar_due = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(4000));   // until asked, or 30 minutes
++        calendar_due = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(bedside::pollGapMs()));   // until asked, or the next visit
+     }
+ }
 diff --git a/cloud/package.json b/cloud/package.json
 --- a/cloud/package.json
 +++ b/cloud/package.json
@@ -423,7 +618,7 @@ diff --git a/cloud/package.json b/cloud/package.json
    "type": "module",
    "scripts": {
 -    "test": "node test/crypto.test.mjs",
-+    "test": "node test/crypto.test.mjs && node test/control.test.mjs && node test/fleet.test.mjs && node test/console.test.mjs",
++    "test": "node test/crypto.test.mjs && node test/control.test.mjs && node test/fleet.test.mjs && node test/console.test.mjs && node test/reliability.test.mjs",
      "dev": "wrangler dev",
      "deploy": "wrangler deploy"
 @@ -17,2 +17,3 @@
@@ -434,7 +629,7 @@ diff --git a/cloud/src/console.js b/cloud/src/console.js
 new file mode 100644
 --- /dev/null
 +++ b/cloud/src/console.js
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,127 @@
 +import { randomHex, sha256hex } from "./crypto.js";
 +import { nowText } from "./time.js";
 +
@@ -538,6 +733,23 @@ new file mode 100644
 +  if (op === "alarms") {
 +    if (!Array.isArray(body.list) || !Number.isInteger(body.revision)) return reply({ error: "Refresh the alarms before saving." }, 400);
 +    return run(bridge, board, "alarms", { list: body.list, revision: body.revision });
++  }
++  // Sleep tracking, the same two requests the phone makes. The night's data itself is never shown here: only how long it is.
++  if (op === "sleep/start") {
++    try {
++      const r = await bridge.bedRequest(true, CHANNEL, randomHex(12), "start", {}, board.timezone);
++      bridge.log(`[${board.name}] web console: start sleep`);
++      return reply({ ok: true, start: r.start });
++    } catch (e) { return reply({ error: String(e.message || "That didn't work.").slice(0, 200) }, 502); }
++  }
++  if (op === "sleep/end") {
++    if (!Number.isInteger(body.start)) return reply({ error: "Start a night first." }, 400);
++    try {
++      const r = await bridge.bedRequest(true, CHANNEL, randomHex(12), "finish", { start: body.start }, board.timezone);
++      bridge.log(`[${board.name}] web console: end sleep`);
++      const bytes = typeof r.data === "string" ? Math.floor(r.data.replace(/=+$/, "").length * 3 / 4) : 0;
++      return reply({ ok: true, start: r.start, wake: r.wake, slices: bytes, minutes: Math.round(bytes / 2) });
++    } catch (e) { return reply({ error: String(e.message || "That didn't work.").slice(0, 200) }, 502); }
 +  }
 +  if (op === "note") {
 +    const text = typeof body.text === "string" ? body.text.trim() : "";
@@ -898,14 +1110,31 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +    }
      if (reply.night) Object.assign(state, { night: T.utcFromWall(reply.night, zone), tracking: reply.active });
      return state;
-@@ -842,4 +888,6 @@
+@@ -830,5 +876,9 @@
+   async bedRequest(owner, channel, rid, op, args, zone) {
+     if (!owner || !this.bedside) throw new Error("Only the owner’s linked phone can do that.");
+-    const waitFor = op === "wake" || op === "read" ? 1000 : 9000;
++    // A background refresh ("read") never makes a person's action wait: it is dropped at once, and the action waits for
++    // the line (up to 30 s) instead of giving up after 9 s with "NOCTIS is syncing".
++    const background = op === "read";
++    if (!background && this.bedBusy && this.bedOp === "read" && this.bedWait) this.bedWait.resolve(null);
++    const waitFor = background ? 1000 : 30000;
+     for (let t = 0; this.bedBusy; t += 50) {
+       if (t >= waitFor) throw new Error("NOCTIS is syncing. Try again in a moment.");
+@@ -836,4 +886,5 @@
+     }
+     this.bedBusy = true;
++    this.bedOp = op;
+     try {
+       const cmd = { op };
+@@ -842,4 +893,6 @@
          if (!Number.isInteger(rev)) throw new Error("Refresh alarms before saving.");
          Object.assign(cmd, { rows: this.rows(args.list), rev });
 +      } else if (op === "control") {
 +        Object.assign(cmd, controlCommand(args, zone, releaseFor(this.env,this.bedside.board)));
        } else if (op === "wake") {
          if (args.why !== "light" || !/^[a-zA-Z0-9_-]{1,32}$/.test(String(args.id || ""))) throw new Error("Invalid wake request.");
-@@ -850,13 +898,19 @@
+@@ -850,13 +903,25 @@
          if (!Number.isInteger(args.start)) throw new Error("Choose a night.");
          cmd.start = T.wallSeconds(zone, args.start * 1000);
 -      } else if (op !== "read") {
@@ -913,8 +1142,15 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
          throw new Error("Unknown board operation.");
        }
        if (op !== "read") await this.claim(channel, rid);
-       const result = await this.exchange(cmd, zone);
+-      const result = await this.exchange(cmd, zone);
 -      if (op === "read" || op === "alarms") {
++      let result;
++      try { result = await this.exchange(cmd, zone); }
++      catch (e) {
++        // Bringing a night home and fetching the last chat can be asked twice safely: the board answers the same again.
++        if (!["finish", "chat"].includes(op) || !/hasn.t confirmed/.test(e.message)) throw e;
++        result = await this.exchange(cmd, zone);
++      }
 +      if (op === "read" || op === "alarms" || op === "control") {
 +        if (op === "control" && (!Number.isInteger(result.brightness) || !Array.isArray(result.rows)))
 +          throw new Error("Update NOCTIS to use remote controls.");
@@ -927,7 +1163,20 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +        return {chat:result.chat.slice(-1400)};
        }
        if ("start" in result) {
-@@ -892,9 +946,14 @@
+@@ -870,4 +935,5 @@
+     } finally {
+       this.bedBusy = false;
++      this.bedOp = null;
+     }
+   }
+@@ -881,5 +947,5 @@
+     command.wall = T.wallSeconds(zone);
+     const up = topic + "-in";
+-    const ms = command.op === "wake" ? 9000 : 24000;
++    const ms = command.op === "wake" ? 9000 : command.op === "read" ? 7000 : 24000;   // a refresh that takes longer than 7 s won't succeed
+     const got = new Promise((resolve) => { this.bedWait = { seq, resolve }; setTimeout(() => resolve(null), ms); });
+     this.relay.publish(up, await C.seal(key, JSON.stringify(command), up), { quiet: true });
+@@ -892,9 +958,14 @@
 
    async bedReply(dn, msg) {
 -    if (!this.bedWait) return;
@@ -943,11 +1192,143 @@ diff --git a/cloud/src/index.js b/cloud/src/index.js
 +    }
      if (this.bedWait && result.seq === this.bedWait.seq) this.bedWait.resolve(result);
    }
+diff --git a/cloud/src/relay.js b/cloud/src/relay.js
+new file mode 100644
+--- /dev/null
++++ b/cloud/src/relay.js
+@@ -0,0 +1,127 @@
++// A small stand-in for ntfy.sh, inside the bridge: the same URLs and message format the iPhone app, the Android app
++// and NOCTIS already use (POST /<topic>, GET /<topic>/json?since=...&poll=1, streaming GET /<topic>/json).
++// Messages live in memory for 12 hours (ntfy.sh keeps them 12 hours too); the bridge's own state is kept in storage.
++import { randomHex } from "./crypto.js";
++
++export const TOPIC_RE = /^[A-Za-z0-9_-]{1,64}$/;
++const KEEP_MS = 12 * 3600 * 1000;
++const PER_TOPIC = 40;
++const MAX_BODY = 4096;
++const STREAM_MS = 5 * 60 * 1000;     // a stream closes after 5 minutes; clients open it again
++const KEEPALIVE_MS = 30 * 1000;
++const enc = new TextEncoder();
++
++export class Relay {
++  constructor() {
++    this.topics = new Map();         // topic -> [{id, time, ms, event, topic, message}]
++    this.subs = new Map();           // topic -> Set(fn(msg))
++    this.onPublish = null;           // (topic, msg) => void, for the bridge's own topics
++  }
++
++  publish(topic, message, { quiet = false, keep = false } = {}) {
++    const ms = Date.now();
++    const msg = { id: randomHex(6), time: Math.floor(ms / 1000), event: "message", topic, message: String(message) };
++    let list = this.topics.get(topic);
++    if (!list) this.topics.set(topic, (list = []));
++    if (keep) for (const m of list) m.keep = false;      // only the newest kept message outlives the 12 hours
++    list.push({ ...msg, ms, keep });
++    if (list.length > PER_TOPIC) list.splice(0, list.length - PER_TOPIC);
++    for (const fn of this.subs.get(topic) || []) {
++      try { fn(msg); } catch { /* a closed stream */ }
++    }
++    if (!quiet && this.onPublish) this.onPublish(topic, msg);
++    return msg;
++  }
++
++  // the newest message of a topic (what NOCTIS's "since=latest" asks for)
++  latest(topic) {
++    const list = this.topics.get(topic);
++    return list && list.length ? strip(list[list.length - 1]) : null;
++  }
++
++  since(topic, since) {
++    const list = this.topics.get(topic) || [];
++    if (since === "latest") return list.length ? [strip(list[list.length - 1])] : [];
++    if (since === "all" || since === undefined || since === null || since === "") return since === "all" ? list.map(strip) : [];
++    if (/^\d+$/.test(since)) return list.filter((m) => m.time >= +since).map(strip);
++    const i = list.findIndex((m) => m.id === since);                   // a message id: the ones after it
++    return i < 0 ? list.map(strip) : list.slice(i + 1).map(strip);
++  }
++
++  tidy() {
++    const cut = Date.now() - KEEP_MS;
++    for (const [t, list] of this.topics) {
++      const keep = list.filter((m) => m.ms >= cut || m.keep);
++      if (!keep.length && !(this.subs.get(t) || new Set()).size) this.topics.delete(t);
++      else if (keep.length !== list.length) this.topics.set(t, keep);
++    }
++  }
++
++  subscribe(topic, fn) {
++    let s = this.subs.get(topic);
++    if (!s) this.subs.set(topic, (s = new Set()));
++    s.add(fn);
++    return () => { s.delete(fn); if (!s.size) this.subs.delete(topic); };
++  }
++
++  // the HTTP side; returns null when the path isn't a relay path
++  async handle(request, url) {
++    const path = url.pathname.replace(/^\/+/, "");
++    const [topic, kind] = path.split("/");
++    if (!topic || !TOPIC_RE.test(topic)) return null;
++    if ((request.method === "POST" || request.method === "PUT") && !kind) {
++      const body = await request.text();
++      if (body.length > MAX_BODY) return json({ error: "message too large" }, 413);
++      return json(this.publish(topic, body));
++    }
++    if (request.method !== "GET" || (kind !== "json" && kind !== undefined)) return null;
++    const since = url.searchParams.get("since");
++    const poll = url.searchParams.get("poll") === "1" || url.searchParams.get("poll") === "true";
++    const first = this.since(topic, since === null && !poll ? "" : since ?? "all");
++    if (poll) {
++      // ?wait=N (up to 25 s): nothing new yet, so hold the request open and answer the moment a message arrives. A device
++      // that asks this way gets its commands in well under a second instead of at its next visit. Without wait= it
++      // answers at once, as before.
++      const wait = Math.min(25, Math.max(0, parseInt(url.searchParams.get("wait") || "0", 10) || 0));
++      if (first.length || !wait || since === "latest" || since === "all") return lines(first);
++      return new Promise((resolve) => {
++        let off = () => {};
++        const timer = setTimeout(() => { off(); resolve(lines([])); }, wait * 1000);
++        off = this.subscribe(topic, (m) => { clearTimeout(timer); off(); resolve(lines([strip(m)])); });
++      });
++    }
++
++    // a stream: what is there, then new messages as they arrive, a keepalive every 30 s, closed after 5 minutes
++    const { readable, writable } = new TransformStream();
++    const w = writable.getWriter();
++    let closed = false;
++    const write = (obj) => { if (!closed) w.write(enc.encode(JSON.stringify(obj) + "\n")).catch(close); };
++    const unsub = this.subscribe(topic, (m) => write(m));
++    const ka = setInterval(() => write({ id: randomHex(6), time: Math.floor(Date.now() / 1000), event: "keepalive", topic }), KEEPALIVE_MS);
++    const end = setTimeout(close, STREAM_MS);
++    function close() {
++      if (closed) return;
++      closed = true;
++      unsub();
++      clearInterval(ka);
++      clearTimeout(end);
++      w.close().catch(() => {});
++    }
++    write({ id: randomHex(6), time: Math.floor(Date.now() / 1000), event: "open", topic });
++    for (const m of first) write(m);
++    return new Response(readable, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
++  }
++}
++
++function strip(m) {
++  return { id: m.id, time: m.time, event: m.event, topic: m.topic, message: m.message };
++}
++
++function lines(list) {
++  return new Response(list.map((m) => JSON.stringify(m)).join("\n") + (list.length ? "\n" : ""),
++    { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
++}
++
++export function json(obj, status = 200) {
++  return new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
++}
 diff --git a/cloud/src/release-page.js b/cloud/src/release-page.js
 new file mode 100644
 --- /dev/null
 +++ b/cloud/src/release-page.js
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,256 @@
 +export const consolePage = String.raw`<!doctype html>
 +<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 +<title>NOCTIS · Control center</title>
@@ -1008,6 +1389,8 @@ new file mode 100644
 +<label for="style">Face style</label><select id="style"></select>
 +<label for="brief">Morning briefing</label><select id="brief"><option value="0">Full</option><option value="1">Brief</option><option value="2">Calendar only</option></select>
 +<button id="hop">Make NOCTIS hop</button></div>
++<div class="card"><h2>Sleep tracking</h2><p>The same as the phone's Start sleep. NOCTIS listens to the room and keeps the night safe until a phone collects it.</p>
++<div class="actions" style="margin-top:14px"><button id="sleepstart" class="primary">Start sleep</button><button id="sleepend">End sleep</button></div><p id="sleepnote" style="margin-top:12px"></p></div>
 +<div class="card wide"><h2>Message for the bedside</h2><p>NOCTIS shows and reads it at the time you choose. Leave it empty and send to clear a waiting message.</p>
 +<form id="noteform"><label for="notet">Message (up to 72 characters)</label><input id="notet" maxlength="72" autocomplete="off">
 +<label for="notea">Deliver at <span id="zone"></span></label><input id="notea" type="datetime-local">
@@ -1140,6 +1523,11 @@ new file mode 100644
 + busy=true;try{const r=await con("note",{text,at});ov.device=r.device;$("notet").value="";renderHome();note("Message scheduled.")}catch(err){note(err.message)}finally{busy=false}
 +};
 +$("noteclear").onclick=async()=>{if(busy)return;busy=true;try{const r=await con("note",{text:""});ov.device=r.device;renderHome();note("Waiting message cleared.")}catch(err){note(err.message)}finally{busy=false}};
++let sleepAt=null;
++$("sleepstart").onclick=async()=>{if(busy)return;busy=true;note("Asking NOCTIS to start…");
++ try{const r=await con("sleep/start",{});sleepAt=r.start;$("sleepnote").textContent="Tracking since "+new Date().toLocaleTimeString();note("Sleep started.")}catch(e){note(e.message)}finally{busy=false}};
++$("sleepend").onclick=async()=>{if(busy)return;if(!sleepAt)return note("Start sleep here first, or end it on the device or the phone.");busy=true;note("Asking NOCTIS for the night…");
++ try{const r=await con("sleep/end",{start:sleepAt});$("sleepnote").textContent="Night recorded: about "+r.minutes+" min";sleepAt=null;note("Night ended.")}catch(e){note(e.message)}finally{busy=false}};
 +$("syncnow").onclick=async()=>{if(busy)return;busy=true;$("syncnow").disabled=true;note("Asking NOCTIS…");
 + try{const r=await con("refresh",{});ov.device=r.device;renderAll();note("NOCTIS answered.")}catch(e){note(e.message)}finally{busy=false;$("syncnow").disabled=false}};
 +
@@ -1543,6 +1931,98 @@ new file mode 100644
 +    else res.end(Buffer.from(await reply.arrayBuffer()));
 +  }catch{res.writeHead(400).end()}
 +}).listen(4862,"127.0.0.1",()=>console.log(origin+"/releases"));
+diff --git a/cloud/test/reliability.test.mjs b/cloud/test/reliability.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/cloud/test/reliability.test.mjs
+@@ -0,0 +1,87 @@
++import assert from "node:assert/strict";
++import { Bridge3 } from "../src/index.js";
++import { Relay } from "../src/relay.js";
++import { randomHex } from "../src/crypto.js";
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const zone = "Europe/Chisinau";
++
++// ---- instant delivery: a held request is answered the moment a message arrives
++{
++  const relay = new Relay();
++  const first = relay.publish("t-in", "one", { quiet: true });
++  const ask = (since, wait) => relay.handle(new Request(`https://x/t-in/json?poll=1&since=${since}&wait=${wait}`), new URL(`https://x/t-in/json?poll=1&since=${since}&wait=${wait}`));
++  // nothing newer than `first`: the request waits, then gets the next message right away
++  const began = Date.now();
++  const held = ask(first.id, 10);
++  await sleep(150);
++  const second = relay.publish("t-in", "two", { quiet: true });
++  const body = (await (await held).text()).trim().split("\n").map(JSON.parse);
++  assert.equal(body.length, 1);
++  assert.equal(body[0].message, "two");
++  assert.equal(body[0].id, second.id);
++  assert.ok(Date.now() - began < 1500, "delivered in well under a second after publishing");
++  // nothing arrives: it ends empty after the wait, so the device simply asks again
++  const t0 = Date.now();
++  const empty = await (await ask(second.id, 1)).text();
++  assert.equal(empty, "");
++  assert.ok(Date.now() - t0 >= 900 && Date.now() - t0 < 3000);
++  // a message already waiting is returned at once, and old behaviour (no wait=) still answers at once
++  const third = relay.publish("t-in", "three", { quiet: true });
++  const t1 = Date.now();
++  assert.equal((await (await ask(second.id, 20)).text()).includes(third.id), true);
++  assert.ok(Date.now() - t1 < 500);
++  const plain = await relay.handle(new Request("https://x/t-in/json?poll=1&since=latest"), new URL("https://x/t-in/json?poll=1&since=latest"));
++  assert.equal(JSON.parse((await plain.text()).trim()).message, "three");
++  console.log("PASS instant delivery (long poll)");
++}
++
++// ---- a person's action beats a background refresh, and "finish" retries once
++{
++  const key = randomHex(32);
++  const published = [];
++  const bridge = Object.assign(Object.create(Bridge3.prototype), {
++    bedside: { board: "b", topic: "t", key }, byName: new Map([["b", { name: "b", timezone: zone }]]), log() {},
++    store: { get: () => undefined, put: () => {} }, relay: { publish: (topic, msg) => published.push(topic) },
++    lastSeq: 0, bedBusy: false, snap: new Map(),
++  });
++  const started = Date.now();
++  const read = bridge.bedRequest(true, "phone", "", "read", {}, zone);          // the board never answers this one
++  await sleep(100);
++  assert.equal(bridge.bedOp, "read");
++  const finish = bridge.bedRequest(true, "phone", "rid-1", "finish", { start: 1700000000 }, zone);
++  await assert.rejects(read, /hasn.t confirmed/);
++  assert.ok(Date.now() - started < 3000, "the refresh was dropped at once instead of holding the line for 7 s");
++  await sleep(100);
++  assert.equal(bridge.bedOp, "finish");
++  assert.equal(published.length, 2, "the finish command went out right after");
++  bridge.bedWait.resolve({ seq: bridge.bedWait.seq, start: 100, wake: 200, data: "AAAA" });
++  const night = await finish;
++  assert.equal(night.data, "AAAA");
++  assert.equal(night.wake - night.start, 100, "start and wake keep their distance after the time-zone conversion");
++  assert.equal(bridge.bedBusy, false);
++  console.log("PASS a person's action beats a background refresh");
++}
++{
++  const bridge = Object.assign(Object.create(Bridge3.prototype), {
++    bedside: { board: "b", topic: "t", key: randomHex(32) }, byName: new Map(), log() {},
++    store: { get: () => undefined, put: () => {} }, bedBusy: false, snap: new Map(),
++  });
++  let calls = 0;
++  bridge.exchange = async () => {
++    calls++;
++    if (calls === 1) throw new Error("NOCTIS hasn’t confirmed. Check its screen and refresh before trying again.");
++    return { start: 5, wake: 6, data: "AB" };
++  };
++  assert.equal((await bridge.bedRequest(true, "phone", "rid-2", "finish", { start: 1700000000 }, zone)).data, "AB");
++  assert.equal(calls, 2, "finish asked the board a second time");
++  calls = 0;
++  bridge.exchange = async () => { calls++; throw new Error("NOCTIS hasn’t confirmed. Check its screen and refresh before trying again."); };
++  await assert.rejects(bridge.bedRequest(true, "phone", "rid-3", "read", {}, zone), /hasn.t confirmed/);
++  assert.equal(calls, 1, "a background refresh is never retried");
++  calls = 0;
++  bridge.exchange = async () => { calls++; throw new Error("Check the clock and time zone on NOCTIS."); };
++  await assert.rejects(bridge.bedRequest(true, "phone", "rid-4", "finish", { start: 1700000000 }, zone), /clock/);
++  assert.equal(calls, 1, "a board that answered with an error is not asked again");
++  console.log("PASS finish retries once, refreshes never do");
++}
 diff --git a/cloud/wrangler.toml b/cloud/wrangler.toml
 --- a/cloud/wrangler.toml
 +++ b/cloud/wrangler.toml
@@ -1629,9 +2109,13 @@ diff --git a/nx/nx_os.c b/nx/nx_os.c
 +  E.blink_mode = (m == M_IDLE && phone_style == 4) ? 0 : (m == M_IDLE || m == M_VOICE || m == M_BRIEF || m == M_ALARM || m == M_HELLO) ? 1 : (m == M_CLOCK ? 2 : 0);
    if (m == M_ALARM) E.blink_mode = 0;
    E.evening = false; E.pressing = false; E.speaking = false;
-@@ -1039,4 +1046,29 @@
+@@ -1038,5 +1045,32 @@
+   if (drop) sheet_slide(NULL, false);
  }
- static void go_rest(void) { if (cur_phase() == NX_PH_NIGHT) go_sleep(); else go_idle(); }
+-static void go_rest(void) { if (cur_phase() == NX_PH_NIGHT) go_sleep(); else go_idle(); }
++/* NOCTIS merge: the sleep screen only starts when someone presses Start sleep (here or in the app). Night hours alone no
++ * longer put it to sleep; the screen just dims. Staying awake also lets it take updates and remote changes overnight. */
++static void go_rest(void) { if (S.manual_sleep && cur_phase() == NX_PH_NIGHT) go_sleep(); else go_idle(); }
 +
 +/* NOCTIS merge: mirror a confirmed night without interrupting an alarm or voice. */
 +void nx_phone_night(int on) {
@@ -1659,14 +2143,14 @@ diff --git a/nx/nx_os.c b/nx/nx_os.c
 +
  static int npages(void) { return S.room.valid ? 4 : 3; }
  static void go_clock(int p) {
-@@ -1186,4 +1218,6 @@
+@@ -1186,4 +1220,6 @@
      char sp[24], d[40]; nx_spoken_clock(sp, sizeof sp, t.tm_hour, t.tm_min, S.cfg.clock24); nx_long_date(d, sizeof d, &t);
      const char *g = S.over.greeting[0] ? S.over.greeting : (t.tm_hour < 12 ? "Good morning." : t.tm_hour < 18 ? "Good afternoon." : "Good evening.");
 +    if (phone_minutes && now_epoch()-phone_ended < 900)
 +      snprintf(d,sizeof d,"%d h %02d min tracked",phone_minutes/60,phone_minutes%60);
      set_text(b_hello, g); set_text(b_date, S.over.date[0] ? S.over.date : d);
      if (S.over.speech[0]) snprintf(brief_say, sizeof brief_say, "%s", S.over.speech); else snprintf(brief_say, sizeof brief_say, "%s It's %s.", g, sp);
-@@ -1216,6 +1250,6 @@
+@@ -1216,6 +1252,6 @@
  static void briefing(void) {
    cancel_flows(); S.follow = false; eye_color(NX_EYE_DAY); set_mode(M_BRIEF); S.brief_n = 0; S.brief_kind[S.brief_n++] = 0;
 -  if (S.wifi && S.wx.valid) S.brief_kind[S.brief_n++] = 1;
@@ -1675,7 +2159,7 @@ diff --git a/nx/nx_os.c b/nx/nx_os.c
 +  { struct tm t; now_tm(&t); nx_event ev; int dd, l; if (phone_brief != 1 && S.wifi && next_event(&t, &ev, &dd, &l) && dd <= 1) S.brief_kind[S.brief_n++] = 2; }   /* NOCTIS merge: today's or tomorrow's */
    /* NOCTIS merge: do not infer sleep duration or snoring from a screen timeout. */
    S.brief_i = -1; if (S.hal.brief_hint) S.hal.brief_hint();
-@@ -1263,8 +1297,17 @@
+@@ -1263,8 +1299,17 @@
  static int toast_id;
  static void toast(const char *msg, nx_icon_kind ic) {
 +  /* NOCTIS merge: let a phone note wrap inside the panel, including unbroken words. */
@@ -1694,20 +2178,29 @@ diff --git a/nx/nx_os.c b/nx/nx_os.c
 +  after_any(strlen(msg) > 22 ? 7000 : 2600, EV_TOAST_OFF, ++toast_id);
  }
  void nx_os_toast(const char *msg, int icon) { if (S.ready) toast(msg, (nx_icon_kind)icon); }
-@@ -1748,4 +1791,5 @@
+@@ -1710,6 +1755,6 @@
+   if (S.m == M_ALARM && lv_tick_elaps(alarm_t0) > 30u * 60 * 1000) { stop_alarm_sound(); S.manual_sleep = false; S.snooze_epoch = 0; hidden(alarm_actions, true); go_rest(); }
+   update_texts();
+-  if (S.m == M_IDLE && ph == NX_PH_NIGHT) go_sleep();
+-  else if (S.m == M_SLEEP && ph != NX_PH_NIGHT) { S.sleep_start = 0; go_idle(); }
++  if (S.m == M_IDLE && ph == NX_PH_NIGHT && S.manual_sleep) go_sleep();
++  else if (S.m == M_SLEEP && (!S.manual_sleep || ph != NX_PH_NIGHT)) { S.sleep_start = 0; go_idle(); }
+   else if (S.m == M_IDLE && ph != S.last_phase) go_idle();
+   if (lv_display_get_inactive_time(NULL) < 1500) S.last_touch = lv_tick_get();   /* any touch counts, also on overlays (calibration) */
+@@ -1748,4 +1793,5 @@
     * Controls closes. Keep an alarm and its sunrise legible at low settings. */
    float tgt = f * S.cfg.bright;
 +  if (S.manual_sleep && S.m == M_SLEEP) tgt = fminf(tgt, 5); /* NOCTIS merge */
    if (S.m == M_CONTROLS) tgt = S.cfg.bright;
    if (S.m == M_ALARM && tgt < 55) tgt = 55;
-@@ -1991,5 +2035,5 @@
+@@ -1991,5 +2037,5 @@
    if (pd.on && !pd.held && !pd.drag && !pd.moved && now - pd.t >= 450 && (S.m == M_IDLE || S.m == M_SLEEP || S.m == M_CLOCK || S.m == M_PAIR)) { pd.held = true; release_press(); on_gesture(NX_G_HOLD); }
    if (S.m == M_VOICE && voice_preview) sunset_preview_step(now);
 -  PROF_MARK(0); E.speaking = S.speaking && S.m != M_VOICE; nx_eyes_step(&E, dt, now); PROF_MARK(1);
 +  PROF_MARK(0); E.speaking = S.speaking && S.m != M_VOICE; phone_expression(now); nx_eyes_step(&E, dt, now); PROF_MARK(1);
    /* touch layer under sheets */
    hidden(touch, S.m == M_CONTROLS || S.m == M_PICKER || S.m == M_PAIR || S.m == M_WIFI);   /* via hidden(): re-showing it each frame redrew the whole screen */
-@@ -2090,4 +2134,18 @@
+@@ -2090,4 +2136,18 @@
    if (S.m == M_BRIEF) { uint32_t el = lv_tick_get() - brief_t0; after(el + 900 >= BRIEF_MIN ? 900 : BRIEF_MIN - el, EV_BRIEF_ADV, S.brief_i); }
    else if (S.m == M_VOICE) after(1700, EV_VOICE_END, 0);
 +}

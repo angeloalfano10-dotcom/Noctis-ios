@@ -59,3 +59,16 @@ Enable HealthKit on the iPhone app ID, update signing profiles and regenerate th
 | 18 | Device preview | Drag the face, adjust the viewing angle with VoiceOver, reset and compare brightness on the physical display. This is a perspective preview of the front. |
 | 19 | Weekly letter | Compare week-ending Sunday with the previous week, including missing nights. |
 | 20 | Backup | Export with and without nights, restore from Files on another phone signed into the same account and verify wrong key and wrong account rejection. Confirm no change to physical alarms. |
+
+## Night delivery and reliability (board, bridge and website)
+
+What changed and how to check it on hardware:
+
+| Change | Check |
+|---|---|
+| NOCTIS no longer goes to sleep by itself at night hours. It sleeps only after Start sleep on the device, in the app, from the Watch or from the website. At night it stays on the dimmed face, so it can take updates and remote changes. | At night, leave it alone: it stays on the face. Press Start sleep on the device and in the app: both put it to sleep. |
+| A night survives a restart. Every 15 minutes the recorded slices are copied to the last 8 KB of the assets partition (the settings storage is nearly full, so it is not used). Two sectors alternate, with a sequence number and CRC, so a power cut while writing never loses the last good copy. A night nobody collected for 36 hours stops blocking updates. | Start a night, wait 16 minutes, pull the power, plug it back in, then Bring your night home: the night is there, up to the last 15 minutes. Check the serial log for "restored a saved night". |
+| The board asks the bridge for commands every 2.5 s, and every 0.7 s for 90 s after a command, and it answers every command it missed instead of only the newest. It never holds a connection open (that costs the assistant memory). | Open the app and change something: the board answers in about a second. The assistant must still start normally after a conversation. |
+| The bridge drops a background refresh the moment you do something, retries Bring your night home once, and gives a refresh 7 s instead of 24. | Open the Sleep tab right after waking: the night arrives, with no "NOCTIS is syncing" message. |
+| While on mains power the assistant's deepest Wi-Fi sleep is replaced by light sleep (on battery nothing changes). | Check the serial log for "WiFi power save level: BALANCED" while idle. |
+| The website can start and end sleep (Controls tab). | It shows only how long the night is, never its contents. |

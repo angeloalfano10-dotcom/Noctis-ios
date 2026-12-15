@@ -58,6 +58,8 @@ dialog p{margin:12px 0 20px}#notice{color:#ffcf9f;min-height:24px;overflow-wrap:
 <label for="style">Face style</label><select id="style"></select>
 <label for="brief">Morning briefing</label><select id="brief"><option value="0">Full</option><option value="1">Brief</option><option value="2">Calendar only</option></select>
 <button id="hop">Make NOCTIS hop</button></div>
+<div class="card"><h2>Sleep tracking</h2><p>The same as the phone's Start sleep. NOCTIS listens to the room and keeps the night safe until a phone collects it.</p>
+<div class="actions" style="margin-top:14px"><button id="sleepstart" class="primary">Start sleep</button><button id="sleepend">End sleep</button></div><p id="sleepnote" style="margin-top:12px"></p></div>
 <div class="card wide"><h2>Message for the bedside</h2><p>NOCTIS shows and reads it at the time you choose. Leave it empty and send to clear a waiting message.</p>
 <form id="noteform"><label for="notet">Message (up to 72 characters)</label><input id="notet" maxlength="72" autocomplete="off">
 <label for="notea">Deliver at <span id="zone"></span></label><input id="notea" type="datetime-local">
@@ -190,6 +192,11 @@ $("noteform").onsubmit=async e=>{
  busy=true;try{const r=await con("note",{text,at});ov.device=r.device;$("notet").value="";renderHome();note("Message scheduled.")}catch(err){note(err.message)}finally{busy=false}
 };
 $("noteclear").onclick=async()=>{if(busy)return;busy=true;try{const r=await con("note",{text:""});ov.device=r.device;renderHome();note("Waiting message cleared.")}catch(err){note(err.message)}finally{busy=false}};
+let sleepAt=null;
+$("sleepstart").onclick=async()=>{if(busy)return;busy=true;note("Asking NOCTIS to start…");
+ try{const r=await con("sleep/start",{});sleepAt=r.start;$("sleepnote").textContent="Tracking since "+new Date().toLocaleTimeString();note("Sleep started.")}catch(e){note(e.message)}finally{busy=false}};
+$("sleepend").onclick=async()=>{if(busy)return;if(!sleepAt)return note("Start sleep here first, or end it on the device or the phone.");busy=true;note("Asking NOCTIS for the night…");
+ try{const r=await con("sleep/end",{start:sleepAt});$("sleepnote").textContent="Night recorded: about "+r.minutes+" min";sleepAt=null;note("Night ended.")}catch(e){note(e.message)}finally{busy=false}};
 $("syncnow").onclick=async()=>{if(busy)return;busy=true;$("syncnow").disabled=true;note("Asking NOCTIS…");
  try{const r=await con("refresh",{});ov.device=r.device;renderAll();note("NOCTIS answered.")}catch(e){note(e.message)}finally{busy=false;$("syncnow").disabled=false}};
 

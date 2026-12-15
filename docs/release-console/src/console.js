@@ -102,6 +102,23 @@ export async function consoleRoute(bridge, request, url) {
     if (!Array.isArray(body.list) || !Number.isInteger(body.revision)) return reply({ error: "Refresh the alarms before saving." }, 400);
     return run(bridge, board, "alarms", { list: body.list, revision: body.revision });
   }
+  // Sleep tracking, the same two requests the phone makes. The night's data itself is never shown here: only how long it is.
+  if (op === "sleep/start") {
+    try {
+      const r = await bridge.bedRequest(true, CHANNEL, randomHex(12), "start", {}, board.timezone);
+      bridge.log(`[${board.name}] web console: start sleep`);
+      return reply({ ok: true, start: r.start });
+    } catch (e) { return reply({ error: String(e.message || "That didn't work.").slice(0, 200) }, 502); }
+  }
+  if (op === "sleep/end") {
+    if (!Number.isInteger(body.start)) return reply({ error: "Start a night first." }, 400);
+    try {
+      const r = await bridge.bedRequest(true, CHANNEL, randomHex(12), "finish", { start: body.start }, board.timezone);
+      bridge.log(`[${board.name}] web console: end sleep`);
+      const bytes = typeof r.data === "string" ? Math.floor(r.data.replace(/=+$/, "").length * 3 / 4) : 0;
+      return reply({ ok: true, start: r.start, wake: r.wake, slices: bytes, minutes: Math.round(bytes / 2) });
+    } catch (e) { return reply({ error: String(e.message || "That didn't work.").slice(0, 200) }, 502); }
+  }
   if (op === "note") {
     const text = typeof body.text === "string" ? body.text.trim() : "";
     return run(bridge, board, "control", { key: "note", text, at: text ? body.at : 0 });

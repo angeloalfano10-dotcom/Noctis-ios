@@ -6,7 +6,7 @@ One signed-in page for the whole system. It is served by the Cloudflare bridge a
 |---|---|
 | Home | Is NOCTIS online and what it is doing, Wi-Fi, uptime, firmware, linked phones, the voice assistant, Calendar and Gmail, recent bridge activity. |
 | Alarms | View, edit, add and delete the alarms on the bedside NOCTIS. Saved with the device's own revision, so a change made on the phone first is never overwritten. |
-| Controls | Volume, brightness, night display, face style, morning briefing, hop, and a message NOCTIS delivers at a chosen time. |
+| Controls | Volume, brightness, night display, face style, morning briefing, hop, Start and End sleep, and a message NOCTIS delivers at a chosen time. |
 | Updates | Upload an OS build and queue it for the fleet (see below). |
 
 The control tabs use the same owner operations as the iPhone app, so everything is validated, confirmed by the board and shown in the app. The page never touches the Xiaozhi voice assistant and shows no chat, notes, contacts, e-mail or sleep data. The Apple Watch talks only to the phone, so it appears here as phone activity.
