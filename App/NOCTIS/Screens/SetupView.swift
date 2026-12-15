@@ -115,22 +115,22 @@ struct SetupView: View {
             }
         case 2:
             PageHeading("Sleep, read gently.", spec: .display)
-            Text("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Return here for your morning estimate.")
+            Text("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Return here for your morning room-sound summary.")
                 .noctis(.body, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Tile(padding: 0) {
                 VStack(spacing: 0) {
-                    RowItem(glyph: .moon, title: "Phases, estimated",
-                            detail: "Light, deep and dream sleep, worked out from how the room sounds.")
+                    RowItem(glyph: .moon, title: "Quiet stretches and bursts",
+                            detail: "NOCTIS logs room loudness and short sound bursts. Missing periods stay marked missing.")
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .sun, title: "A gentler alarm",
-                            detail: "Within your wake window, NOCTIS can ring early if it hears you stir.")
+                            detail: "Within your wake window, NOCTIS can ring early if it hears stirring.")
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .shield, title: "Nothing recorded",
                             detail: "NOCTIS counts changes in room sound. Your phone gets numbers only.")
                 }
             }
-            Footnote("Your phone never needs microphone access. Sleep stages are estimates.")
+            Footnote("Your phone never needs microphone access. Room sound cannot observe sleep stages.")
         default:
             PageHeading("Your day, out loud.", spec: .display)
             Text("Connect your calendar and email so NOCTIS can tell you what’s first and send a quick note when you ask.")

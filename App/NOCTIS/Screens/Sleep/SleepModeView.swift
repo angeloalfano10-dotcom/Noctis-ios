@@ -282,7 +282,7 @@ private struct DawnSky: View {
     @State private var risen = false
 
     var body: some View {
-        LinearGradient(colors: [Color(hex: 0x10122A), Color(hex: 0x3B2A4A), Color(hex: 0xC8794A), Color(hex: 0xFFC27A)],
+        LinearGradient(colors: Ink.dawnSkyColors,
                        startPoint: .top, endPoint: .bottom)
             .overlay {
                 RadialGradient(colors: [Color(hex: 0xFFE2B0).opacity(0.75), .clear], center: .bottom, startRadius: 0,

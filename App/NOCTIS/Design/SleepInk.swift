@@ -29,6 +29,15 @@ enum SleepInk {
         }
     }
 
+    /// Room-sound observation colours (sound-only reports without stage claims).
+    static func room(_ state: RoomSampleState, onNight: Bool = false) -> Color {
+        switch state {
+        case .quiet: return onNight ? Color(hex: 0x6FB0FF) : light
+        case .disturbed: return onNight ? Ink.lamp : awake
+        case .missing: return onNight ? Color.white.opacity(0.22) : Color(uiColor: InkUI.tertiary).opacity(0.35)
+        }
+    }
+
     /// Top of the chart to bottom.
     static let order: [SleepStage] = SleepStage.allCases.sorted()
 }

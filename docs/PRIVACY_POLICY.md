@@ -40,7 +40,7 @@ Tap **Start sleep** on the bedside device or start from Tonight on the phone. Fo
 
 The device stops after 16 hours or when it receives the end request. It keeps the latest readings in volatile memory until another night starts or it restarts. When you end a night, NOCTIS's online service opens the numbers and seals them again for the owner's phone; it does not store them. The relay holds sealed messages for up to 12 hours. The service keeps one-way hashes of request IDs so a request can't be replayed.
 
-The app estimates sleep from these readings and keeps up to 90 nights on the phone, excluded from backups. Delete individual nights in Sleep or all nights under **Profile > Erase sleep history**. This clears the phone’s copy. Sleep stages are estimates. Room sound alone cannot identify sleep stages reliably.
+The app estimates rest from room sound levels without sleep-stage claims, keeps up to 90 nights on the phone (excluded from backups), and never counts missing readings as quiet time. Optionally, if you connect Apple Health on the Sleep tab, NOCTIS reads `HKCategoryType(.sleepAnalysis)` read-only on this phone to display external sleep records separately; it never writes to Health or uploads Health records. Delete individual nights in Sleep or all nights under **Profile > Erase sleep history**.
 
 ## Your account (optional)
 

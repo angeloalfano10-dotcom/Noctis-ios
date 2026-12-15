@@ -239,7 +239,7 @@ struct DeviceTab: View {
         ("Your phone stays quiet", "NOCTIS measures room sound during a tracked night. Only numbers leave the device for your sleep report."),
         ("Shared only when you agree", "What you set up here goes to NOCTIS’s online services after you say yes. You can take that back in your profile."),
         ("Nothing to scroll", "No feeds, no social apps and no notifications."),
-        ("Estimates, labelled", "Sleep phases are estimates from the sound of the room, never measurements."),
+        ("Estimates, labelled", "Room-sound reports show observed quiet time, bursts and missing gaps, never sleep stages or medical claims."),
         ("Not a medical device", "NOCTIS doesn’t diagnose or treat any sleep condition."),
     ]
 }

@@ -44,6 +44,7 @@ targets:
         product: FirebaseAuth
       - package: GoogleSignIn
         product: GoogleSignIn
+      - target: NoctisWidgets
     configFiles:
       Debug: Config/App.xcconfig
       Release: Config/App.xcconfig
@@ -69,6 +70,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Asked only when the owner taps Connect on Apple Calendar. Read only: the app never writes to it.
         NSCalendarsFullAccessUsageDescription: "NOCTIS reads your calendars to show what's first tomorrow, and sends the next two days to your NOCTIS so it can tell you. It never adds, changes or deletes events."
+        # Asked only when the owner taps Connect on Apple Health. Read only: never writes to Health or uploads records.
+        NSHealthShareUsageDescription: "NOCTIS can optionally read sleep analysis from Apple Health to compare alongside your room-sound estimate. It never writes to Health."
         NoctisSignInWithApple: $(SIGN_IN_WITH_APPLE)
     settings:
       base:
@@ -105,6 +108,29 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.offhours.noctis.uitests
         GENERATE_INFOPLIST_FILE: YES
+
+  NoctisWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/Widgets
+    dependencies:
+      - package: NoctisCore
+    info:
+      path: Config/Generated/NOCTIS-Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: NOCTIS Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.offhours.noctis.widgets
+        PRODUCT_NAME: NoctisWidgets
+        CODE_SIGN_ENTITLEMENTS: Config/NOCTIS-Widgets.entitlements
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
 
 schemes:
   NOCTIS:

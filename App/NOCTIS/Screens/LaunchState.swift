@@ -28,6 +28,8 @@ struct LaunchState {
     var showsPlace = false
     var showsConsent = false
     var showsDesign = false
+    var showsAlarmEditor = false
+    var showsAlarmConflict = false
 
     static var current: LaunchState {
         #if DEBUG

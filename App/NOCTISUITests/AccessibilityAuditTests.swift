@@ -62,4 +62,11 @@ final class AccessibilityAuditTests: XCTestCase {
     func testTonightLargeText() throws { try audit("tonight", text: "UICTContentSizeCategoryAccessibilityXL") }
     func testUnlinkedLargeText() throws { try audit("unlinked", text: "UICTContentSizeCategoryAccessibilityXL") }
     func testConsentLargeText() throws { try audit("consent", text: "UICTContentSizeCategoryAccessibilityXL") }
+
+    func testTonightDisconnectedAudit() throws { try audit("tonightDisconnected") }
+    func testTonightNoAlarmAudit() throws { try audit("tonightNoAlarm") }
+    func testTonightDisconnectedLargeTextAudit() throws { try audit("tonightDisconnected", text: "UICTContentSizeCategoryAccessibilityXXXL") }
+    func testAlarmEditorAudit() throws { try audit("alarmEditor") }
+    func testSleepFullWeekAudit() throws { try audit("sleepFullWeek") }
+    func testSleepPartialWeekAudit() throws { try audit("sleepPartialWeek") }
 }

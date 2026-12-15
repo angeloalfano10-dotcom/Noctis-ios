@@ -114,15 +114,17 @@ if re.search(r"ITSAppUsesNonExemptEncryption:\s*false", spec):
 else:
     stop("ITSAppUsesNonExemptEncryption isn't set to false in project.yml.")
 asks = sorted(set(re.findall(r"(NS\w+UsageDescription)", spec)))
-# The one permission the app may ask: reading Apple Calendar, when the owner taps Connect. Anything else is new and needs a look.
-known = {"NSCalendarsFullAccessUsageDescription"}
+# Read-only permissions the owner may opt into: Apple Calendar and optional Apple Health comparison. No microphone or background audio.
+known = {"NSCalendarsFullAccessUsageDescription", "NSHealthShareUsageDescription"}
 unknown = [a for a in asks if a not in known]
 if unknown or "UIBackgroundModes:" in spec:
     stop("Review new permissions or background modes (" + ", ".join(unknown or ["UIBackgroundModes"]) + "). Sleep uses the bedside device only.")
 else:
     ok("No phone microphone permission or background audio mode.")
-    if asks:
+    if "NSCalendarsFullAccessUsageDescription" in asks:
         note("The app asks for calendar access (Apple Calendar, read only). The App Privacy answers and the notice must say so (docs/APP_STORE.md).")
+    if "NSHealthShareUsageDescription" in asks:
+        note("The app optionally asks for Health sleep read access (`HKCategoryType(.sleepAnalysis)`, read only, kept on phone). docs/APP_STORE.md documents this.")
 if re.search(r"NSAllowsArbitraryLoads|NSAppTransportSecurity", spec):
     stop("project.yml loosens App Transport Security. Everything the app talks to is https; remove it.")
 else:
