@@ -77,4 +77,26 @@ final class ScreenshotTests: XCTestCase {
     func testMorningDark() { capture("morning", dark: true) }
     func testTonightLargeText() { capture("tonight", pages: 2, text: "UICTContentSizeCategoryAccessibilityXL") }
     func testUnlinkedLargeText() { capture("unlinked", text: "UICTContentSizeCategoryAccessibilityXL") }
+
+    // Task #02 (6 Tonight states + largest Dynamic Type reachability)
+    func testTonightMorningState() { capture("tonightMorning") }
+    func testTonightEveningState() { capture("tonightEvening") }
+    func testTonightTrackingState() { capture("tonightTracking") }
+    func testTonightNoAlarmState() { capture("tonightNoAlarm") }
+    func testTonightStaleState() { capture("tonightStale") }
+    func testTonightDisconnectedState() { capture("tonightDisconnected") }
+    func testTonightLargestDynamicType() { capture("tonightDisconnected", pages: 2, text: "UICTContentSizeCategoryAccessibilityXXXL") }
+
+    // Task #11 (Day / Night / Wake + Dark mode)
+    func testDesignDark() { capture("design", pages: 6, dark: true) }
+    func testNightDark() { capture("night", settle: 3.0, dark: true) }
+
+    // Task #12 (Alarm editor + conflict banner)
+    func testAlarmEditor() { capture("alarmEditor", pages: 2) }
+    func testAlarmConflict() { capture("alarmConflict") }
+
+    // Task #18 (Weekly review: full, partial, empty)
+    func testSleepFullWeek() { capture("sleepFullWeek", pages: 3) }
+    func testSleepPartialWeek() { capture("sleepPartialWeek", pages: 3) }
+    func testSleepEmptyWeek() { capture("sleepEmptyWeek") }
 }

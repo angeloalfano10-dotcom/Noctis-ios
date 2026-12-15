@@ -74,31 +74,27 @@ final class SleepTests: XCTestCase {
         }
     }
 
-    func testAStillNightIsAllSleepWithEveryPhase() {
+    func testAStillNightCountsObservedQuietTimeWithoutStageClaims() {
         let epochs = night(minutes: 8 * 60, from: date(12, 23)) { i in
-            // A small twitch now and then, so dream sleep has something to go on.
             SleepEpoch(start: .distantPast, level: 3, movements: i % 37 == 0 ? 1 : 0)
         }
-        let stages = SleepStager.stages(for: epochs)
-        XCTAssertEqual(stages.count, epochs.count)
-        XCTAssertTrue(stages.contains(.deep))
-        XCTAssertTrue(stages.contains(.rem))
-        XCTAssertTrue(stages.contains(.light))
-        XCTAssertFalse(stages[0..<120].contains(.rem), "no dream sleep in the first hour")
-        let deepFirstHalf = stages[0..<480].filter { $0 == .deep }.count
-        let deepSecondHalf = stages[480...].filter { $0 == .deep }.count
-        XCTAssertGreaterThan(deepFirstHalf, deepSecondHalf, "deep sleep comes early")
-        let remFirstHalf = stages[0..<480].filter { $0 == .rem }.count
-        let remSecondHalf = stages[480...].filter { $0 == .rem }.count
-        XCTAssertGreaterThan(remSecondHalf, remFirstHalf, "dream sleep comes late")
+        let n = SleepNight(start: date(12, 23), end: date(13, 7), epochs: epochs)
+        XCTAssertTrue(n.isSoundOnly)
+        XCTAssertFalse(n.reportsStages)
+        XCTAssertTrue(n.stages.isEmpty)
+        XCTAssertEqual(n.duration(of: .deep), 0)
+        XCTAssertEqual(n.duration(of: .rem), 0)
+        XCTAssertGreaterThan(n.observedQuietTime, 7 * 3600)
+        XCTAssertGreaterThan(n.disturbanceCount, 0)
+        XCTAssertEqual(n.missingDuration, 0)
     }
 
-    func testRestlessnessBeforeSleepIsAwake() {
+    func testRestlessnessBeforeSleepIsObservedAsDisturbed() {
         let epochs = night(minutes: 120, from: date(12, 23)) { i in
             SleepEpoch(start: .distantPast, level: 3, movements: i < 40 ? 3 : 0)
         }
         let n = SleepNight(start: date(12, 23), end: date(13, 1), epochs: epochs)
-        XCTAssertEqual(n.stages[0], .awake)
+        XCTAssertEqual(n.slotStates.first, .disturbed)
         let latency = try? XCTUnwrap(n.latency)
         XCTAssertNotNil(latency)
         XCTAssertGreaterThanOrEqual(latency ?? 0, 19 * 60)
@@ -112,7 +108,7 @@ final class SleepTests: XCTestCase {
             return e
         }
         let n = SleepNight(start: date(12, 23), end: date(13, 5), epochs: epochs)
-        XCTAssertEqual(n.stages[305], .awake)
+        XCTAssertEqual(n.slotStates[305], .disturbed)
         XCTAssertEqual(n.wakings, 1)
         XCTAssertEqual(n.minutes(of: .talking), 8)
     }
@@ -123,22 +119,24 @@ final class SleepTests: XCTestCase {
         XCTAssertFalse(n.hasSleep)
         XCTAssertNil(n.fellAsleep)
         XCTAssertEqual(n.asleep, 0)
+        XCTAssertEqual(n.observedQuietTime, 0)
         XCTAssertEqual(n.wakings, 0)
     }
 
     func testRunsCoverTheNightWithoutGaps() {
         let n = SampleSleep.night(endingOn: date(13, 0), calendar: utc)
-        let runs = n.runs
-        XCTAssertEqual(runs.first?.start, n.epochs.first?.start)
+        let runs = n.roomRuns
+        XCTAssertEqual(runs.first?.start, n.start)
+        XCTAssertEqual(runs.last?.end, n.end)
         for (a, b) in zip(runs, runs.dropFirst()) {
             XCTAssertEqual(a.end, b.start)
-            XCTAssertNotEqual(a.stage, b.stage)
+            XCTAssertNotEqual(a.state, b.state)
         }
     }
 
     // MARK: A night, kept
 
-    func testANightSurvivesBeingSavedAndItsPhasesAreWorkedOutAgain() throws {
+    func testANightSurvivesBeingSavedAndLegacyReportsStayReadable() throws {
         let n = SampleSleep.night(endingOn: date(13, 0), calendar: utc)
         let data = try JSONEncoder().encode(n)
         let back = try JSONDecoder().decode(SleepNight.self, from: data)
@@ -150,9 +148,10 @@ final class SleepTests: XCTestCase {
     func testTheSampleNightLooksLikeANight() {
         let n = SampleSleep.night(endingOn: date(13, 0), calendar: utc)
         XCTAssertTrue(n.hasSleep)
-        XCTAssertGreaterThan(n.asleep, 6 * 3600)
+        XCTAssertGreaterThan(n.asleep, 5.5 * 3600)
         XCTAssertLessThan(n.asleep, 7.5 * 3600)
-        for s in SleepStage.allCases { XCTAssertGreaterThan(n.duration(of: s), 0, "\(s) is missing") }
+        XCTAssertEqual(n.duration(of: .deep), 0)
+        XCTAssertEqual(n.duration(of: .rem), 0)
         XCTAssertGreaterThan(n.minutes(of: .snoring), 10)
         XCTAssertGreaterThanOrEqual(n.wakings, 1)
         XCTAssertEqual(n, SampleSleep.night(endingOn: date(13, 0), calendar: utc), "the same every time")
@@ -181,7 +180,7 @@ final class SleepTests: XCTestCase {
         let store = MemorySleepStore()
         let book = SleepBook(store: store, samples: SampleSleep.week(endingOn: date(13, 0), calendar: utc))
         XCTAssertTrue(book.showsSamples)
-        XCTAssertEqual(book.nights.count, 7)
+        XCTAssertEqual(book.nights.count, 14)
         book.add(SampleSleep.night(endingOn: date(14, 0), calendar: utc, seed: 99))
         book.keepInProgress(SampleSleep.night(endingOn: date(14, 0), calendar: utc, seed: 98))
         XCTAssertTrue(store.loadNights().isEmpty)

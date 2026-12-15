@@ -49,7 +49,11 @@ public final class SleepBook {
 
     public func add(_ night: SleepNight) {
         guard !showsSamples else { return }
-        nights.removeAll { $0.id == night.id }
+        // Deduplicate by UUID or matching session start timestamp so replayed imports (#14) never create duplicates.
+        if let existing = nights.first(where: { $0.id == night.id || abs($0.start.timeIntervalSince(night.start)) < 1 }) {
+            if existing.observedSlotCount > night.observedSlotCount { return }
+        }
+        nights.removeAll { $0.id == night.id || abs($0.start.timeIntervalSince(night.start)) < 1 }
         nights.insert(night, at: 0)
         nights.sort { $0.start > $1.start }
         if nights.count > Self.keep { nights.removeLast(nights.count - Self.keep) }
@@ -131,7 +135,7 @@ public enum SampleSleep {
                 else if cyclePhase > 0.78 { e.movements = rng.unit() < 0.25 ? 1 : 0 }               // dreaming twitches
                 else if rng.unit() < 0.03 { e.movements = 1 }
             }
-            if minute > 150 && minute < 205 && rng.unit() < 0.7 { e.sounds = [.snoring]; e.level += 8 }
+            if minute > 150 && minute < 195 && rng.unit() < 0.7 { e.sounds = [.snoring]; e.level += 5 }
             if abs(minute - 262) < 4 { e.movements = 3 }                // a short waking around 3:42
             if minute > 444 { e.movements = 2 }                         // stirring at the end
             epochs.append(e)
@@ -140,13 +144,18 @@ public enum SampleSleep {
                           start: start, end: end, epochs: epochs, lightWake: end, sample: sample)
     }
 
-    /// A week of nights ending on the given morning.
+    /// Two weeks of sample nights ending on the given morning, so weekly comparison has a preceding week.
     public static func week(endingOn day: Date, calendar: Calendar = .current) -> [SleepNight] {
-        (0..<7).map { back in
+        fullWeek(endingOn: day, calendar: calendar)
+    }
+
+    /// Full 14-day sample fixture (7 current + 7 preceding) for weekly sleep review & previews.
+    public static func fullWeek(endingOn day: Date, calendar: Calendar = .current) -> [SleepNight] {
+        (0..<14).map { back in
             let d = calendar.date(byAdding: .day, value: -back, to: day) ?? day
             var n = night(endingOn: d, calendar: calendar, seed: UInt64(7 + back))
-            // Vary bedtimes a little so the week isn't seven copies.
-            let shift = Double([0, 25, -15, 40, 10, -30, 55][back]) * 60
+            let shifts = [0, 25, -15, 40, 10, -30, 55, 15, -20, 35, 5, -10, 45, 20]
+            let shift = Double(shifts[back]) * 60
             n = SleepNight(id: n.id, start: n.start.addingTimeInterval(shift), end: n.end,
                            epochs: n.epochs.map { var e = $0; e.start = e.start.addingTimeInterval(shift); return e }
                                .filter { $0.start < n.end },
@@ -154,4 +163,17 @@ public enum SampleSleep {
             return n
         }
     }
+
+    /// Partial week fixture with only 6 h and 8 h valid nights (expected 7 h average, limited-data comparison).
+    public static func partialWeek(endingOn day: Date, calendar: Calendar = .current) -> [SleepNight] {
+        let morning = calendar.startOfDay(for: day)
+        let wakeOne = morning.addingTimeInterval(7 * 3600)
+        let wakeTwo = (calendar.date(byAdding: .day, value: -2, to: morning) ?? morning).addingTimeInterval(7 * 3600)
+        return [
+            SleepNightFixtures.quietNight(start: wakeOne.addingTimeInterval(-6 * 3600), quietHours: 6),
+            SleepNightFixtures.quietNight(start: wakeTwo.addingTimeInterval(-8 * 3600), quietHours: 8),
+        ]
+    }
+
+    public static func emptyWeek() -> [SleepNight] { [] }
 }

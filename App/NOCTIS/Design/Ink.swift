@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import NoctisCore
 
 extension Color {
     /// 0xRRGGBB, in sRGB.
@@ -78,10 +79,13 @@ enum Ink {
 
     // MARK: The night, which stays the night in Light too
 
-    static let night = Color(hex: 0x0B0A0C)
-    static let sky = Color(hex: 0x6F8CFF)
-    static let lamp = Color(hex: 0xFFB36B)
-    static let moonlight = Color(hex: 0xF5F2EC)
+    static let night = Color(hex: VisualIdentity.Colors.nightCanvas)
+    static let sky = Color(hex: VisualIdentity.Colors.blueHour)
+    static let lamp = Color(hex: VisualIdentity.Colors.lampAmber)
+    static let moonlight = Color(hex: VisualIdentity.Colors.moonlight)
+    static let sunriseColors: [Color] = VisualIdentity.Colors.sunriseGradientStops.map { Color(hex: $0) }
+    static let dawnSkyColors: [Color] = VisualIdentity.Colors.dawnSkyStops.map { Color(hex: $0) }
+    static let sunriseGradient = LinearGradient(colors: sunriseColors, startPoint: .leading, endPoint: .trailing)
 }
 
 /// Which colour a piece of text is set in.

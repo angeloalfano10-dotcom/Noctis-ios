@@ -35,9 +35,17 @@ struct NoctisApp: App {
             weather: OpenMeteo(),
             bridges: RelayBridgeProvider(),
             deviceCalendar: EventKitCalendar(),
+            externalSleep: HealthSleepReader(),
             appleSignInEnabled: appleEnabled)
         _model = State(initialValue: real)
         _sleep = State(initialValue: SleepSession(book: SleepBook(store: FileSleepStore()), noctis: real))
+        ShortcutRuntime.performStartSleep = { [weak real] in
+            guard let real else { return .failure(.notLinked) }
+            await real.refreshAndWait(force: true)
+            let result = await real.startSleepFromShortcut()
+            SharedSnapshotStore.save(real.nextAlarmSnapshot())
+            return result
+        }
     }
 
     private var preview: PreviewControl {
@@ -64,7 +72,15 @@ struct NoctisApp: App {
                 .environment(\.preview, preview)
                 .tint(Ink.accent)
                 .onChange(of: model.alarmsConfirmedAt) { _, _ in
-                    if sample == nil { sleep.receiveBoardNight(model.remote) }
+                    if sample == nil {
+                        sleep.receiveBoardNight(model.remote)
+                        SharedSnapshotStore.save(model.nextAlarmSnapshot())
+                    }
+                }
+                .onChange(of: model.reach) { _, _ in
+                    if sample == nil {
+                        SharedSnapshotStore.save(model.nextAlarmSnapshot())
+                    }
                 }
                 .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
                 .task {

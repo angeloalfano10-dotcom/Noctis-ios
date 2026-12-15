@@ -189,6 +189,22 @@ public enum Toolkit: String, CaseIterable, Sendable, Identifiable {
     public var title: String { self == .calendar ? "Google Calendar" : "Gmail" }
 }
 
+/// Capabilities reported by the connected NOCTIS firmware/bridge.
+public struct AlarmCapabilities: Equatable, Sendable {
+    public var supportsVolume: Bool
+    public var supportsLivePreview: Bool
+
+    public init(supportsVolume: Bool = false, supportsLivePreview: Bool = false) {
+        self.supportsVolume = supportsVolume
+        self.supportsLivePreview = supportsLivePreview
+    }
+
+    public init(json j: JSON) {
+        supportsVolume = j["volume"].boolValue
+        supportsLivePreview = j["preview"].boolValue || j["livePreview"].boolValue
+    }
+}
+
 /// What the bridge says about this NOCTIS.
 public struct RemoteState: Equatable, Sendable {
     public var board: String
@@ -203,6 +219,8 @@ public struct RemoteState: Equatable, Sendable {
     /// The alarms set on NOCTIS. Nil when this NOCTIS can't take alarms from the phone yet (it doesn't send them).
     public var alarms: [DeviceAlarm]?
     public var revision: Int?
+    public var boardZone: String?
+    public var capabilities = AlarmCapabilities()
     public var bedside = false
     public var boardOffline = false
     public var night: Date?
@@ -210,7 +228,8 @@ public struct RemoteState: Equatable, Sendable {
 
     public init(board: String = "NOCTIS", assistant: Bool = true, calendar: Conn = Conn(), gmail: Conn = Conn(),
                 settings: AiSettings? = nil, contacts: [Contact] = [], notes: [Note] = [], now: String = "",
-                voiceConsole: Bool = false, alarms: [DeviceAlarm]? = nil) {
+                voiceConsole: Bool = false, alarms: [DeviceAlarm]? = nil,
+                capabilities: AlarmCapabilities = AlarmCapabilities(), boardZone: String? = nil) {
         self.board = board
         self.assistant = assistant
         self.calendar = calendar
@@ -221,6 +240,8 @@ public struct RemoteState: Equatable, Sendable {
         self.now = now
         self.voiceConsole = voiceConsole
         self.alarms = alarms
+        self.capabilities = capabilities
+        self.boardZone = boardZone
     }
 
     public init(json j: JSON) {
@@ -236,13 +257,15 @@ public struct RemoteState: Equatable, Sendable {
             },
             now: j["now"].stringValue,
             voiceConsole: j["voice_console"].boolValue,
-            alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]))
+            alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]),
+            capabilities: AlarmCapabilities(json: j["capabilities"]),
+            boardZone: j["boardZone"].string)
         revision = j["revision"].int
         bedside = j["bedside"].boolValue
         boardOffline = j["boardOffline"].boolValue
         night = j["night"].double.map { Date(timeIntervalSince1970: $0) }
         tracking = j["tracking"].boolValue
-        if let zone = j["boardZone"].string {
+        if let zone = boardZone {
             for index in (alarms ?? []).indices { alarms?[index].zone = zone }
         }
     }

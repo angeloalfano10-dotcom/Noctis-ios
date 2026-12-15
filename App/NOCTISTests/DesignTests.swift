@@ -89,6 +89,19 @@ final class DesignTests: XCTestCase {
         XCTAssertNil(info["UIBackgroundModes"])
         XCTAssertNil(info["NSLocationWhenInUseUsageDescription"])
         XCTAssertNil(info["NSCameraUsageDescription"])
+        XCTAssertNotNil(info["NSCalendarsFullAccessUsageDescription"])
+        XCTAssertNotNil(info["NSHealthShareUsageDescription"])
+    }
+
+    func testSoundOnlyNightReportNeverClaimsSleepStages() {
+        let start = Date(timeIntervalSince1970: 1_760_000_000)
+        let night = SleepNightFixtures.partial(start: start)
+        let summary = NightReport.breakdown(night).lowercased()
+        XCTAssertFalse(summary.contains("deep"))
+        XCTAssertFalse(summary.contains("rem"))
+        XCTAssertFalse(summary.contains("dream"))
+        XCTAssertTrue(summary.contains("observed quiet"))
+        XCTAssertTrue(summary.contains("missing"))
     }
 
     func testGlyphsAllHaveShapes() {

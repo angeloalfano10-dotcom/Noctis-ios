@@ -109,8 +109,25 @@ final class SampleBridges: BridgeProviding, @unchecked Sendable {
     private let anyCode: Bool
 
     /// - Parameter anyCode: whether any six digits link the phone (preview), or only 123456 (the debug demo's tests).
-    init(mode: Mode, now: Date, anyCode: Bool = false) {
-        shared = SampleBridge(mode: mode, now: now)
+    init(
+        mode: Mode,
+        now: Date,
+        anyCode: Bool = false,
+        alarmsOverride: [DeviceAlarm]? = nil,
+        tracking: Bool = false,
+        bedside: Bool = true,
+        boardOffline: Bool = false,
+        capabilities: AlarmCapabilities = AlarmCapabilities(supportsVolume: true, supportsLivePreview: true)
+    ) {
+        shared = SampleBridge(
+            mode: mode,
+            now: now,
+            alarmsOverride: alarmsOverride,
+            tracking: tracking,
+            bedside: bedside,
+            boardOffline: boardOffline,
+            capabilities: capabilities
+        )
         self.now = now
         self.anyCode = anyCode
     }
@@ -129,31 +146,88 @@ final class SampleBridges: BridgeProviding, @unchecked Sendable {
 final class SampleBridge: BridgeAPI, @unchecked Sendable {
     private let mode: SampleBridges.Mode
     private let now: Date
+    private let alarmsOverride: [DeviceAlarm]?
+    private let tracking: Bool
+    private let bedside: Bool
+    private let boardOffline: Bool
+    private let capabilities: AlarmCapabilities
     private var state: RemoteState
     private let lock = NSLock()
 
-    init(mode: SampleBridges.Mode, now: Date) {
+    init(
+        mode: SampleBridges.Mode,
+        now: Date,
+        alarmsOverride: [DeviceAlarm]? = nil,
+        tracking: Bool = false,
+        bedside: Bool = true,
+        boardOffline: Bool = false,
+        capabilities: AlarmCapabilities = AlarmCapabilities(supportsVolume: true, supportsLivePreview: true)
+    ) {
         self.mode = mode
         self.now = now
-        state = Self.fresh(mode: mode, now: now)
+        self.alarmsOverride = alarmsOverride
+        self.tracking = tracking
+        self.bedside = bedside
+        self.boardOffline = boardOffline
+        self.capabilities = capabilities
+        state = Self.fresh(
+            mode: mode,
+            now: now,
+            alarmsOverride: alarmsOverride,
+            tracking: tracking,
+            bedside: bedside,
+            boardOffline: boardOffline,
+            capabilities: capabilities
+        )
     }
 
     /// NOCTIS as it is the first time a phone links to it.
-    func reset() { lock.withLock { state = Self.fresh(mode: mode, now: now) } }
+    func reset() {
+        lock.withLock {
+            state = Self.fresh(
+                mode: mode,
+                now: now,
+                alarmsOverride: alarmsOverride,
+                tracking: tracking,
+                bedside: bedside,
+                boardOffline: boardOffline,
+                capabilities: capabilities
+            )
+        }
+    }
 
-    private static func fresh(mode: SampleBridges.Mode, now: Date) -> RemoteState {
+    private static func fresh(
+        mode: SampleBridges.Mode,
+        now: Date,
+        alarmsOverride: [DeviceAlarm]?,
+        tracking: Bool,
+        bedside: Bool,
+        boardOffline: Bool,
+        capabilities: AlarmCapabilities
+    ) -> RemoteState {
         let connected: Bool
         if case .online(let c) = mode { connected = c } else { connected = true }
         let google = Conn(available: true, linked: connected, account: connected ? Sample.person.email : "")
-        return RemoteState(
+        let alarms = alarmsOverride ?? [
+            DeviceAlarm(id: "weekdays", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30, tone: 0, sunrise: 10, volume: 70),
+            DeviceAlarm(id: "weekend", hour: 9, minute: 0, days: [6, 7], window: 20, on: false, tone: 1, sunrise: 10, volume: 65),
+        ]
+        var remote = RemoteState(
             board: "NOCTIS", assistant: true, calendar: google, gmail: google,
             settings: Sample.settings,
             contacts: connected ? Sample.people : [],
             notes: connected ? [Note(to: "Maya", subject: "Running ten minutes late", at: stamp(now, daysAgo: 1, hour: 18, minute: 40)),
                                 Note(to: "Dad", subject: "Dinner on Sunday", at: stamp(now, daysAgo: 3, hour: 20, minute: 5))] : [],
             now: format(now, "yyyy-MM-dd HH:mm"), voiceConsole: false,
-            alarms: [DeviceAlarm(id: "weekdays", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30),
-                     DeviceAlarm(id: "weekend", hour: 9, minute: 0, days: [6, 7], window: 20, on: false)])
+            alarms: alarms,
+            capabilities: capabilities
+        )
+        remote.revision = 4
+        remote.bedside = bedside
+        remote.tracking = tracking
+        remote.night = tracking ? now.addingTimeInterval(-95 * 60) : nil
+        remote.boardOffline = boardOffline
+        return remote
     }
 
     /// "11 Dec 18:40", the way NOCTIS writes the time of a note.

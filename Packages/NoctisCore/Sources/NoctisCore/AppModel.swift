@@ -6,6 +6,11 @@ public enum Gate: Equatable, Sendable { case welcome, setup, main }
 public enum PairingState: Equatable, Sendable { case idle, working, failed(String) }
 public enum WeatherState: Equatable, Sendable { case loading, ready, noPlace, unavailable }
 public enum DeleteOutcome: Equatable, Sendable { case done, needsRecentSignIn, failed(String) }
+public enum AlarmSaveOutcome: Equatable, Sendable {
+    case saved([DeviceAlarm])
+    case conflict(latest: [DeviceAlarm], revision: Int?, message: String)
+    case failed(message: String, staleConnection: Bool)
+}
 
 /// What the owner is told after a change.
 public enum Say {
@@ -66,6 +71,9 @@ public final class AppModel {
 
     /// Apple Calendar is on and allowed.
     public var appleCalendarOn: Bool { local.appleCalendar && appleCalendarAccess == .allowed }
+    /// Optional external Apple Health access and latest summary (kept separate from NOCTIS room sound).
+    public private(set) var externalSleepAccess: HealthAccess = .unavailable
+    public private(set) var externalSleepSummary: ExternalSleepSummary?
     public private(set) var pairing: PairingState = .idle
     public private(set) var isUnlinking = false
     public private(set) var isDeleting = false
@@ -85,6 +93,7 @@ public final class AppModel {
     @ObservationIgnored private let weatherService: any WeatherServing
     @ObservationIgnored private let bridges: any BridgeProviding
     @ObservationIgnored private let deviceCalendar: any DeviceCalendar
+    @ObservationIgnored private let externalSleep: any ExternalSleepSource
     /// What was last sent to NOCTIS from Apple Calendar, so an unchanged calendar isn't sent again.
     @ObservationIgnored private var agendaSent: String?
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -109,6 +118,7 @@ public final class AppModel {
     public init(account: any AccountService, store: any LocalStoring, secrets: any SecretStoring,
                 weather: any WeatherServing, bridges: any BridgeProviding,
                 deviceCalendar: (any DeviceCalendar)? = nil,
+                externalSleep: (any ExternalSleepSource)? = nil,
                 appleSignInEnabled: Bool = false,
                 now: @escaping @Sendable () -> Date = { Date() },
                 timeZoneIdentifier: @escaping @Sendable () -> String = { TimeZone.current.identifier },
@@ -119,11 +129,13 @@ public final class AppModel {
         self.weatherService = weather
         self.bridges = bridges
         self.deviceCalendar = deviceCalendar ?? NoDeviceCalendar()
+        self.externalSleep = externalSleep ?? NoExternalSleepSource()
         self.appleSignInEnabled = appleSignInEnabled
         self.now = now
         self.timeZoneIdentifier = timeZoneIdentifier
         self.toastSeconds = toastSeconds
         self.refreshInterval = refreshInterval
+        self.externalSleepAccess = self.externalSleep.access
     }
 
     // MARK: Derived
@@ -296,6 +308,8 @@ public final class AppModel {
         weatherState = .loading
         reach = .unlinked
         reachNote = nil
+        alarmsConfirmedAt = nil
+        externalSleepSummary = nil
         pairing = .idle
         toast = nil
         lastRefresh = nil
@@ -488,6 +502,14 @@ public final class AppModel {
                 self.refreshAgain = false
                 self.refresh(force: true)
             }
+        }
+    }
+
+    /// Triggers a forced refresh and awaits completion, used on alarm revision conflicts and retry actions.
+    public func refreshAndWait(force: Bool = true) async {
+        refresh(force: force)
+        while let current = refreshTask {
+            await current.value
         }
     }
 
@@ -685,13 +707,19 @@ public final class AppModel {
     public private(set) var alarmsConfirmedAt: Date?
     public private(set) var isSavingAlarms = false
 
-    /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
-    /// that didn't reach NOCTIS wouldn't ring, so a failure says so and changes nothing.
-    @discardableResult
-    public func saveAlarms(_ list: [DeviceAlarm]) async -> Bool {
-        guard let l = link else { say(BridgeError.notLinked.message); return false }
-        guard alarms != nil else { say(Say.alarmsNotYet); return false }
-        guard !isSavingAlarms, list.count <= DeviceAlarm.limit else { return false }
+    /// Sends the whole list of alarms to NOCTIS and returns the confirmed outcome (including revision conflicts after refresh).
+    public func saveAlarmsWithOutcome(_ list: [DeviceAlarm]) async -> AlarmSaveOutcome {
+        guard let l = link else {
+            say(BridgeError.notLinked.message)
+            return .failed(message: BridgeError.notLinked.message, staleConnection: true)
+        }
+        guard alarms != nil else {
+            say(Say.alarmsNotYet)
+            return .failed(message: Say.alarmsNotYet, staleConnection: false)
+        }
+        guard !isSavingAlarms, list.count <= DeviceAlarm.limit else {
+            return .failed(message: "Too many alarms or a save is already in progress.", staleConnection: false)
+        }
         isSavingAlarms = true
         defer { isSavingAlarms = false }
         do {
@@ -702,16 +730,84 @@ public final class AppModel {
             } else {
                 state = try await bridge.alarms(list)
             }
-            guard link?.channel == l.channel else { return false }
+            guard link?.channel == l.channel else {
+                return .failed(message: BridgeError.notLinked.message, staleConnection: true)
+            }
             adopt(state)
+            alarmsConfirmedAt = now()
             say(Say.alarmsSet)
-            return true
+            return .saved(state.alarms ?? list)
         } catch let e as BridgeError {
-            if e == .forgotten { forget() } else { say(e.message) }
-            return false
+            if e == .forgotten {
+                forget()
+                return .failed(message: e.message, staleConnection: true)
+            }
+            if Self.isRevisionConflict(e) {
+                await refreshAndWait(force: true)
+                return .conflict(latest: alarms ?? [], revision: remote?.revision, message: e.message)
+            }
+            say(e.message)
+            return .failed(message: e.message, staleConnection: e.isTemporary || reach == .offline)
         } catch {
-            return false
+            let msg = "Couldn’t save alarms right now."
+            say(msg)
+            return .failed(message: msg, staleConnection: reach == .offline)
         }
+    }
+
+    private static func isRevisionConflict(_ error: BridgeError) -> Bool {
+        guard case .refused(let text) = error else { return false }
+        let lower = text.lowercased()
+        return lower.contains("revision") || lower.contains("stale") || lower.contains("conflict") || lower.contains("refresh")
+    }
+
+    /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
+    /// that didn't reach NOCTIS wouldn't ring, so a failure says so and changes nothing.
+    @discardableResult
+    public func saveAlarms(_ list: [DeviceAlarm]) async -> Bool {
+        if case .saved = await saveAlarmsWithOutcome(list) { return true }
+        return false
+    }
+
+    /// Builds a widget snapshot from the last confirmed state without inferring a live connection from cached values.
+    public func nextAlarmSnapshot() -> NextAlarmSnapshot {
+        let next = alarms.flatMap { DeviceAlarm.nextRing($0, after: now()) }
+        return NextAlarmSnapshot(
+            linked: linked,
+            boardName: boardName,
+            nextRingAt: next?.at,
+            alarmHour: next?.alarm.hour,
+            alarmMinute: next?.alarm.minute,
+            alarmTimeZoneID: next?.alarm.zone ?? remote?.boardZone ?? timeZoneIdentifier(),
+            windowMinutes: next?.alarm.window ?? 0,
+            confirmedAt: alarmsConfirmedAt,
+            offlineAtLastCheck: reach == .offline || remote?.boardOffline == true
+        )
+    }
+
+    /// Runs the supported Start Sleep shortcut action with clear failure feedback when disconnected or refused.
+    public func startSleepFromShortcut() async -> Result<String, ShortcutFailure> {
+        await ShortcutActionRunner.startSleep(
+            linked: linked,
+            sharingAllowed: sharingAllowed,
+            reach: reach,
+            boardOffline: remote?.boardOffline == true,
+            bedsideSupported: remote?.bedside == true
+        ) {
+            _ = try await nightCommand("start")
+        }
+    }
+
+    /// Requests optional read-only Health access for sleep comparison and keeps external Health data separate.
+    public func loadExternalSleep(for night: SleepNight) async {
+        var allowed = externalSleep.access == .allowed
+        if !allowed { allowed = await externalSleep.requestAccess() }
+        externalSleepAccess = externalSleep.access
+        guard allowed else {
+            externalSleepSummary = nil
+            return
+        }
+        externalSleepSummary = await externalSleep.readSleepSummary(from: night.start, to: night.end)
     }
 
     /// The sleep endpoint is available only through the linked, sealed channel.

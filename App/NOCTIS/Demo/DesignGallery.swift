@@ -93,6 +93,26 @@ struct DesignGallery: View {
                         Island(text: "NOCTIS linked")
                     }
                 }
+                group("Day, Night, Wake (#11)") {
+                    Tile {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Sunrise glow gradient (RGB24 -> RGB565 documented)")
+                                .noctis(.small, .secondary)
+                            Capsule()
+                                .fill(Ink.sunriseGradient)
+                                .frame(height: 14)
+                            Text(VisualIdentity.rgb565Limitations)
+                                .noctis(.footnote, .tertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    LinearGradient(colors: Ink.dawnSkyColors, startPoint: .top, endPoint: .bottom)
+                        .frame(height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
+                        .overlay(alignment: .bottomLeading) {
+                            Text("Wake / Dawn Sky").noctis(.headline, .night).padding(14)
+                        }
+                }
             }
             .padding(.horizontal, Metric.margin)
             .padding(.bottom, 40)

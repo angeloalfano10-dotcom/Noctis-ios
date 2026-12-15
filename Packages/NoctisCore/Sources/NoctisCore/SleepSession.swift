@@ -251,7 +251,7 @@ public final class SleepSession {
                                                   forKey: "night.received." + String(channel.suffix(12)))
                     }
                     lightWake = night.lightWake
-                    finishedTooShort = night.epochs.count < 20
+                    finishedTooShort = night.inBed < Self.shortest
                     if !finishedTooShort { book.add(night) }
                     book.keepInProgress(nil)
                     finished = night

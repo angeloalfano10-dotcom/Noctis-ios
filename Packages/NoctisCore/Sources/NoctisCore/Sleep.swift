@@ -1,18 +1,10 @@
 import Foundation
 
-// Sleep, as far as a phone on the bedside table can hear it.
-//
-// The phone listens overnight and keeps only numbers: how loud each 30-second slice of the night was above the room's own
-// quiet, how many short rustles (a body turning over) it heard, and whether it heard snoring, talking or a cough. No sound is
-// kept. From those numbers the night is split into phases (awake, light, deep, dream sleep). Sound can't see the brain, so the
-// phases are an estimate: movement says light or awake, long stillness early in the night says deep, stillness with small
-// twitches late in a sleep cycle says dream (REM) sleep. The screens say "estimated" wherever a phase is shown.
-
-/// A phase of sleep, as estimated from sound.
+/// A phase of sleep, reserved for legacy non-sound-only data or external sources.
+/// Sound-only NOCTIS nights do not observe or claim sleep stages.
 public enum SleepStage: String, Codable, Sendable, CaseIterable, Comparable {
     case awake, rem, light, deep
 
-    /// Top of a chart is awake, bottom is deep.
     public var depth: Int {
         switch self {
         case .awake: return 0
@@ -34,7 +26,26 @@ public enum SleepStage: String, Codable, Sendable, CaseIterable, Comparable {
     public static func < (a: SleepStage, b: SleepStage) -> Bool { a.depth < b.depth }
 }
 
-/// A sound the phone recognised during the night.
+/// Room-level state for one 30-second slot of the night. Missing (`FF`) slots are never treated as quiet.
+public enum RoomSampleState: String, Codable, Sendable, Equatable {
+    case quiet
+    case disturbed
+    case missing
+}
+
+public struct RoomActivitySegment: Equatable, Sendable {
+    public var state: RoomSampleState
+    public var start: Date
+    public var end: Date
+
+    public init(state: RoomSampleState, start: Date, end: Date) {
+        self.state = state
+        self.start = start
+        self.end = end
+    }
+}
+
+/// A sound tag kept in legacy phone-listened reports.
 public enum SleepSound: String, Codable, Sendable, CaseIterable {
     case snoring, talking, coughing
 
@@ -47,18 +58,15 @@ public enum SleepSound: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// What the phone heard in one slice of the night.
+/// One observed 30-second slice of room sound.
 public struct SleepEpoch: Codable, Equatable, Sendable {
-    /// The length of every slice.
     public static let seconds: TimeInterval = 30
+    /// Observed slices quieter than this threshold with zero bursts count as quiet room time.
+    public static let quietLevelThreshold: Double = 10
 
     public var start: Date
-    /// How loud the slice was above the room's quiet, in decibels (0 is the room's own hum).
-    /// Kept to a tenth of a decibel, the precision a night is saved with.
     public var level: Double { didSet { level = (level * 10).rounded() / 10 } }
-    /// Short bursts of sound: a turn, a rustle of the covers.
     public var movements: Int
-    /// Sounds recognised in the slice.
     public var sounds: [SleepSound]
 
     public init(start: Date, level: Double = 0, movements: Int = 0, sounds: [SleepSound] = []) {
@@ -86,7 +94,18 @@ public struct SleepEpoch: Codable, Equatable, Sendable {
         if !sounds.isEmpty { try c.encode(sounds, forKey: .sounds) }
     }
 
-    /// How much the slice says "not asleep": rustles, talking and coughs.
+    public var isQuietRoomSample: Bool {
+        movements == 0
+            && level < Self.quietLevelThreshold
+            && !sounds.contains(.talking)
+            && !sounds.contains(.coughing)
+    }
+
+    public var disturbanceContribution: Int {
+        if movements > 0 { return movements }
+        return isQuietRoomSample ? 0 : 1
+    }
+
     var activity: Double {
         var a = Double(min(movements, 6))
         if sounds.contains(.talking) { a += 3 }
@@ -97,13 +116,8 @@ public struct SleepEpoch: Codable, Equatable, Sendable {
 
 // MARK: - From sound to slices
 
-/// Turns a stream of loudness readings into 30-second slices. Feed it one reading every tenth of a second or so (the
-/// loudness of that moment in dBFS, as the microphone reports it), and the sounds a classifier recognises. It learns the
-/// room's own quiet as it goes, so a fan or a fridge doesn't count as movement.
 public struct EpochBuilder: Sendable {
-    /// How far above the room's quiet a sound must rise to count as a rustle.
     public var burstThreshold: Double = 9
-    /// Bursts shorter than this are clicks, longer ones are someone talking or a car passing, not a body turning.
     public var burstMinimum: TimeInterval = 0.25
     public var burstMaximum: TimeInterval = 4
 
@@ -113,23 +127,19 @@ public struct EpochBuilder: Sendable {
     private var sounds = Set<SleepSound>()
     private var burstStart: Date?
     private var lastReading: Date?
-    /// Recent quiet readings, for the room's floor.
     private var history: [Double] = []
     private var floorCache: Double?
     private var readingsSinceFloor = 0
 
     public init() {}
 
-    /// The room's quiet: a low percentile of the last few minutes.
     public var floor: Double {
         floorCache ?? (history.min() ?? -60)
     }
 
-    /// Adds one loudness reading. Returns the slices that finished, usually none and now and then one.
     public mutating func add(level db: Double, at time: Date) -> [SleepEpoch] {
         var finished: [SleepEpoch] = []
         if sliceStart == nil { sliceStart = time }
-        // A gap in the readings (the phone paused listening) closes the slices it spans.
         while let start = sliceStart, time.timeIntervalSince(start) >= SleepEpoch.seconds {
             finished.append(close(at: start))
             sliceStart = start.addingTimeInterval(SleepEpoch.seconds)
@@ -151,12 +161,10 @@ public struct EpochBuilder: Sendable {
         return finished
     }
 
-    /// A sound the classifier recognised just now.
     public mutating func heard(_ sound: SleepSound) {
         sounds.insert(sound)
     }
 
-    /// Closes the slice in progress at the end of the night.
     public mutating func finish() -> SleepEpoch? {
         guard let start = sliceStart, !levels.isEmpty else { return nil }
         let epoch = close(at: start)
@@ -176,7 +184,6 @@ public struct EpochBuilder: Sendable {
 
     private mutating func remember(_ level: Double) {
         history.append(level)
-        // About five minutes at ten readings a second.
         if history.count > 3000 { history.removeFirst(history.count - 3000) }
         readingsSinceFloor += 1
         if floorCache == nil || readingsSinceFloor >= 50 {
@@ -187,23 +194,16 @@ public struct EpochBuilder: Sendable {
     }
 }
 
-// MARK: - From slices to phases
+// MARK: - Legacy stager (unused for sound-only reports)
 
-/// Estimates the phase of each slice. Actigraphy-style: activity is smoothed over the minutes around each slice, and a
-/// slice is asleep when that stays low. Inside sleep, a 90-minute cycle decides where deep and dream sleep can fall, and the
-/// sound itself decides whether they did.
 public enum SleepStager {
-    /// The length of one sleep cycle, in slices.
     static let cycle = 180
-    /// Ten minutes of quiet before sleep counts as begun.
     static let onsetRun = 20
 
     public static func stages(for epochs: [SleepEpoch]) -> [SleepStage] {
         let n = epochs.count
         guard n > 0 else { return [] }
         let activity = epochs.map(\.activity)
-
-        // Smoothed activity: the minutes before a slice weigh more than the ones after it.
         let weights: [(Int, Double)] = [(-4, 0.06), (-3, 0.08), (-2, 0.12), (-1, 0.18), (0, 0.3), (1, 0.14), (2, 0.08)]
         var asleep = [Bool](repeating: false, count: n)
         for i in 0..<n {
@@ -211,8 +211,6 @@ public enum SleepStager {
             for (k, w) in weights where i + k >= 0 && i + k < n { s += w * activity[i + k] }
             asleep[i] = s < 0.55
         }
-
-        // Rescoring: a short stretch of "sleep" inside a long wake is still wake.
         var i = 0
         while i < n {
             if !asleep[i] { i += 1; continue }
@@ -222,39 +220,15 @@ public enum SleepStager {
             if j - i < 4 && before >= 10 { for k in i..<j { asleep[k] = false } }
             i = j
         }
-
         var result = [SleepStage](repeating: .awake, count: n)
         guard let onset = firstSustainedSleep(asleep) else { return result }
         let lastSleep = asleep.lastIndex(of: true) ?? onset
-
-        var still = 0
         for i in onset...lastSleep {
-            guard asleep[i] else { result[i] = .awake; still = 0; continue }
-            still = activity[i] == 0 ? still + 1 : 0
-            let sinceOnset = i - onset
-            let cycleIndex = sinceOnset / cycle
-            let phase = Double(sinceOnset % cycle) / Double(cycle)
-
-            // Deep sleep sits early in each cycle and fades from cycle to cycle.
-            let deepEnd = max(0.2, 0.6 - 0.12 * Double(cycleIndex))
-            let deepPossible = cycleIndex < 4 && phase >= 0.12 && phase <= deepEnd
-            // Dream sleep closes each cycle and grows later in the night. Never in the first hour.
-            let remStart = max(0.55, 0.82 - 0.07 * Double(cycleIndex))
-            let remPossible = sinceOnset >= 120 && phase >= remStart
-
-            if deepPossible && still >= 6 && epochs[i].level < 12 {
-                result[i] = .deep
-            } else if remPossible && activity[i] <= 1 && !epochs[i].sounds.contains(.snoring) {
-                // Snoring is rare in dream sleep: the muscles that cause it are slack in other phases.
-                result[i] = .rem
-            } else {
-                result[i] = .light
-            }
+            result[i] = asleep[i] ? .light : .awake
         }
         return result
     }
 
-    /// Where sleep begins: the first ten minutes in a row that are all asleep.
     static func firstSustainedSleep(_ asleep: [Bool]) -> Int? {
         var run = 0
         for (i, a) in asleep.enumerated() {
@@ -274,40 +248,49 @@ public enum SleepStager {
 
 // MARK: - A night
 
-/// One tracked night: what was heard, the phases estimated from it, and how it ended.
+/// One tracked night built from room-level samples (`epochs`), keeping missing (`FF`) slots explicit.
+/// Sound-only nights label observed quiet time, disturbance counts, and missing periods without stage claims.
 public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var start: Date
     public var end: Date
     public var epochs: [SleepEpoch]
     public var stages: [SleepStage]
-    /// When the phone told NOCTIS it was a light moment to wake you, if it did.
     public var lightWake: Date?
-    /// Whether this night is invented, for the preview.
     public var sample: Bool
+    public var isSoundOnly: Bool
 
-    public init(id: UUID = UUID(), start: Date, end: Date, epochs: [SleepEpoch], lightWake: Date? = nil, sample: Bool = false) {
+    public init(
+        id: UUID = UUID(),
+        start: Date,
+        end: Date,
+        epochs: [SleepEpoch],
+        lightWake: Date? = nil,
+        sample: Bool = false,
+        isSoundOnly: Bool = true
+    ) {
         self.id = id
         self.start = start
         self.end = end
-        self.epochs = epochs
-        self.stages = SleepStager.stages(for: epochs)
+        self.epochs = epochs.sorted { $0.start < $1.start }
+        self.isSoundOnly = isSoundOnly
+        self.stages = isSoundOnly ? [] : SleepStager.stages(for: self.epochs)
         self.lightWake = lightWake
         self.sample = sample
     }
 
-    private enum CodingKeys: String, CodingKey { case id, start, end, epochs, stages, lightWake, sample }
+    private enum CodingKeys: String, CodingKey { case id, start, end, epochs, stages, lightWake, sample, isSoundOnly }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         start = try c.decode(Date.self, forKey: .start)
         end = try c.decode(Date.self, forKey: .end)
-        epochs = try c.decodeIfPresent([SleepEpoch].self, forKey: .epochs) ?? []
+        epochs = (try c.decodeIfPresent([SleepEpoch].self, forKey: .epochs) ?? []).sorted { $0.start < $1.start }
         lightWake = try c.decodeIfPresent(Date.self, forKey: .lightWake)
         sample = try c.decodeIfPresent(Bool.self, forKey: .sample) ?? false
-        // Phases are worked out again, so a better estimate reaches old nights too.
-        stages = SleepStager.stages(for: epochs)
+        isSoundOnly = try c.decodeIfPresent(Bool.self, forKey: .isSoundOnly) ?? true
+        stages = isSoundOnly ? [] : SleepStager.stages(for: epochs)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -318,40 +301,155 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
         try c.encode(epochs, forKey: .epochs)
         try c.encodeIfPresent(lightWake, forKey: .lightWake)
         if sample { try c.encode(sample, forKey: .sample) }
+        if !isSoundOnly { try c.encode(isSoundOnly, forKey: .isSoundOnly) }
     }
 
-    // MARK: What the morning shows
+    // MARK: Room-level observations
 
     private var slice: TimeInterval { SleepEpoch.seconds }
 
-    /// The first slice of sleep.
-    public var onsetIndex: Int? { stages.firstIndex { $0 != .awake } }
-    public var lastSleepIndex: Int? { stages.lastIndex { $0 != .awake } }
+    public var reportsStages: Bool { !isSoundOnly }
 
-    public var fellAsleep: Date? { onsetIndex.map { epochs[$0].start } }
-    public var wokeUp: Date? { lastSleepIndex.map { epochs[$0].start.addingTimeInterval(slice) } }
+    public var inBed: TimeInterval { max(0, end.timeIntervalSince(start)) }
 
-    /// How long it took to fall asleep.
-    public var latency: TimeInterval? { fellAsleep.map { $0.timeIntervalSince(start) } }
+    public var totalSlotCount: Int {
+        let spanSlots = max(0, Int((inBed / slice).rounded()))
+        let maxEpochSlot = epochs.compactMap { epoch -> Int? in
+            let idx = Int((epoch.start.timeIntervalSince(start) / slice).rounded())
+            return idx >= 0 ? idx + 1 : nil
+        }.max() ?? 0
+        return max(spanSlots, maxEpochSlot)
+    }
+
+    /// Slot-aligned state across `[start, end)`. Missing (`FF`) slots stay `.missing` and never raise quiet time.
+    public var slotStates: [RoomSampleState] {
+        let total = totalSlotCount
+        guard total > 0 else { return [] }
+        var slots = [RoomSampleState](repeating: .missing, count: total)
+        for epoch in epochs {
+            let idx = Int((epoch.start.timeIntervalSince(start) / slice).rounded())
+            guard idx >= 0, idx < total else { continue }
+            let state: RoomSampleState = epoch.isQuietRoomSample ? .quiet : .disturbed
+            if slots[idx] != .disturbed { slots[idx] = state }
+        }
+        return slots
+    }
+
+    public var observedSlotCount: Int { slotStates.filter { $0 != .missing }.count }
+    public var missingSlotCount: Int { slotStates.filter { $0 == .missing }.count }
+    public var quietSlotCount: Int { slotStates.filter { $0 == .quiet }.count }
+
+    public var observedDuration: TimeInterval { Double(observedSlotCount) * slice }
+    public var missingDuration: TimeInterval { Double(missingSlotCount) * slice }
+    /// Total observed quiet time; missing (`FF`) intervals never contribute to quiet time.
+    public var observedQuietTime: TimeInterval { Double(quietSlotCount) * slice }
+
+    /// Total sound disturbances (bursts plus non-quiet room slices) deduplicated per 30-second slot.
+    public var disturbanceCount: Int {
+        var perSlot: [Int: Int] = [:]
+        let total = totalSlotCount
+        for epoch in epochs {
+            let idx = Int((epoch.start.timeIntervalSince(start) / slice).rounded())
+            guard idx >= 0, total == 0 || idx < total else { continue }
+            perSlot[idx] = max(perSlot[idx] ?? 0, epoch.disturbanceContribution)
+        }
+        return perSlot.values.reduce(0, +)
+    }
+
+    /// Contiguous segments of `.quiet`, `.disturbed`, and `.missing` across the tracked span.
+    public var roomRuns: [RoomActivitySegment] {
+        let slots = slotStates
+        guard !slots.isEmpty else { return [] }
+        var out: [RoomActivitySegment] = []
+        var runStart = 0
+        for i in 1..<slots.count {
+            if slots[i] != slots[runStart] {
+                out.append(RoomActivitySegment(
+                    state: slots[runStart],
+                    start: start.addingTimeInterval(Double(runStart) * slice),
+                    end: start.addingTimeInterval(Double(i) * slice)
+                ))
+                runStart = i
+            }
+        }
+        out.append(RoomActivitySegment(
+            state: slots[runStart],
+            start: start.addingTimeInterval(Double(runStart) * slice),
+            end: start.addingTimeInterval(Double(slots.count) * slice)
+        ))
+        return out
+    }
+
+    public var missingPeriods: [(start: Date, end: Date)] {
+        roomRuns.filter { $0.state == .missing }.map { ($0.start, $0.end) }
+    }
+
+    public var hasObservedData: Bool { observedSlotCount >= 20 }
+
+    public var firstSustainedQuietIndex: Int? {
+        let slots = slotStates
+        var run = 0
+        for (i, state) in slots.enumerated() {
+            run = (state == .quiet) ? run + 1 : 0
+            if run >= SleepStager.onsetRun { return i - SleepStager.onsetRun + 1 }
+        }
+        return nil
+    }
+
+    public var lastQuietIndex: Int? {
+        slotStates.lastIndex(of: .quiet)
+    }
+
+    public var fellAsleep: Date? {
+        guard let onset = firstSustainedQuietIndex else { return nil }
+        return start.addingTimeInterval(Double(onset) * slice)
+    }
+
+    public var wokeUp: Date? {
+        guard firstSustainedQuietIndex != nil, let last = lastQuietIndex else { return nil }
+        return start.addingTimeInterval(Double(last + 1) * slice)
+    }
+
+    public var latency: TimeInterval? {
+        fellAsleep.map { max(0, $0.timeIntervalSince(start)) }
+    }
 
     public func duration(of stage: SleepStage) -> TimeInterval {
-        guard let a = onsetIndex, let b = lastSleepIndex else { return stage == .awake ? end.timeIntervalSince(start) : 0 }
+        if isSoundOnly {
+            switch stage {
+            case .deep, .rem: return 0
+            case .light: return hasSleep ? observedQuietTime : 0
+            case .awake: return max(0, observedDuration - (hasSleep ? observedQuietTime : 0))
+            }
+        }
+        guard let a = stages.firstIndex(where: { $0 != .awake }),
+              let b = stages.lastIndex(where: { $0 != .awake }) else {
+            return stage == .awake ? observedDuration : 0
+        }
         return Double(stages[a...b].filter { $0 == stage }.count) * slice
     }
 
+    /// Estimated sleep/rest time from observed quiet samples; missing (`FF`) slices are excluded.
     public var asleep: TimeInterval {
-        duration(of: .light) + duration(of: .deep) + duration(of: .rem)
+        guard hasObservedData, observedQuietTime >= 30 * 60 else { return 0 }
+        return observedQuietTime
     }
 
-    public var inBed: TimeInterval { end.timeIntervalSince(start) }
-
-    /// Times sleep was broken by two minutes or more awake.
+    /// Number of sustained sound disturbances (2+ minutes) between first and last quiet stretch.
     public var wakings: Int {
-        guard let a = onsetIndex, let b = lastSleepIndex else { return 0 }
-        var count = 0, run = 0
+        guard let a = firstSustainedQuietIndex, let b = lastQuietIndex, a <= b else { return 0 }
+        let slots = slotStates
+        var count = 0
+        var run = 0
         for i in a...b {
-            if stages[i] == .awake { run += 1 } else { if run >= 4 { count += 1 }; run = 0 }
+            if slots[i] == .disturbed {
+                run += 1
+            } else {
+                if run >= 4 { count += 1 }
+                run = 0
+            }
         }
+        if run >= 4 { count += 1 }
         return count
     }
 
@@ -359,12 +457,12 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
         Int((Double(epochs.filter { $0.sounds.contains(sound) }.count) * slice / 60).rounded())
     }
 
-    /// Phases as runs, for a chart: each run is a phase with its start and end.
     public var runs: [(stage: SleepStage, start: Date, end: Date)] {
+        guard !isSoundOnly else { return [] }
         var out: [(SleepStage, Date, Date)] = []
         for (i, s) in stages.enumerated() {
             let t = epochs[i].start
-            if let last = out.last, last.0 == s {
+            if let last = out.last, last.0 == s, abs(t.timeIntervalSince(last.2)) < 1 {
                 out[out.count - 1].2 = t.addingTimeInterval(slice)
             } else {
                 out.append((s, t, t.addingTimeInterval(slice)))
@@ -373,27 +471,26 @@ public struct SleepNight: Codable, Equatable, Sendable, Identifiable {
         return out
     }
 
-    /// Whether there was enough sleep to say anything: half an hour.
-    public var hasSleep: Bool { asleep >= 30 * 60 }
+    public var hasSleep: Bool { hasObservedData && observedQuietTime >= 30 * 60 }
+    public var isValidForReview: Bool { hasSleep }
 }
 
 // MARK: - Several nights
 
 public enum SleepTrend {
-    /// The average time asleep over the nights given, ignoring nights without sleep.
     public static func averageAsleep(_ nights: [SleepNight]) -> TimeInterval? {
-        let real = nights.filter(\.hasSleep)
+        let real = nights.filter(\.isValidForReview)
         guard !real.isEmpty else { return nil }
-        return real.map(\.asleep).reduce(0, +) / Double(real.count)
+        return real.map(\.observedQuietTime).reduce(0, +) / Double(real.count)
     }
 
-    /// How much the time of falling asleep varies, in minutes (the spread around the average bedtime).
     public static func bedtimeSpread(_ nights: [SleepNight], calendar: Calendar = .current) -> Double? {
         let minutes: [Double] = nights.compactMap { n in
-            guard n.hasSleep, let t = n.fellAsleep else { return nil }
+            guard n.isValidForReview else { return nil }
+            let t = n.fellAsleep ?? n.start
             let c = calendar.dateComponents([.hour, .minute], from: t)
             var m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0))
-            if m < 12 * 60 { m += 24 * 60 }   // after midnight counts as late, not early
+            if m < 12 * 60 { m += 24 * 60 }
             return m
         }
         guard minutes.count >= 2 else { return nil }
@@ -405,7 +502,7 @@ public enum SleepTrend {
 
 /// "7 h 25 min", "45 min".
 public func sleepDuration(_ seconds: TimeInterval) -> String {
-    let total = Int((seconds / 60).rounded())
+    let total = Int((max(0, seconds) / 60).rounded())
     let h = total / 60, m = total % 60
     if h == 0 { return "\(m) min" }
     if m == 0 { return "\(h) h" }
