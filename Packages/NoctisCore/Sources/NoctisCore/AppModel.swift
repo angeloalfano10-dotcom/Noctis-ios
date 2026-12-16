@@ -96,6 +96,9 @@ public final class AppModel {
     @ObservationIgnored private let externalSleep: any ExternalSleepSource
     /// What was last sent to NOCTIS from Apple Calendar, so an unchanged calendar isn't sent again.
     @ObservationIgnored private var agendaSent: String?
+    /// A disconnect can race a refresh. Order writes per phone, including their replies.
+    @ObservationIgnored private var agendaWrite: Task<Void, Never>?
+    @ObservationIgnored private var calendarIntent = UUID()
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeZoneIdentifier: @Sendable () -> String
     @ObservationIgnored private let toastSeconds: Double
@@ -855,8 +858,11 @@ public final class AppModel {
     /// to NOCTIS at the next check-in. False when iOS says no; the owner then needs Settings.
     @discardableResult
     public func connectAppleCalendar() async -> Bool {
+        let intent = UUID()
+        calendarIntent = intent
         var allowed = deviceCalendar.access == .allowed
         if !allowed { allowed = await deviceCalendar.requestAccess() }
+        guard intent == calendarIntent else { return false }
         appleCalendarAccess = deviceCalendar.access
         guard allowed else {
             say(Say.appleCalendarDenied)
@@ -865,6 +871,7 @@ public final class AppModel {
         mutate { $0.appleCalendar = true }
         agendaSent = nil
         await loadAppleEvents()
+        guard intent == calendarIntent, appleCalendarOn else { return false }
         say(Say.appleCalendarOn)
         runContact(.full)
         return true
@@ -872,11 +879,16 @@ public final class AppModel {
 
     /// Turns Apple Calendar off: the app stops reading it, and NOCTIS is told to drop what it had.
     public func disconnectAppleCalendar() async {
+        let intent = UUID()
+        calendarIntent = intent
         mutate { $0.appleCalendar = false }
         appleEvents = nil
         agendaSent = nil
-        say(Say.appleCalendarOff)
         if let l = link { await sendAgenda(bridges.bridge(for: l), channel: l.channel) }
+        guard intent == calendarIntent else { return }
+        say(local.appleCalendarWasSent
+            ? "Apple Calendar is off here. NOCTIS will retry clearing its copy on the next sync."
+            : Say.appleCalendarOff)
     }
 
     /// Reads the next week from Apple Calendar when it is on and allowed.
@@ -884,7 +896,12 @@ public final class AppModel {
         appleCalendarAccess = deviceCalendar.access
         guard appleCalendarOn else { appleEvents = nil; return }
         let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
-        appleEvents = await deviceCalendar.events(days: 7).prefix(40).map { Self.calendarEvent($0, zone) }
+        let intent = calendarIntent
+        let events = await deviceCalendar.events(days: 7)
+        guard intent == calendarIntent else { return }
+        appleCalendarAccess = deviceCalendar.access
+        guard appleCalendarOn else { appleEvents = nil; return }
+        appleEvents = events.prefix(40).map { Self.calendarEvent($0, zone) }
     }
 
     /// "YYYY-MM-DD HH:MM" in this phone's time zone, the way the app shows every event.
@@ -901,25 +918,52 @@ public final class AppModel {
     /// Sends the next two days of Apple Calendar to NOCTIS for its "Up next" and its answers, when it changed. Off is
     /// sent once, so NOCTIS drops what it had. Quiet on failure: the next check-in tries again.
     private func sendAgenda(_ bridge: any BridgeAPI, channel: String) async {
-        guard sharingAllowed else { return }
+        // A contact refresh and a direct disconnect may overlap at any await point.
+        // Set the task before yielding. It clears its own slot before a waiter can resume.
+        while let current = agendaWrite { await current.value }
+        guard sharingAllowed, link?.channel == channel else { return }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.agendaWrite = nil }
+            await self.writeAgenda(bridge, channel: channel)
+        }
+        agendaWrite = task
+        await task.value
+    }
+
+    private func writeAgenda(_ bridge: any BridgeAPI, channel: String) async {
+        guard sharingAllowed, link?.channel == channel else { return }
+        let intent = calendarIntent
         let on = appleCalendarOn
+        func current() -> Bool {
+            intent == calendarIntent && sharingAllowed && link?.channel == channel
+                && appleCalendarOn == on && (!on || deviceCalendar.access == .allowed)
+        }
         let horizon = now().addingTimeInterval(2 * 86400)
         var list: [DeviceEvent] = []
         if on {
             list = await deviceCalendar.events(days: 3).filter { $0.start < horizon }
+            guard current() else { return }
             list = Array(list.prefix(12))
         }
         let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
         let key = (on ? "on|" : "off|") + list.map { "\($0.start.timeIntervalSince1970)|\($0.allDay)|\($0.title)" }.joined(separator: "\n")
         if agendaSent == key { return }
-        if agendaSent == nil && !on && !local.appleCalendarWasSent { agendaSent = key; return }
+        if !on && !local.appleCalendarWasSent { agendaSent = key; return }
+        // An upload might reach NOCTIS even if its acknowledgement never reaches us.
+        // Persist that possibility before sending, until a clear is acknowledged.
+        agendaSent = nil
+        if on && !local.appleCalendarWasSent { mutate { $0.appleCalendarWasSent = true } }
         do {
             let state: RemoteState
             do { state = try await bridge.agenda(list, on: on, timeZone: zone) }
-            catch BridgeError.tooLarge { state = try await bridge.agenda(Array(list.prefix(5)), on: on, timeZone: zone) }
-            guard link?.channel == channel else { return }
+            catch BridgeError.tooLarge {
+                guard current() else { return }
+                state = try await bridge.agenda(Array(list.prefix(5)), on: on, timeZone: zone)
+            }
+            guard current() else { return }
             agendaSent = key
-            mutate { $0.appleCalendarWasSent = on }
+            if !on { mutate { $0.appleCalendarWasSent = false } }
             adopt(state)
         } catch {
             // NOCTIS didn't take it: the next check-in sends it again

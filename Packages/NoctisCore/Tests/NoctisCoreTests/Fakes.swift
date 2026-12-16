@@ -387,7 +387,12 @@ final class FakeDeviceCalendar: DeviceCalendar {
         return access == .allowed
     }
 
-    func events(days: Int) async -> [DeviceEvent] { access == .allowed ? list : [] }
+    var beforeReturningEvents: (@MainActor (Int) async -> Void)?
+    func events(days: Int) async -> [DeviceEvent] {
+        let snapshot = access == .allowed ? list : []
+        await beforeReturningEvents?(days)
+        return snapshot
+    }
 }
 
 struct HookedProvider: BridgeProviding {
