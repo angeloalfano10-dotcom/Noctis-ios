@@ -329,7 +329,7 @@ public final class SleepSession {
         book.keepInProgress(nil)
     }
 
-    static func decodeNight(_ reply: JSON, id: UUID, start: Date) throws -> SleepNight {
+    nonisolated static func decodeNight(_ reply: JSON, id: UUID, start: Date) throws -> SleepNight {
         guard reply["start"].double == start.timeIntervalSince1970,
               let text = reply["data"].string, let bytes = Data(base64Encoded: text),
               bytes.count <= 1920 else { throw BridgeError.unreadable }
