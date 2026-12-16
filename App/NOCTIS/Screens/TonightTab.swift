@@ -10,6 +10,7 @@ struct TonightTab: View {
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.noctisActions) private var actions
     @State private var starting = false
+    @State private var eyes = EyesController(mood: .rest, seed: 11)
     /// How long people want to be in bed, in minutes. Remembered on this phone.
     @AppStorage("noctis.timeInBedGoalMinutes") private var goalMinutes = 480
 
@@ -59,10 +60,10 @@ struct TonightTab: View {
 
     @ViewBuilder
     private func evening(now: Date, presentation: TonightPresentation) -> some View {
-        Spacer(minLength: 24)
+        Spacer(minLength: 8).frame(maxHeight: 12)
         if let next = sleep.nextAlarm {
             wakeBlock(at: next.at, window: next.alarm.window, alarm: next.alarm, presentation: presentation)
-            Spacer(minLength: 32).frame(maxHeight: 72)
+            Spacer(minLength: 24).frame(maxHeight: 40)
             planSentence(ring: next.at, now: now)
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -85,23 +86,44 @@ struct TonightTab: View {
         details(now: now)
     }
 
+    /// The hero: a window onto the same sky NOCTIS has on its own screen, with its two eyes, the wake time very large, and the
+    /// stretch in which it may wake you early. The light along the bottom edge is the sunrise you are waiting for.
     private func wakeBlock(at: Date, window: Int, alarm: DeviceAlarm, presentation: TonightPresentation) -> some View {
         let parts = QuietTime.parts(at)
         let opens = at.addingTimeInterval(-Double(window) * 60)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                QuietLabel("Wake")
+        let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+        return VStack(spacing: 0) {
+            HStack(alignment: .center) {
+                Text("WAKE")
+                    .font(.system(.caption, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(Quiet.nightMuted)
+                    .accessibilityHidden(true)
                 Spacer()
                 if presentation.canEditAlarm {
-                    QuietTextButton(title: "Change") { actions.editAlarm(alarm) }
-                        .accessibilityLabel("Change wake time")
+                    Button { actions.editAlarm(alarm) } label: {
+                        Text("Change")
+                            .font(.system(.subheadline, weight: .semibold))
+                            .foregroundStyle(Quiet.nightInk)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .glassSurface(Capsule(), interactive: true)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle(scale: 0.95))
+                    .accessibilityLabel("Change wake time")
                 }
             }
+            .padding(.top, 14)
+
+            EyesView(controller: eyes, bloom: 0.9, color: Quiet.eye)
+                .frame(width: 150, height: 70)
+                .padding(.top, 6)
+
             Button {
                 if presentation.canEditAlarm { actions.editAlarm(alarm) }
             } label: {
-                QuietNumber(parts.hm, suffix: parts.ap, size: 140)
-                    .padding(.leading, -6)
+                QuietNumber(parts.hm, suffix: parts.ap, size: 124, weight: .thin, color: Quiet.nightInk, suffixColor: Quiet.nightMuted)
             }
             .buttonStyle(PressStyle(scale: 0.98))
             .disabled(!presentation.canEditAlarm)
@@ -110,24 +132,32 @@ struct TonightTab: View {
             .accessibilityHint(presentation.canEditAlarm ? "Tap to change." : "")
             .accessibilityAddTraits(.isButton)
 
-            SunriseBar(window: window).padding(.top, 14)
-            HStack {
-                if window > 0 { Text("Window opens \(QuietTime.short(opens))") }
-                Spacer()
-                Text("Rings \(QuietTime.short(at))")
+            VStack(spacing: 10) {
+                SunriseBar(window: window, onDark: true)
+                HStack {
+                    if window > 0 { Text("Window opens \(QuietTime.short(opens))") }
+                    Spacer()
+                    Text("Rings \(QuietTime.short(at))")
+                }
+                .font(.subheadline)
+                .foregroundStyle(Quiet.nightMuted)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(window > 0
+                    ? "The window opens at \(QuietTime.short(opens)). It rings at \(QuietTime.short(at)) at the latest."
+                    : "It rings at \(QuietTime.short(at)).")
+                if let date = presentation.nextWakeDateText, date != "Today" {
+                    Text(date).font(.subheadline).foregroundStyle(Quiet.nightMuted).accessibilityHidden(true)
+                }
             }
-            .font(.subheadline)
-            .foregroundStyle(Ink.secondary)
             .padding(.top, 12)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(window > 0
-                ? "The window opens at \(QuietTime.short(opens)). It rings at \(QuietTime.short(at)) at the latest."
-                : "It rings at \(QuietTime.short(at)).")
-            if let date = presentation.nextWakeDateText, date != "Today" {
-                Text(date).font(.subheadline).foregroundStyle(Ink.secondary).padding(.top, 4)
-                    .accessibilityHidden(true)
-            }
+            .padding(.bottom, 96)
         }
+        .padding(.horizontal, 22)
+        .frame(maxWidth: .infinity)
+        .background { NightHorizon(dawn: 0.6) }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .environment(\.colorScheme, .dark)
     }
 
     /// "Lecture at 8:30. Bed by 11:15 PM for 8 hours."
@@ -338,15 +368,16 @@ struct TonightTab: View {
 /// The wider the window, the longer the stretch.
 private struct SunriseBar: View {
     let window: Int
+    var onDark = false
 
     private var share: CGFloat { window <= 0 ? 0.04 : min(max(CGFloat(window) / 90, 0.1), 0.6) }
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .trailing) {
-                Capsule().fill(Ink.fill)
+                Capsule().fill(onDark ? Color.white.opacity(0.16) : Ink.fill)
                 Capsule()
-                    .fill(LinearGradient(colors: [Quiet.dawnBlue, Quiet.amber], startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: [Quiet.dawnBlue, onDark ? Color(hex: 0xFFB27A) : Quiet.amber], startPoint: .leading, endPoint: .trailing))
                     .frame(width: geo.size.width * share)
             }
         }

@@ -1,7 +1,7 @@
 import SwiftUI
 import NoctisCore
 
-/// Draws the two eyes of NOCTIS: white ovals that blink, glance and hop. Never a mouth, eyebrows or pupils.
+/// Draws the two eyes of NOCTIS: upright capsules that blink, glance and hop. Never a mouth, eyebrows or pupils.
 /// Everything that moves comes from the controller; with Reduce Motion on the eyes stay still.
 struct EyesView: View {
     let controller: EyesController
@@ -35,8 +35,9 @@ struct EyesView: View {
                                 Gradient(colors: [color.opacity(0.22 * bloom), color.opacity(0.06 * bloom), color.opacity(0)]),
                                 center: center, startRadius: box.width * 0.3, endRadius: radius))
                         }
-                        // Soft ovals, as on the device's own screen; a blink squeezes them to a line.
-                        context.fill(Path(ellipseIn: box), with: .color(color))
+                        // Upright capsules, as on the device's own screen (its eyes have a fully round radius); a blink
+                        // squeezes them to a flat pill.
+                        context.fill(Path(roundedRect: box, cornerRadius: min(box.width, box.height) / 2, style: .continuous), with: .color(color))
                     }
                 }
                 .frame(width: inner.width + pad.width * 2, height: inner.height + pad.height * 2)

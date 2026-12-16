@@ -97,7 +97,7 @@ struct WakeSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Ink.card.ignoresSafeArea())
-        .presentationDetents([.height(wheel ? 560 : 430), .large])
+        .presentationDetents([.height(wheel ? 540 : 400), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
         .presentationBackground(Ink.card)
@@ -118,7 +118,7 @@ struct WakeSheet: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Ink.primary)
                 .frame(width: 56, height: 56)
-                .overlay(Circle().strokeBorder(Ink.primary.opacity(0.22), lineWidth: 1.5))
+                .glassSurface(Circle(), interactive: true)
                 .frame(width: 60, height: 60)
                 .contentShape(Circle())
         }

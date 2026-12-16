@@ -160,3 +160,24 @@ extension View {
         }
     }
 }
+
+extension View {
+    /// A glass button or chip: Liquid Glass (tinted if asked) where the system has it, a material before.
+    @ViewBuilder
+    func glassSurface<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            self.glassEffect(Self.glassStyle(tint: tint, interactive: interactive), in: shape)
+        } else {
+            self.background(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.ultraThinMaterial), in: shape)
+                .overlay(shape.stroke(Ink.separator, lineWidth: 0.5))
+        }
+    }
+
+    @available(iOS 26, *)
+    private static func glassStyle(tint: Color?, interactive: Bool) -> Glass {
+        var glass = Glass.regular
+        if let tint { glass = glass.tint(tint) }
+        if interactive { glass = glass.interactive() }
+        return glass
+    }
+}

@@ -11,39 +11,31 @@ enum Quiet {
     static let amberNight = Color(hex: 0xFFB36B)
     static let dawnBlue = Color(hex: 0x9FB1FF)
 
-    /// The night screen: a warm near-black, cream light, and the greys between.
-    static let night = Color(hex: 0x0B0A0C)
-    static let nightInk = Color(hex: 0xE9E1D2)
-    static let nightMuted = Color(hex: 0xA29B90)
-    static let nightDim = Color(hex: 0x8F897E)
+    /// The night screen, in the device's own colours: its sky runs from a blue-black to a deep navy, the dawn rises rose and
+    /// peach, and the eyes are warm white.
+    static let night = Color(hex: 0x000810)
+    static let nightInk = Color(hex: 0xFAF8F4)
+    static let nightMuted = Color(hex: 0xBEB3A4)
+    static let nightDim = Color(hex: 0x9C94A8)
+    static let eye = Color(hex: 0xF6EEE6)
 
     /// Side margin of every page.
     static let margin: CGFloat = 28
 }
 
-// MARK: - The two small eggs
+// MARK: - The two small eyes
 
-/// An egg: round on top, a little flatter underneath. The shape of NOCTIS's eyes, and of the mark in the corner.
-struct Egg: Shape {
-    func path(in r: CGRect) -> Path {
-        let w = r.width, h = r.height
-        let shoulder = r.minY + h * 0.6
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: shoulder))
-        p.addCurve(to: CGPoint(x: r.midX, y: r.minY),
-                   control1: CGPoint(x: r.minX, y: r.minY + h * 0.268),
-                   control2: CGPoint(x: r.minX + w * 0.224, y: r.minY))
-        p.addCurve(to: CGPoint(x: r.maxX, y: shoulder),
-                   control1: CGPoint(x: r.maxX - w * 0.224, y: r.minY),
-                   control2: CGPoint(x: r.maxX, y: r.minY + h * 0.268))
-        p.addCurve(to: CGPoint(x: r.midX, y: r.maxY),
-                   control1: CGPoint(x: r.maxX, y: r.minY + h * 0.82),
-                   control2: CGPoint(x: r.maxX - w * 0.224, y: r.maxY))
-        p.addCurve(to: CGPoint(x: r.minX, y: shoulder),
-                   control1: CGPoint(x: r.minX + w * 0.224, y: r.maxY),
-                   control2: CGPoint(x: r.minX, y: r.minY + h * 0.82))
-        p.closeSubpath()
-        return p
+/// The mark in the corner: two upright capsules, the shape of NOCTIS's eyes on its own screen.
+struct EyeMark: View {
+    var color: Color = Ink.primary
+    var width: CGFloat = 8
+
+    var body: some View {
+        HStack(spacing: width * 0.55) {
+            Capsule().fill(color).frame(width: width, height: width * 1.3)
+            Capsule().fill(color).frame(width: width, height: width * 1.3)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -64,12 +56,10 @@ struct QuietHeader: View {
             Spacer(minLength: 8)
             if showsProfile {
                 Button(action: actions.profile) {
-                    HStack(spacing: 5) {
-                        Egg().fill(Ink.primary).frame(width: 10, height: 12)
-                        Egg().fill(Ink.primary).frame(width: 10, height: 12)
-                    }
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
+                    EyeMark()
+                        .frame(width: 44, height: 44)
+                        .glassSurface(Circle(), interactive: true)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(PressStyle(scale: 0.92))
                 .accessibilityLabel("Profile")
@@ -109,30 +99,29 @@ struct QuietScreen<Content: View, Footer: View>: View {
     @State private var minHeight: CGFloat = 0
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SampleBanner(inline: true).padding(.bottom, 8)
-                content
-            }
-            .padding(.horizontal, Quiet.margin)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
-        }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .refreshable {
-            model.refresh(force: true)
-            try? await Task.sleep(for: .milliseconds(400))
-            while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
-        }
-        // How tall the room for the content is, so a short page still fills it and its Spacers have something to push against.
-        .background(GeometryReader { geo in Color.clear.preference(key: QuietHeightKey.self, value: geo.size.height) })
-        .onPreferenceChange(QuietHeightKey.self) { minHeight = $0 }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // Header, page and footer simply stacked: no safe-area insets, so an empty footer can't take the page with it.
+        VStack(spacing: 0) {
             if showsHeader { QuietHeader(title: title) }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    SampleBanner(inline: true).padding(.bottom, 8)
+                    content
+                }
+                .padding(.horizontal, Quiet.margin)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable {
+                model.refresh(force: true)
+                try? await Task.sleep(for: .milliseconds(400))
+                while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+            }
+            // How tall the room for the content is, so a short page still fills it and its Spacers have something to push against.
+            .background(GeometryReader { geo in Color.clear.preference(key: QuietHeightKey.self, value: geo.size.height) })
+            .onPreferenceChange(QuietHeightKey.self) { minHeight = $0 }
             footer
         }
         .background(Ink.page.ignoresSafeArea())
@@ -259,13 +248,24 @@ struct QuietButton: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 58)
-            .background(Capsule().fill(Ink.button))
+            .modifier(InkPill())
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle(scale: 0.97, haptic: true))
         .disabled(busy)
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityLabel(busy ? "\(title), working" : title)
+    }
+}
+
+/// The ink of the main button: dark Liquid Glass where the system has it, flat ink before.
+private struct InkPill: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(Ink.button), in: Capsule())
+        } else {
+            content.background(Capsule().fill(Ink.button))
+        }
     }
 }
 
@@ -340,8 +340,8 @@ struct QuietTabBar: View {
                             .frame(width: 5, height: 5)
                             .scaleEffect(on ? 1 : 0.2)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(PressStyle(scale: 0.95))
                 .accessibilityLabel(item.name)
@@ -349,10 +349,11 @@ struct QuietTabBar: View {
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
         }
-        .padding(.horizontal, Quiet.margin)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
-        .background(Ink.page)
+        .padding(.horizontal, 10)
+        .glassSurface(Capsule())
+        .padding(.horizontal, 36)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")
     }
