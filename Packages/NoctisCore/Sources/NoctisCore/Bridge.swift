@@ -135,8 +135,17 @@ public struct SealedBridge: BridgeAPI {
         state(try await call("alarms", args: ["list": .array(list.map(\.json))]))
     }
 
-    func replace(_ list: [DeviceAlarm], revision: Int) async throws -> RemoteState {
-        state(try await call("alarms", args: ["list": .array(list.map(\.json)), "revision": .number(Double(revision))]))
+    func replace(_ list: [DeviceAlarm], revision: Int, zone: String? = nil, datedID: String? = nil) async throws -> RemoteState {
+        let rows: [JSON] = try list.map { alarm in
+            guard alarm.id == datedID else { return alarm.json }
+            guard alarm.days.isEmpty, let date = alarm.date.flatMap(Int.init),
+                  var row = alarm.json.objectValue else { throw BridgeError.unreadable }
+            row["targetDate"] = .number(Double(date))
+            return .object(row)
+        }
+        var args: [String: JSON] = ["list": .array(rows), "revision": .number(Double(revision))]
+        if let zone { args["boardZone"] = .string(zone) }
+        return state(try await call("alarms", args: .object(args)))
     }
 
     public func wake(alarm id: String) async throws {

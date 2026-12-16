@@ -31,6 +31,7 @@ struct DeviceTab: View {
                 }
                 yours
             } else {
+                MicrophoneStatus()
                 linkedContent
             }
         }
@@ -237,4 +238,49 @@ struct DeviceTab: View {
         ("Estimates, labelled", "Sleep phases are estimates from the sound of the room, never measurements."),
         ("Not a medical device", "NOCTIS doesn’t diagnose or treat any sleep condition."),
     ]
+}
+
+
+private struct MicrophoneStatus: View {
+    @Environment(AppModel.self) private var model
+    @State private var busy = false
+    @State private var message = ""
+    @State private var confirm = false
+
+    var body: some View {
+        LabeledSection("Microphone and sleep") {
+            Tile {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let state = model.remote, let muted = state.micMuted, let seen = state.confirmed {
+                        Label(muted ? "Software muted" : state.hardware?.phase == .listening ? "Listening" : "Microphone enabled",
+                              systemImage: muted ? "mic.slash" : "mic")
+                        Text(state.tracking ? "Room levels tracked" : "Room tracking off")
+                        HStack { Text("Last checked"); Text(seen, style: .relative) }
+                        if !muted {
+                            Button("Mute and end tracking") { confirm = true }.disabled(busy)
+                        }
+                    } else { Text("Microphone status unverified") }
+                    Footnote("Software mute discards new microphone samples and ends sleep tracking. It does not disconnect the hardware or erase earlier audio. Re-enable only on NOCTIS under Settings → Device.")
+                    if !message.isEmpty { Text(message) }
+                    Button("Check device") {
+                        Task {
+                            busy = true
+                            message = await model.inspect() ? "" : "Offline or unavailable. Check the device."
+                            busy = false
+                        }
+                    }.disabled(busy)
+                }
+            }
+        }
+        .confirmationDialog("Mute NOCTIS and end any tracked night?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Mute microphone") {
+                Task {
+                    busy = true
+                    let accepted = await model.control("mute", value: 1)
+                    message = accepted && model.remote?.micMuted == true ? "Mute confirmed." : "Mute unconfirmed. Use the Mic button on NOCTIS."
+                    busy = false
+                }
+            }
+        }
+    }
 }

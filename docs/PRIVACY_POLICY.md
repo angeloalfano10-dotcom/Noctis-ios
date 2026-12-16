@@ -1,12 +1,12 @@
 # Privacy notice: the NOCTIS app and offhours.tech
 
-> **Published at https://offhours.tech/privacy on 14 Dec 2026** (the website's `public/privacy.html` carries this text plus the
+> **Local review draft, 15 Dec 2026. Verify against the published notice before release.** (the website's `public/privacy.html` carries this text plus the
 > website and waitlist part). Keep the two in step. Facts offhours hasn't been able to confirm are written as what is known, not
 > guessed. Still open, to add when known: the company's registered name and postal address (the school or Junior Achievement
 > adviser), how long xiaozhi.me keeps conversations (whoever runs NOCTIS's cloud), and the Firebase data region.
 > This is written for people, not as legal advice: have a parent, teacher or adviser read it.
 
-**Last updated:** 14 December 2026
+**Last updated:** 15 December 2026
 
 ## Who is responsible
 
@@ -15,7 +15,7 @@ Write to us at **hello@offhours.tech**.
 
 ## The short version
 
-- Your phone never uses its microphone. During a tracked night NOCTIS sends room sound levels, never audio.
+- This app does not use the phone microphone. Sleep reports contain room levels and burst counts. Voice conversations send audio separately.
 - It never uses your camera, location, contacts or notifications. It reads your calendars only if you connect Apple Calendar.
 - It has no analytics, no ads and no tracking.
 - It sends what you set up to NOCTIS's online services only after you agree, and you can take that back any time in
@@ -52,7 +52,7 @@ The app shares the next alarm, its confirmation time and tracking status locally
 
 Tap **Start sleep** on the bedside device or start from Tonight on the phone. For each 30-second interval, the bedside device keeps a relative sound level and a count of short bursts. It does not record or send audio for sleep tracking. Voice conversations are a separate feature.
 
-The device stops after 16 hours or when it receives the end request. It keeps the latest readings in volatile memory until another night starts or it restarts. When you end a night, NOCTIS's online service opens the numbers and seals them again for the owner's phone; it does not store them. The relay holds sealed messages for up to 12 hours. The service keeps one-way hashes of request IDs so a request can't be replayed.
+The device stops after 16 hours or when it receives the end request. Updated boards save up to four sessions across restarts. A slot can be reused after the owner phone confirms saving it. A full board pauses new tracking until a report syncs. When you end a night, NOCTIS's online service opens the numbers and seals them again for the owner's phone; it does not store them. The relay holds sealed messages for up to 12 hours. The service keeps one-way hashes of request IDs so a request can't be replayed.
 
 The app estimates sleep from these readings and keeps up to 90 nights on the phone, excluded from backups. Delete individual nights in Sleep or all nights under **Profile > Erase sleep history**. This clears the phone’s copy. Sleep stages are estimates. Room sound alone cannot identify sleep stages reliably.
 
@@ -96,7 +96,10 @@ and the network address they come from. It holds sealed messages in memory for u
 None of them is given anything to advertise to you, and none of it is sold.
 
 **What NOCTIS does with sound.** For sleep tracking, NOCTIS keeps a sound level and a count of short sounds every 30
-seconds; no audio is recorded or sent. For a conversation (while you hold its face), NOCTIS sends
+seconds. Sleep reports contain no audio. The microphone normally feeds local wake detection and sound reactions.
+Software mute under Settings → Device discards new samples after the hardware read, ends room tracking and requests the end of listening.
+It cannot physically disconnect the microphone, retract queued data or delete previous conversations.
+When activated by wake word or touch, NOCTIS can send a short wake clip and
 what you say to xiaozhi.me, which turns it into text, writes an answer and speaks it back. How long xiaozhi.me keeps the audio
 or the text of a conversation is set by that company, not by offhours, and we have not yet been able to confirm it. We
 will publish it here as soon as we can, and the website says the same. Until then, assume a conversation may be kept by it.
@@ -122,19 +125,18 @@ in your Google account under Security > Third-party access.
 | --- | --- |
 | On your phone | Until you delete your account, clear the data, or uninstall the app |
 | Your account at Firebase | Until you delete your account in the app |
-| At NOCTIS's service: your name, email address, settings, people and Google connection | Until you turn off sharing or delete your account. They are then deleted, and the Google access is revoked at Google. If the service can't be reached at that moment, it keeps them until you write to us, and we remove them |
+| At NOCTIS's service: your name, email address, settings, people and Google connection | Until removal is confirmed by the service. If a provider is unavailable, revocation may remain incomplete. Retry account deletion or contact the team if the phone is already unlinked. |
 | At NOCTIS's service: the last ten notes it sent for you (who to, the subject, when) | The same: deleted when you turn off sharing or delete your account |
 | At NOCTIS's service: the next two days from Apple Calendar, if you connected it | Replaced each time the app sends it; ignored after two days without an update; deleted when you disconnect Apple Calendar, turn off sharing or delete your account |
 | At the relay | Up to 12 hours, in memory, sealed |
-| On NOCTIS | The latest night's readings, until another night starts or it restarts |
+| On NOCTIS | Up to four reports until their slots are reused, plus recent conversation text. Removing the phone copy does not erase these |
 | At Open-Meteo | As in their own notice |
 
 ## Your choices and rights
 
-- **Take back your agreement:** Profile > Privacy > Turn off sharing. NOCTIS's service deletes what you told it and your Google
-  connection, and the phone is unlinked.
+- **Take back your agreement:** Profile > Privacy > Turn off sharing. The phone unlinks and requests deletion of your profile and Google connection. If removal is unconfirmed, contact the team. Local mute is separate.
 - **Disconnect Google:** Connections > Disconnect.
-- **Delete everything:** Profile > Delete account and data.
+- **Delete account and app data:** Profile > Delete account and data. This does not clear local board history or guarantee voice-provider deletion.
 - **Ask us:** to see what we hold about you, correct it, delete it, or give it to you in a form you can move, at
   hello@offhours.tech. We answer within one month.
 - **Complain:** to the Office of the Commissioner for Personal Data Protection in Cyprus, or to the data protection authority

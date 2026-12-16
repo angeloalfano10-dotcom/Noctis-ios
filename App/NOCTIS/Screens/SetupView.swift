@@ -1,13 +1,16 @@
 import SwiftUI
 import NoctisCore
 
-/// First run after signing in: link NOCTIS, choose how it talks and what it calls you, learn how nights work and set an alarm.
+/// Restore from the saved link and an owner-only board snapshot, never a cached success flag.
 struct SetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum NameTag: Hashable { case name }
-    private static let steps = 4
+    private static let steps = 3
+    @State private var checking = false
+    @State private var verified = false
+    @State private var attempted = false
 
     @State private var step = LaunchState.current.setupStep
     @State private var forward = true
@@ -45,8 +48,11 @@ struct SetupView: View {
             if name.isEmpty { name = model.name }
             if model.linked && step == 0 { step = 1 }
         }
+        .task(id: step) {
+            if step == 1 && model.linked { await checkBoard() }
+        }
         .onChange(of: model.linked) { _, now in
-            if now { hop += 1 }
+            if now { hop += 1 } else { verified = false; step = 0 }
         }
         .onChange(of: name) { _, now in
             if now.count > AiSettings.nicknameLimit { name = String(now.prefix(AiSettings.nicknameLimit)) }
@@ -92,8 +98,25 @@ struct SetupView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             }
+            Footnote("First, choose Wi-Fi on NOCTIS and enter the password there. If joining fails, retry on the device. Finish the alarm step there or choose No alarm to set it here.")
             LinkPanel(flow: flow, focus: $codeFocus, headingSpec: .display) { go(1) }
         case 1:
+            PageHeading("Your first alarm", spec: .display)
+            if checking {
+                ProgressView("Checking owner access and Wi-Fi…")
+            } else if verified && model.remote?.alarmOwner != false {
+                if model.alarms?.contains(where: { $0.on }) == true {
+                    Label("Alarm confirmed on NOCTIS", systemImage: "checkmark.circle")
+                }
+                AlarmsSection()
+                Footnote("Set an alarm here or keep the one already on the device. Alarms work offline.")
+            } else if model.remote?.alarmOwner == false {
+                Notice(text: "Linked, but this phone isn’t the alarm owner. Ask the owner to authorize this link, then check again.", kind: .info)
+            } else if attempted {
+                Notice(text: "No board confirmation. Check Wi-Fi on NOCTIS, return to its face and retry. Pairing alone doesn’t grant alarm access.", kind: .error)
+            }
+            Footnote("NOCTIS checks for the wake word locally. Voice requests use an online service. Start sleep enables room-level tracking. Mute under Settings → Device on NOCTIS.")
+        default:
             PageHeading("How should it talk to you?", spec: .display)
             Text("You can change this any time, or just ask NOCTIS to be calmer.")
                 .noctis(.body, .secondary)
@@ -114,37 +137,16 @@ struct SetupView: View {
                 }
                 VoiceSample()
             }
-        case 2:
-            PageHeading("Sleep, read gently.", spec: .display)
-            Text("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Return here for your morning estimate.")
-                .noctis(.body, .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Tile(padding: 0) {
-                VStack(spacing: 0) {
-                    RowItem(glyph: .moon, title: "Phases, estimated",
-                            detail: "Light, deep and dream sleep, worked out from how the room sounds.")
-                    Hairline().padding(.leading, Metric.rowInset)
-                    RowItem(glyph: .sun, title: "A gentler alarm",
-                            detail: "Within your wake window, NOCTIS can ring early if it hears you stir.")
-                    Hairline().padding(.leading, Metric.rowInset)
-                    RowItem(glyph: .shield, title: "Nothing recorded",
-                            detail: "NOCTIS counts changes in room sound. Your phone gets numbers only.")
-                }
-            }
-            Footnote("Your phone never needs microphone access. Sleep stages are estimates.")
-        default:
-            NightWindow {
-                DeviceView(wakeUp: true, hopSignal: model.alarmFeedback)
-                    .frame(width: 108).frame(maxWidth: .infinity).padding()
-            }
-            if model.alarmFeedback > 0 {
-                PageHeading("Alarm saved on NOCTIS.", spec: .display)
-            } else {
-                PageHeading("When should we wake you?", spec: .display)
-            }
-            AlarmsSection()
-            Footnote("Add calendars and email anytime in the NOCTIS tab.")
+            Footnote("Calendar and email are optional. Connect them later in the app.")
         }
+    }
+
+    private func checkBoard() async {
+        guard !checking else { return }
+        checking = true
+        verified = await model.inspect()
+        checking = false
+        attempted = true
     }
 
     // MARK: Bottom
@@ -160,16 +162,15 @@ struct SetupView: View {
                 PillButton(title: "Continue") { go(1) }
             } else {
                 LinkButton(flow: flow)
-                PillButton(title: "Do this later", kind: .quiet) { go(1) }
+                PillButton(title: "Explore without linking", kind: .quiet) { model.finishSetup() }
             }
         case 1:
-            PillButton(title: "Continue") {
-                saveName()
-                go(2)
-            }
-        case 2:
-            PillButton(title: "Continue") {
-                if model.linked { go(3) } else { finish() }
+            if verified && model.remote?.alarmOwner != false {
+                PillButton(title: "Finish") { model.finishSetup() }
+                PillButton(title: "Personalize", kind: .quiet) { go(2) }
+            } else {
+                PillButton(title: "Check again", busy: checking) { Task { await checkBoard() } }
+                PillButton(title: "Continue without an alarm", kind: .quiet) { model.finishSetup() }
             }
         default:
             PillButton(title: "Finish") { finish() }

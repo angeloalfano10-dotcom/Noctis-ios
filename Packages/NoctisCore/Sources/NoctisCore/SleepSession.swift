@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 
 /// Whether the app may use the microphone.
@@ -125,7 +126,12 @@ public final class SleepSession {
 
     // MARK: Going to bed
 
-    public var canStart: Bool { listener != nil || (noctis as? AppModel)?.remote?.bedside == true }
+    public var canStart: Bool {
+        if listener != nil { return true }
+        guard let device = noctis as? AppModel, let state = device.remote else { return false }
+        return device.sharingAllowed && device.reach == .online && state.bedside && !state.boardOffline &&
+            state.micMuted != true && state.alarmOwner != false
+    }
     public private(set) var syncing = false
     public private(set) var syncError: String?
 
@@ -134,7 +140,7 @@ public final class SleepSession {
         guard state == .idle else { return }
         problem = nil
         guard let listener else {
-            guard let device = noctis as? AppModel, !syncing else { return }
+            guard canStart, let device = noctis as? AppModel, !syncing else { return }
             syncing = true
             syncError = nil
             defer { syncing = false }
@@ -245,14 +251,24 @@ public final class SleepSession {
                 do {
                     let reply = try await device.nightCommand("finish", start: started)
                     guard self.started == started, state == .tracking else { return }
-                    let night = try Self.decodeNight(reply, id: nightID, start: started)
-                    if let channel = device.link?.channel {
-                        UserDefaults.standard.set(started.timeIntervalSince1970,
-                                                  forKey: "night.received." + String(channel.suffix(12)))
+                    guard let channel = device.link?.channel else { throw BridgeError.notLinked }
+                    let id = Self.reportID(channel: reply["reportDevice"].string ?? channel, start: started)
+                    let night = try Self.decodeNight(reply, id: id, start: started)
+                    let count = Int(night.end.timeIntervalSince(started) / 30)
+                    let receipt = "night.received." + String(channel.suffix(12))
+                    if let slices = reply["slices"].int {
+                        guard count == slices else { throw BridgeError.unreadable }
+                        try book.importBoardNight(night)
+                        let ack = try await device.nightCommand("receipt", start: started, slices: slices)
+                        guard ack["received"].boolValue, self.started == started, state == .tracking else {
+                            throw BridgeError.unreadable
+                        }
+                    } else {
+                        try book.importBoardNight(night)
                     }
+                    UserDefaults.standard.set(started.timeIntervalSince1970, forKey: receipt)
                     lightWake = night.lightWake
-                    finishedTooShort = night.epochs.count < 20
-                    if !finishedTooShort { book.add(night) }
+                    finishedTooShort = count < 20
                     book.keepInProgress(nil)
                     finished = night
                     self.started = nil
@@ -311,8 +327,7 @@ public final class SleepSession {
               let model = noctis as? AppModel, let link = model.link else { return }
         let receipt = "night.received." + String(link.channel.suffix(12))
         if state == .idle {
-            guard UserDefaults.standard.double(forKey: receipt) != begin.timeIntervalSince1970,
-                  !book.nights.contains(where: { $0.start == begin }) else { return }
+            guard UserDefaults.standard.double(forKey: receipt) != begin.timeIntervalSince1970 else { return }
             nightID = UUID()
             started = begin
             state = .tracking
@@ -327,6 +342,14 @@ public final class SleepSession {
         state = .idle
         syncError = nil
         book.keepInProgress(nil)
+    }
+
+    static func reportID(channel: String, start: Date) -> UUID {
+        let key = "night-v1/\(channel)/\(Int64(start.timeIntervalSince1970))"
+        let bytes = Data(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        var id = UUID().uuid
+        _ = withUnsafeMutableBytes(of: &id) { bytes.copyBytes(to: $0) }
+        return UUID(uuid: id)
     }
 
     static func decodeNight(_ reply: JSON, id: UUID, start: Date) throws -> SleepNight {

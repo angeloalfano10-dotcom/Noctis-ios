@@ -90,7 +90,12 @@ private struct ProfileEditor: View {
             Picker("Early wake",selection:$profile.window) { ForEach(DeviceAlarm.windows,id:\.self) { Text("\($0) min").tag($0) } }
             Picker("Sunrise",selection:$profile.glow) { ForEach(DeviceAlarm.lights,id:\.self) { Text("\($0) min").tag($0) } }
             Picker("Sound",selection:$profile.tone) { ForEach(DeviceAlarm.tones.indices,id:\.self) { Text(DeviceAlarm.tones[$0]).tag($0) } }
-            Picker("Briefing",selection:$profile.briefing) { Text("Full").tag(0); Text("Brief").tag(1); Text("Calendar").tag(2) }
+            Picker("Briefing",selection:$profile.briefing) { Text("Normal · 25 sec").tag(0)
+                Text("Quick · 10 sec").tag(1)
+                Text("Calendar").tag(2)
+                Text("Detailed · 60 sec").tag(3)
+                Text("Private · no calendar").tag(4)
+                Text("Off").tag(5) }
         }.padding(.vertical,12)
     }
 }
@@ -124,6 +129,7 @@ private struct ProfileEditor: View {
             }
         } catch { stop() }
     }
+    func stopReading() { voice.stopSpeaking(at: .immediate) }
     func read(_ text:String) {
         if voice.isSpeaking { voice.stopSpeaking(at:.immediate); return }
         voice.speak(AVSpeechUtterance(string:text))

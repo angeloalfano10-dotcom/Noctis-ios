@@ -18,7 +18,7 @@ public enum Say {
     public static let linked = "NOCTIS linked"
     public static let forgotten = "NOCTIS forgot this phone. Link it again."
     public static let sharingOff = "Sharing turned off. NOCTIS is unlinked"
-    public static let sharingOffKept = "Sharing turned off. NOCTIS couldn’t be reached, so it still has what you told it"
+    public static let sharingOffKept = "Sharing off on this phone. Remote deletion unconfirmed."
     public static let agreeFirst = "Agree to sharing first, then enter the code."
     public static let alarmsSet = "Alarms set on NOCTIS"
     /// The one place the app says NOCTIS went quiet, and where to look.
@@ -46,6 +46,7 @@ public final class AppModel {
     /// True while the app is asking NOCTIS something it hasn't had an answer to.
     public private(set) var isRefreshing = false
     public private(set) var morning: Morning?
+    public private(set) var forecastReceived: Date?
     public private(set) var forecastHour = 7
     public private(set) var forecastDay: Date?
     public private(set) var weatherState: WeatherState = .loading
@@ -268,7 +269,14 @@ public final class AppModel {
         if let l = link {                                           // 1. NOCTIS forgets this phone and what it was told (best effort)
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
-            if await eraseAtNoctis(bridge) != .wiped { _ = try? await bridge.unlink() }
+            let result = await eraseAtNoctis(bridge)
+            guard result != .notReached else {
+                return .failed("Remote deletion was not confirmed. Reconnect and retry before deleting the account.")
+            }
+            if result == .cleared {
+                do { try await bridge.unlink() }
+                catch { return .failed("Could not confirm unlinking. Reconnect and retry.") }
+            }
             clearLink()
         }
         if person != nil {                                          // 2. the account
@@ -327,8 +335,11 @@ public final class AppModel {
             refreshTask?.cancel()
             let bridge = bridges.bridge(for: l)
             let erased = await eraseAtNoctis(bridge)
-            forgot = erased != .notReached
-            if erased != .wiped { _ = try? await bridge.unlink() }
+            forgot = erased == .wiped
+            if erased != .wiped {
+                let unlinked = (try? await bridge.unlink()) != nil
+                forgot = erased == .cleared && unlinked
+            }
             clearLink()
         }
         mutate { $0.sharingAllowedAt = nil }
@@ -337,18 +348,27 @@ public final class AppModel {
         return forgot
     }
 
-    enum Erased: Equatable { case wiped, cleared, notReached }
+    enum Erased: Equatable, Sendable { case wiped, cleared, notReached }
 
     /// Asks NOCTIS's online service to delete what it holds for the owner. First the one `forget` request, which wipes the
     /// owner record, the Google tokens, the calendar feed and this phone's link on the service (`.wiped`). A service that
     /// doesn't know `forget` yet gets the older requests instead: the name and notes about the owner emptied, the people
     /// list emptied, Google disconnected (`.cleared`). Gives up after a few seconds (`.notReached`).
     private func eraseAtNoctis(_ bridge: any BridgeAPI) async -> Erased {
+        if remote?.alarmOwner == false {
+            // A second phone can remove its own link without touching the owner's data.
+            return .cleared
+        }
         if reach == .online || reach == .checking {
-            let wiped: Bool? = await Self.within(seconds: 15) { () async -> Bool in
-                do { try await bridge.forget(); return true } catch { return false }
+            let result: Erased? = await Self.within(seconds: 15) {
+                do { try await bridge.forget(); return Erased.wiped }
+                catch BridgeError.refused(let text) where text.hasPrefix("Unknown request forget") {
+                    return Erased.cleared // legacy protocol, verify each field below
+                }
+                catch { return Erased.notReached }
             }
-            if wiped == true { return .wiped }
+            if result == .wiped { return .wiped }
+            guard result == .cleared else { return .notReached }
         }
         return await clearAtNoctis(bridge) ? .cleared : .notReached
     }
@@ -484,8 +504,8 @@ public final class AppModel {
         refreshTask = Task { [weak self] in
             guard let self else { return }
             async let forecast: Void = self.loadWeather()
-            await self.loadAppleEvents()
             await self.contact(.full)
+            await self.loadAppleEvents()
             await forecast
             self.refreshTask = nil
             if self.refreshAgain {
@@ -518,7 +538,8 @@ public final class AppModel {
     }
 
     private func contact(_ mode: ContactMode) async {
-        guard link != nil else { return }
+        guard link != nil, !isUnlinking, !isDeleting else { return }
+        guard sharingAllowed else { reach = .offline; reachNote = Say.agreeFirst; return }
         if contactRunning {
             contactAgain = max(contactAgain ?? .flush, mode)
             return
@@ -535,9 +556,9 @@ public final class AppModel {
     }
 
     private func contactOnce(_ mode: ContactMode) async {
-        guard let start = link else { return }
+        guard sharingAllowed, !isUnlinking, !isDeleting, let start = link else { return }
         let bridge = bridges.bridge(for: start)
-        func same() -> Bool { link?.channel == start.channel }
+        func same() -> Bool { sharingAllowed && !isDeleting && !isUnlinking && link?.channel == start.channel }
 
         if mode == .full {
             if reach != .online { reach = .checking }
@@ -596,7 +617,7 @@ public final class AppModel {
     /// stays pending (its revision is newer) and goes next.
     private func sendPending(_ bridge: any BridgeAPI, channel: String) async throws {
         var rounds = 0
-        while rounds < 5, link?.channel == channel {
+        while rounds < 5, sharingAllowed, !isUnlinking, !isDeleting, link?.channel == channel {
             rounds += 1
             if local.aiPending {
                 let revision = local.aiRevision, settings = local.ai
@@ -619,7 +640,15 @@ public final class AppModel {
     /// Takes NOCTIS's state. Settings changed by voice ("be calmer") come back to the app this way, unless the owner
     /// has changes of their own still on their way.
     private func adopt(_ state: RemoteState) {
-        if state.bedside { alarmsConfirmedAt = state.confirmed ?? now() }
+        if let zone = state.boardZone, zone != remote?.boardZone {
+            if remote?.boardZone != nil { googleEvents = nil }
+            if appleCalendarOn { Task { await self.loadAppleEvents() } }
+        }
+        if state.bedside, let stamp = state.confirmed {
+            if let last = alarmsConfirmedAt, stamp < last { return }
+            if stamp == alarmsConfirmedAt, let old = remote?.revision, let next = state.revision, next < old { return }
+            alarmsConfirmedAt = stamp
+        }
         if let hardware = state.hardware {
             if lastPulse == nil || (state.confirmed ?? now()) >= (lastPulse ?? .distantPast) {
                 phase = hardware.phase
@@ -712,7 +741,7 @@ public final class AppModel {
     public func saveRitual(_ value: Ritual) { mutate { $0.ritual = value } }
 
     private func companionRequest(_ op: String, args: JSON = [:]) async throws -> JSON {
-        guard let current = link, let device = bridges.bridge(for:current) as? SealedBridge else { throw BridgeError.notLinked }
+        guard sharingAllowed, !isUnlinking, !isDeleting, let current = link, let device = bridges.bridge(for:current) as? SealedBridge else { throw BridgeError.notLinked }
         let reply = try await device.call(op,args:args,timeout:op == "pulse" ? 9 : 45)
         guard current.channel == link?.channel else { throw BridgeError.notLinked }
         return reply
@@ -733,11 +762,11 @@ public final class AppModel {
 
     @discardableResult
     public func inspect() async -> Bool {
-        guard remote?.hardware != nil else { refresh(force:true); return false }
+        guard linked, sharingAllowed else { return false }
         do {
             let result = try await companionRequest("inspect")
             let state = RemoteState(json:result["state"])
-            guard state.hardware != nil else { throw BridgeError.unreadable }
+            guard state.bedside, state.alarms != nil, state.alarmOwner != false else { throw BridgeError.unreadable }
             adopt(state)
             reach = .online
             return true
@@ -777,7 +806,7 @@ public final class AppModel {
 
     @discardableResult
     public func control(_ key: String, value: Int, occurrence: (DeviceAlarm, Date)? = nil, text: String? = nil, at: Date? = nil, hash: String? = nil) async -> Bool {
-        guard !isSavingAlarms, let l = link, let device = bridges.bridge(for: l) as? SealedBridge,
+        guard sharingAllowed, !isDeleting, !isUnlinking, !isSavingAlarms, let l = link, let device = bridges.bridge(for: l) as? SealedBridge,
               remote?.brightness != nil else { return false }
         isSavingAlarms = true
         defer { isSavingAlarms = false }
@@ -806,41 +835,77 @@ public final class AppModel {
         }
     }
 
-    /// Sends the whole list of alarms to NOCTIS, which keeps and rings them. They are never kept only on the phone: an alarm
-    /// that didn't reach NOCTIS wouldn't ring, so a failure says so and changes nothing.
+    public var alarmBaseline: AlarmBaseline? { AlarmBaseline(channel: link?.channel, state: remote) }
+    public private(set) var alarmConflict: String?
+
+    /// Never queue alarm writes offline. Compare a live read to the editor's starting revision.
     @discardableResult
-    public func saveAlarms(_ list: [DeviceAlarm]) async -> Bool {
+    public func saveAlarms(_ list: [DeviceAlarm], from original: AlarmBaseline? = nil,
+                           datedID: String? = nil) async -> Bool {
         guard let l = link else { say(BridgeError.notLinked.message); return false }
-        guard alarms != nil else { say(Say.alarmsNotYet); return false }
-        guard !isSavingAlarms, list.count <= DeviceAlarm.limit else { return false }
+        guard sharingAllowed, !isDeleting, !isUnlinking, !isSavingAlarms, list.count <= DeviceAlarm.limit else { return false }
+        let expected = original ?? alarmBaseline
+        let bridge = bridges.bridge(for: l)
+        alarmConflict = nil
         isSavingAlarms = true
         defer { isSavingAlarms = false }
+        func fail(_ message: String) -> Bool {
+            alarmConflict = message
+            say(message)
+            return false
+        }
         do {
-            let bridge = bridges.bridge(for: l)
-            let state: RemoteState
-            if let device = bridge as? SealedBridge, let revision = remote?.revision {
-                state = try await device.replace(list, revision: revision)
+            if let device = bridge as? SealedBridge {
+                guard let expected, expected.channel == l.channel, sharingAllowed else {
+                    return fail("Check owner access and refresh alarms.")
+                }
+                guard await inspect(), let fresh = alarmBaseline, fresh.channel == l.channel else {
+                    return fail("No live confirmation. Edit on NOCTIS offline or reconnect and retry.")
+                }
+                guard fresh.zone == expected.zone else { return fail("Board time zone changed. Review the time before saving.") }
+                if fresh.matches(list, datedID: datedID) && fresh.revision >= expected.revision {
+                    alarmFeedback += 1
+                    say(Say.alarmsSet)
+                    return true
+                }
+                guard fresh == expected else {
+                    return fail("Alarms changed on NOCTIS. Review the latest list before saving your draft.")
+                }
+                guard datedID == nil || remote?.datedAlarms == true else {
+                    return fail("Update the board and bridge to save a specific date.")
+                }
+                do {
+                    let saved = try await device.replace(list, revision: fresh.revision, zone: fresh.zone, datedID: datedID)
+                    guard link?.channel == l.channel else { return false }
+                    adopt(saved)
+                } catch {
+                    guard link?.channel == l.channel else { return false }
+                    if (error as? BridgeError) == .forgotten { forget(); return false }
+                    // A timed-out write may have succeeded. Only read back, never repeat it here.
+                }
+                guard await inspect(), let confirmed = alarmBaseline, confirmed.channel == l.channel,
+                      confirmed.zone == expected.zone, confirmed.revision > expected.revision,
+                      confirmed.matches(list, datedID: datedID) else {
+                    return fail("Save unconfirmed. Compare the board and your draft before retrying.")
+                }
             } else {
-                state = try await bridge.alarms(list)
+                guard datedID == nil, alarms != nil else { return fail(Say.alarmsNotYet) }
+                let state = try await bridge.alarms(list)
+                guard link?.channel == l.channel else { return false }
+                adopt(state)
             }
-            guard link?.channel == l.channel else { return false }
-            adopt(state)
             alarmFeedback += 1
             say(Say.alarmsSet)
             return true
-        } catch let e as BridgeError {
-            if e == .forgotten { forget() } else { say(e.message) }
-            return false
-        } catch {
-            return false
-        }
+        } catch { return fail((error as? BridgeError)?.message ?? Say.noAnswer) }
     }
 
     /// The sleep endpoint is available only through the linked, sealed channel.
-    func nightCommand(_ op: String, start: Date? = nil) async throws -> JSON {
-        guard let link, let bridge = bridges.bridge(for: link) as? SealedBridge else { throw BridgeError.notLinked }
-        let args: JSON = start.map { JSON.object(["start": .number($0.timeIntervalSince1970)]) } ?? [:]
-        let reply = try await bridge.call(op, args: args)
+    func nightCommand(_ op: String, start: Date? = nil, slices: Int? = nil) async throws -> JSON {
+        guard sharingAllowed, !isUnlinking, !isDeleting, let link, let bridge = bridges.bridge(for: link) as? SealedBridge else { throw BridgeError.notLinked }
+        var args: [String: JSON] = start.map { ["start": .number($0.timeIntervalSince1970)] } ?? [:]
+        if let slices { args["slices"] = .number(Double(slices)) }
+        let reply = try await bridge.call(op, args: .object(args))
         guard self.link?.channel == link.channel else { throw BridgeError.notLinked }
         return reply
     }
@@ -909,11 +974,13 @@ public final class AppModel {
     private func loadAppleEvents() async {
         appleCalendarAccess = deviceCalendar.access
         guard appleCalendarOn else { appleEvents = nil; return }
-        let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
-        appleEvents = await deviceCalendar.events(days: 7).prefix(40).map { Self.calendarEvent($0, zone) }
+        let upcoming = await deviceCalendar.events(days: 7)
+        guard appleCalendarOn else { appleEvents = nil; return }
+        let zone = TimeZone(identifier: remote?.boardZone ?? timeZoneIdentifier()) ?? .current
+        appleEvents = upcoming.prefix(40).map { Self.calendarEvent($0, zone) }
     }
 
-    /// "YYYY-MM-DD HH:MM" in this phone's time zone, the way the app shows every event.
+    /// "YYYY-MM-DD HH:MM" in the supplied time zone. Use the board zone for the shared agenda.
     static func calendarEvent(_ e: DeviceEvent, _ zone: TimeZone) -> CalendarEvent {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = zone
@@ -927,7 +994,7 @@ public final class AppModel {
     /// Sends the next two days of Apple Calendar to NOCTIS for its "Up next" and its answers, when it changed. Off is
     /// sent once, so NOCTIS drops what it had. Quiet on failure: the next check-in tries again.
     private func sendAgenda(_ bridge: any BridgeAPI, channel: String) async {
-        guard sharingAllowed else { return }
+        guard sharingAllowed, !isUnlinking, !isDeleting else { return }
         let on = appleCalendarOn
         let horizon = now().addingTimeInterval(2 * 86400)
         var list: [DeviceEvent] = []
@@ -937,6 +1004,7 @@ public final class AppModel {
         }
         let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
         let key = (on ? "on|" : "off|") + list.map { "\($0.start.timeIntervalSince1970)|\($0.allDay)|\($0.title)" }.joined(separator: "\n")
+        guard sharingAllowed, !isUnlinking, !isDeleting, link?.channel == channel else { return }
         if agendaSent == key { return }
         if agendaSent == nil && !on && !local.appleCalendarWasSent { agendaSent = key; return }
         do {
@@ -984,6 +1052,7 @@ public final class AppModel {
             forecastHour = weatherService is OpenMeteo ? slot : 7
             forecastDay = Calendar.current.date(byAdding: .day, value: tomorrow ? 1 : 0, to: instant)
             morning = m
+            forecastReceived = now()
             weatherState = .ready
         } catch is CancellationError {
             return

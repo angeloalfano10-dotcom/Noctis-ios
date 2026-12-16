@@ -106,6 +106,15 @@ private struct DeviceHealth: View {
                     if let seen = model.lastPulse { LabeledContent("Last contact") { Text(seen,style:.relative) } }
                     LabeledContent("Wi-Fi",value:h.signal == 0 ? "Unknown" : "\(h.signal) dBm")
                     LabeledContent("Uptime",value:"\(h.uptime/3600)h \(h.uptime/60%60)m")
+                    if let checked = model.remote?.confirmed, let skew = h.clockSkew {
+                        LabeledContent("Clock at last check",value:"\(skew) s from server")
+                        LabeledContent("Checked") { Text(checked,style:.relative) }
+                    } else { LabeledContent("Clock",value:"Unverified") }
+                    if let alarms = model.alarms, let checked = model.remote?.confirmed {
+                        if let next = DeviceAlarm.nextRing(alarms, after:checked) {
+                            LabeledContent("Next at last check") { Text(next.at,format:.dateTime.weekday().hour().minute().timeZone()) }
+                        } else { LabeledContent("Next at last check",value:"None scheduled") }
+                    } else { LabeledContent("Saved alarms",value:"Refresh to check") }
                     LabeledContent("Firmware",value:h.firmware)
                     LabeledContent("Build",value:String(h.build.prefix(12))).monospacedDigit()
                     if h.signal < -75 { Footnote("Weak signal. Try moving closer to the router before updating.") }
@@ -122,7 +131,9 @@ private struct DeviceHealth: View {
         }
         let release = model.release
         let state = release["state"].string
-        if let version = release["version"].string, let hash = release["hash"].string {
+        if model.remote?.hardware?.signedUpdates != true {
+            Footnote("Signed updates unavailable or unverified. Check the device, then use a verified USB recovery build if needed.")
+        } else if let version = release["version"].string, let hash = release["hash"].string {
             LabeledSection("OS " + version) {
                 Tile {
                     VStack(alignment:.leading,spacing:12) {

@@ -207,6 +207,10 @@ public struct RemoteState: Equatable, Sendable {
     public var volume: Int?
     public var brightness: Int?
     public var display: Int?
+    public var boardZone: String?
+    public var alarmOwner: Bool?
+    public var micMuted: Bool?
+    public var datedAlarms = false
     public var confirmed: Date?
     public var bedside = false
     public var boardOffline = false
@@ -242,6 +246,10 @@ public struct RemoteState: Equatable, Sendable {
             now: j["now"].stringValue,
             voiceConsole: j["voice_console"].boolValue,
             alarms: j["alarms"].isNull ? nil : DeviceAlarm.list(j["alarms"]))
+        boardZone = j["boardZone"].string
+        alarmOwner = j["alarmOwner"].bool
+        micMuted = j["micMuted"].bool
+        datedAlarms = j["datedAlarms"].boolValue
         revision = j["revision"].int
         hardware = Hardware(j)
         volume = j["volume"].int

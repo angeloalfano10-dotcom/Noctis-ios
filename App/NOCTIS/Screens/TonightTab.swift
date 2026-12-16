@@ -18,6 +18,7 @@ struct TonightTab: View {
                 let hour = Calendar.current.component(.hour, from: now)
                 VStack(alignment: .leading, spacing: 16) {
                     hero(now, hour)
+                    TomorrowPlanner(now: now)
                     if hour >= 6 && hour < 18 {
                         lastNight
                         agenda(now, tomorrow: false)
@@ -121,7 +122,7 @@ struct TonightTab: View {
     }
 
     private func confirmation(_ now: Date) -> String {
-        if model.remote?.boardOffline == true || model.reach == .offline { return "Offline · Check NOCTIS" }
+        if model.remote?.boardOffline == true || model.reach == .offline { return model.alarmsConfirmedAt.map { "Offline · Last confirmed " + Words.ago($0, now: now) } ?? "Offline · Check NOCTIS" }
         if let confirmed = model.alarmsConfirmedAt, model.remote?.bedside == true {
             return "Last confirmed " + Words.ago(confirmed, now: now)
         }
@@ -145,6 +146,8 @@ struct TonightTab: View {
         if let error = sleep.syncError { Notice(text: error, kind: .error) }
         if sleep.state == .tracking {
             PillButton(title: "Return to sleep mode") { actions.resume() }
+        } else if model.remote?.micMuted == true {
+            Footnote("Software mute is on. To track room levels, turn the microphone on under Settings → Device on NOCTIS.")
         } else if sleep.canStart {
             PillButton(title: "Start sleep on NOCTIS", icon: .glyph(.moon), busy: starting) {
                 starting = true
@@ -321,5 +324,128 @@ struct QuoteCard: View {
         .frame(minHeight: 136, alignment: .topLeading)         // grows with the text size instead of cutting the words off
         .background(Ink.card, in: RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+private struct TomorrowPlanner: View {
+    @Environment(AppModel.self) private var model
+    let now: Date
+    @State private var travel = ""
+    @State private var preparation = 45
+    @State private var goal: Int?
+    @State private var dismissedEvent: String?
+    @State private var inputEvent: String?
+    @State private var reviewing: BedtimePlan?
+    @State private var baseline: AlarmBaseline?
+    @State private var draftID = DeviceAlarm().id
+    @State private var saving = false
+    @State private var message = ""
+
+    private func localTime(_ date: Date, zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.timeZone = zone
+        formatter.dateFormat = "EEE HH:mm"
+        return formatter.string(from: date)
+    }
+
+    var body: some View {
+        if let zone = model.remote?.boardZone.flatMap(TimeZone.init(identifier:)), let events = model.events {
+            if let event = BedtimePlan.firstEvent(events, now: now, zone: zone) {
+                if dismissedEvent != event.id {
+                    Tile {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Plan for tomorrow").noctis(.headline)
+                            Text("\(event.title) · \(event.time)").noctis(.body)
+                            Footnote("Device time · \(zone.identifier)")
+                            if let plan = reviewing {
+                                Text("Travel \(plan.travel) min · Get ready \(plan.preparation) min · Sleep \(plan.goal / 60) h \(plan.goal % 60) min")
+                                times(plan)
+                                Footnote("Adds a one-time alarm. Your other alarms will still ring.")
+                                PillButton(title: "Save alarm on NOCTIS", busy: saving) {
+                                    Task { await save(plan) }
+                                }.disabled(saving || model.reach != .online || model.remote?.boardOffline == true)
+                                Button("Adjust") { reviewing = nil; message = "" }.disabled(saving)
+                            } else {
+                                HStack {
+                                    Text("Travel (min)")
+                                    Spacer()
+                                    TextField("Enter time", text: $travel)
+                                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                                        .accessibilityLabel("Travel in minutes")
+                                }
+                                Footnote("Enter 0 if you won’t travel.")
+                                Stepper("Get ready · \(preparation) min", value: $preparation, in: 0...240, step: 5)
+                                let minutes = goal ?? model.local.ritual.goal
+                                Stepper("Sleep · \(minutes / 60) h \(minutes % 60) min",
+                                        value: Binding(get: { minutes }, set: { goal = $0 }), in: 60...960, step: 15)
+                                if let plan = BedtimePlan(events: events, now: now, zone: zone,
+                                                          travel: Int(travel), preparation: preparation, goal: minutes) {
+                                    times(plan)
+                                    if model.remote?.datedAlarms != true {
+                                        Footnote("Saving by date needs an updated board and bridge. You can still use these times.")
+                                    } else if (model.alarms?.count ?? 0) >= DeviceAlarm.limit {
+                                        Footnote("All eight alarm slots are in use. Free one to add this plan.")
+                                    } else {
+                                        Button("Accept and review") {
+                                            baseline = model.alarmBaseline
+                                            reviewing = plan
+                                            message = ""
+                                        }.disabled(model.alarmBaseline == nil)
+                                    }
+                                } else if !travel.isEmpty {
+                                    Footnote("Check the travel time and wake time. Past or ambiguous wake times can’t be saved.")
+                                }
+                            }
+                            if !message.isEmpty { Text(message).noctis(.small, .secondary) }
+                            Button("Keep current") { dismissedEvent = event.id; reviewing = nil }.disabled(saving)
+                        }
+                    }
+                    .onAppear {
+                        if inputEvent != event.id { reset(); inputEvent = event.id }
+                    }
+                    .onChange(of: event.id) { _,id in reset(); inputEvent = id }
+                    .onChange(of: zone.identifier) { _,_ in reset() }
+                }
+            } else {
+                Footnote("No timed event tomorrow. Your alarms stay as they are.")
+            }
+        }
+    }
+
+    private func times(_ plan: BedtimePlan) -> some View {
+        VStack(alignment: .leading) {
+            Text("Bedtime · " + localTime(plan.bedtime, zone: plan.zone))
+            Text("Wake · " + localTime(plan.wake, zone: plan.zone))
+            if plan.bedtime < now { Footnote("The full sleep goal no longer fits tonight.") }
+        }.monospacedDigit()
+    }
+
+    private func reset() {
+        travel = ""
+        reviewing = nil
+        baseline = nil
+        message = ""
+        draftID = DeviceAlarm().id
+    }
+
+    private func save(_ plan: BedtimePlan) async {
+        guard !saving, let baseline, plan.wake > Date(), plan.zone.identifier == baseline.zone,
+              BedtimePlan.firstEvent(model.events ?? [], now: Date(), zone: plan.zone) == plan.event else {
+            message = "The event or time changed. Adjust your plan."
+            return
+        }
+        let alarm = plan.alarm(id: draftID)
+        guard !baseline.alarms.contains(where: {
+            $0.on && $0.next(after: Date()) == plan.wake
+        }) else { message = "An alarm is already set for this time."; return }
+        saving = true
+        defer { saving = false }
+        if await model.saveAlarms(baseline.alarms + [alarm], from: baseline, datedID: draftID) {
+            dismissedEvent = plan.event.id
+            reset()
+        } else {
+            message = model.alarmConflict ?? "Alarm unconfirmed. Refresh and review the plan."
+        }
     }
 }

@@ -15,6 +15,26 @@ final class BedsideTests: XCTestCase {
         XCTAssertNil(night.lightWake)
     }
 
+    @MainActor
+    func testDurableReportReplay() async throws {
+        let store = MemorySleepStore()
+        let start = Date(timeIntervalSince1970: 1800000000)
+        for day in 0...1 {
+            let at = start.addingTimeInterval(Double(day) * 86400)
+            let id = SleepSession.reportID(channel: "deviceA", start: at)
+            XCTAssertNotEqual(id, SleepSession.reportID(channel: "deviceB", start: at))
+            let reply: JSON = ["start": .number(at.timeIntervalSince1970), "data": "////"]
+            let report = try SleepSession.decodeNight(reply, id: id, start: at)
+            XCTAssertTrue(report.epochs.isEmpty)
+            XCTAssertEqual(report.inBed, 90)
+            for _ in 0...2 { try SleepBook(store: store).importBoardNight(report) }
+            var changed = report
+            changed.end = at
+            XCTAssertThrowsError(try SleepBook(store: store).importBoardNight(changed))
+        }
+        XCTAssertEqual(store.loadNights().map(\.start), [start.addingTimeInterval(86400), start])
+    }
+
     func testAlarmOptions() throws {
         var alarm = DeviceAlarm()
         alarm.tone = 2

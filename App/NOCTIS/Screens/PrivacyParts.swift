@@ -37,7 +37,7 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
                 Line(glyph: .calendar, title: "Calendar and email",
                      detail: "Only if you connect them. From Google Calendar or Apple Calendar on this iPhone, NOCTIS gets event titles and times. With Gmail it sends notes you have approved; it doesn’t read your inbox."),
                 Line(glyph: .moon, title: "Alarms and room sound levels",
-                     detail: "Alarms sync both ways. During a tracked night NOCTIS sends room sound levels and counts of short sounds, never audio."),
+                     detail: "Sleep reports contain sound levels and burst counts, not audio. Wake detection runs on the board. Voice sessions can send audio, including a wake clip, to xiaozhi.me."),
             ]
         case .receivers:
             return [
@@ -57,18 +57,18 @@ enum PrivacyPart: String, CaseIterable, Identifiable {
                 Line(glyph: .device, title: "Optional displays",
                      detail: "Widgets show the last known alarm. Live Activities show tracking time. If enabled, Apple Watch receives the next alarm, tracking status and latest sleep duration. Turn off Watch sharing in the NOCTIS tab to clear it on the next sync."),
                 Line(glyph: .device, title: "At NOCTIS’s service",
-                     detail: "Your settings, people and Google connection, until you turn off sharing or delete your account. Then they are deleted."),
+                     detail: "Turning off sharing requests removal of your settings, contacts and connections. An offline request may fail. Voice provider retention is unverified."),
                 Line(glyph: .moon, title: "On NOCTIS",
-                     detail: "The latest night’s readings, until the next night starts or NOCTIS restarts."),
+                     detail: "Updated boards keep up to four nights across restarts. Acknowledged slots can be reused. Recent conversation text may also remain on the device."),
             ]
         case .choices:
             return [
                 Line(glyph: .shield, title: "Turn off sharing",
-                     detail: "NOCTIS’s service deletes what you told it and your Google connection, and this phone is unlinked."),
+                     detail: "Unlinks this phone and requests service deletion. It does not mute the device or erase its local history."),
                 Line(glyph: .calendar, title: "Disconnect a calendar",
                      detail: "In Calendar, email and weather. Google access is removed at Google too; Apple Calendar events are dropped from NOCTIS."),
-                Line(glyph: .trash, title: "Delete everything",
-                     detail: "Profile > Delete account and data. Your account, this phone’s copy and the service’s copy are deleted."),
+                Line(glyph: .trash, title: "Account deletion",
+                     detail: "Profile > Delete account and data. The app requests service deletion before account and phone cleanup. Board storage and other providers are separate."),
                 Line(glyph: .mail, title: "Ask us",
                      detail: "To see, correct, move or delete what we hold: hello@offhours.tech. We answer within one month."),
             ]

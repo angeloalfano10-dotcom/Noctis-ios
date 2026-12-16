@@ -59,7 +59,7 @@ struct LinkPanel: View {
         VStack(alignment: .leading, spacing: 20) {
             if model.linked && !flow.celebrating {
                 PageHeading("Linked to \(model.boardName).", spec: headingSpec)
-                Text("This phone can change NOCTIS’s settings. You can unlink it any time in the NOCTIS tab.")
+                Text("Alarm access is verified separately. You can unlink in the NOCTIS tab.")
                     .noctis(.body, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -73,7 +73,15 @@ struct LinkPanel: View {
                     }
                 }
                 CodeInput(code: $flow.code, phase: phase, focus: focus) { _ in flow.submit(model) }
-                if let errorText { Notice(text: errorText, kind: .error) }
+                if let errorText {
+                    Notice(text: errorText, kind: .error)
+                    Button("Use a new code") {
+                        flow.code = ""
+                        flow.localError = nil
+                        focus.wrappedValue = true
+                    }
+                    Footnote("For a wrong or expired code, ask NOCTIS to link your phone again.")
+                }
                 LookAround()
             }
         }

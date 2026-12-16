@@ -562,6 +562,22 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(h.store.cleared)
     }
 
+    func testFailedRemoteDeletionKeepsAccountForRetry() async throws {
+        let h = try await Harness(linked: true)
+        h.noctis.online = false
+        await h.start()
+        let result = await h.model.deleteEverything()
+        guard case .failed = result else { return XCTFail("Unconfirmed removal was reported as done") }
+        XCTAssertTrue(h.model.linked)
+        XCTAssertFalse(h.store.cleared)
+        XCTAssertFalse(h.account.log.contains("delete"))
+        h.noctis.online = true
+        h.noctis.knowsForget = true
+        await h.model.refreshAndWait()
+        let retry = await h.model.deleteEverything()
+        XCTAssertEqual(retry, .done)
+    }
+
     func testWithdrawingWhileNoctisIsOutOfReachStillUnlinksAndSaysWhatIsLeft() async throws {
         let h = try await Harness(linked: true)
         h.noctis.settings = AiSettings(nickname: "Gelo", about: "Runs a company.")

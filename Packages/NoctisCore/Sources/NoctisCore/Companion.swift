@@ -12,6 +12,8 @@ public enum DevicePhase: Int, Sendable, Codable {
 }
 
 public struct Hardware: Sendable, Equatable {
+    public let clockSkew: Int?
+    public let signedUpdates: Bool?
     public let firmware: String
     public let build: String
     public let uptime, signal, style, progress, birthday, occasion, briefing: Int
@@ -20,6 +22,8 @@ public struct Hardware: Sendable, Equatable {
     public let noteAt: Date?
     init?(_ j: JSON) {
         guard let firmware = j["firmware"].string else { return nil }
+        clockSkew = j["clockSkew"].int
+        signedUpdates = j["signedUpdates"].bool
         self.firmware = firmware
         build = j["build"].stringValue
         uptime = j["uptime"].int ?? 0
@@ -49,7 +53,7 @@ public struct WakeProfile: Identifiable, Codable, Equatable, Sendable {
                                   WakeProfile("Exam",390,0,5,0,2,[])]
     public var valid: Bool {
         (0..<1440).contains(minutes) && DeviceAlarm.windows.contains(window) && DeviceAlarm.lights.contains(glow)
-        && DeviceAlarm.tones.indices.contains(tone) && (0...2).contains(briefing)
+        && DeviceAlarm.tones.indices.contains(tone) && (0...5).contains(briefing)
         && Set(days).count == days.count && days.allSatisfy { (1...7).contains($0) }
     }
     public var alarm: DeviceAlarm {

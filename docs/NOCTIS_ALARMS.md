@@ -57,3 +57,14 @@ If the phone never sends `wake` (it wasn't tracking, or no light moment came), N
 
 `Packages/NoctisCore/Tests/NoctisCoreTests/SleepSessionTests.swift` runs these against a stand-in NOCTIS that does exactly
 this (`FakeNoctis` in `Fakes.swift`), and checks that an old NOCTIS without `alarms` is told apart.
+
+
+## Local preview changes, 15 December 2026
+
+Pairing only creates a link. The Worker returns alarmOwner on app state. An owner-only inspect must reach the board before setup can confirm an alarm. The board Wi-Fi screen is the provisioning route. Phone and Worker never need the Wi-Fi password.
+
+Keep the original channel, revision, boardZone and stable IDs during editing. Read before retrying and compare the complete desired list. A matching read after a lost response needs no second write. When the board advertises datedAlarms, a new one-off can carry an integer targetDate in YYYYMMDD form. Existing rows preserve their dates. Only explicit Save commits the proposed plan.
+
+New report replies include reportDevice, a digest of the board route, and slices. The app combines the device key and UTC start, commits the report atomically, then sends receipt with start and slices. Four reports survive restart. A fifth start is refused until space is acknowledged. Legacy finish replies remain readable without receipt. New board builds require the matching Worker and phone for slot reuse.
+
+The owner may send control mute with value 1. Only a physical touch on the device UI can re-enable input. micMuted and tracking are snapshot values and must be displayed with confirmed. signedUpdates must be true before presenting install actions.

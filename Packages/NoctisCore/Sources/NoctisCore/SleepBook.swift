@@ -56,6 +56,19 @@ public final class SleepBook {
         try? store.saveNights(nights)
     }
 
+    /// A replay after a lost receipt must never evict a different report.
+    func importBoardNight(_ night: SleepNight) throws {
+        guard !showsSamples else { throw BridgeError.unreadable }
+        if let prior = nights.first(where: { $0.id == night.id }) {
+            guard prior == night else { throw BridgeError.unreadable }
+            return
+        }
+        let next = Array((nights + [night]).sorted { $0.start > $1.start }.prefix(Self.keep))
+        guard next.contains(night) else { throw BridgeError.unreadable }
+        try store.saveNights(next)
+        nights = next
+    }
+
     public func merge(_ imported: [SleepNight]) throws {
         guard !showsSamples else { throw BridgeError.unreadable }
         let existing = Set(nights.map(\.id))

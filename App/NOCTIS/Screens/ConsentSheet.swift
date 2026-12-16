@@ -9,7 +9,7 @@ enum Disclosure {
     /// Who holds NOCTIS's connection to Google: NOCTIS's own service on Cloudflare, talking to Google directly.
     static let googleService = "Google, through NOCTIS’s own online service"
     /// What turning sharing off does, said the same way wherever it is offered.
-    static let turnOffMessage = "NOCTIS’s service deletes your name, what you told it, the people you added and your Google connection. This phone is unlinked, and you’ll need a new code to link it again. If NOCTIS can’t be reached, it keeps them until you contact us."
+    static let turnOffMessage = "This unlinks your phone and requests deletion of your profile, contacts and Google connection. A failed request may leave service data. Device history and voice provider data are separate. Mute the microphone on NOCTIS itself."
 }
 
 /// What is shared, with whom, and how to stop it. Shown the first time the owner links NOCTIS, because linking is the

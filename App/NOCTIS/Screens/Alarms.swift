@@ -90,6 +90,7 @@ struct AlarmsSection: View {
                 Haptics.selection()
                 saveTask?.cancel()
                 let original = model.alarms
+                let baseline = model.alarmBaseline
                 saveTask = Task {
                     try? await Task.sleep(for: .milliseconds(600))
                     guard !Task.isCancelled else { return }
@@ -98,15 +99,15 @@ struct AlarmsSection: View {
                         model.say("Alarms changed on NOCTIS. Check the latest times.")
                         return
                     }
-                    await send(next)
+                    await send(next, from: baseline)
                 }
             })
     }
 
     @discardableResult
-    private func send(_ next: [DeviceAlarm]) async -> Bool {
+    private func send(_ next: [DeviceAlarm], from baseline: AlarmBaseline? = nil) async -> Bool {
         draft = next
-        let ok = await model.saveAlarms(next)
+        let ok = await model.saveAlarms(next, from: baseline)
         if draft == next { draft = nil }
         if ok { Haptics.success() } else { Haptics.warning() }
         return ok
@@ -161,7 +162,7 @@ struct AlarmSheet: View {
 
     let isNew: Bool
     /// Sends the change to NOCTIS. True when NOCTIS took it.
-    let commit: (Result) async -> Bool
+    let commit: (Result, AlarmBaseline?) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var alarm: DeviceAlarm
@@ -169,12 +170,14 @@ struct AlarmSheet: View {
     @State private var busy = false
     @Environment(AppModel.self) private var model
     @State private var failed: Result?
+    @State private var reviewed: AlarmBaseline?
+    @State private var comparison: AlarmBaseline?
     @State private var preview = SoundPreview()
     @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDelete = false
 
-    init(alarm: DeviceAlarm, isNew: Bool, commit: @escaping (Result) async -> Bool) {
+    init(alarm: DeviceAlarm, isNew: Bool, commit: @escaping (Result, AlarmBaseline?) async -> Bool) {
         self.isNew = isNew
         self.commit = commit
         _alarm = State(initialValue: alarm)
@@ -251,17 +254,30 @@ struct AlarmSheet: View {
         } bar: {
             SheetBar {
                 if let failed {
-                    Notice(text: "NOCTIS didn’t confirm. Check the connection and return the device to its face.", kind: .error)
-                    Button("Refresh and retry") {
+                    Notice(text: model.alarmConflict ?? "NOCTIS didn’t confirm. Check the connection and return the device to its face.", kind: .error)
+                    if let comparison {
+                        let current = comparison.alarms.first { $0.id == alarm.id }
+                        Text("Device · \(comparison.zone) · revision \(comparison.revision)").noctis(.small, .secondary)
+                        if let current {
+                            Text("Saved: \(Self.time(current)), \(current.daysText), \(current.on ? "on" : "off")")
+                        } else { Text("No matching alarm on the device.") }
+                        if current != nil || isNew {
+                            Button("Keep draft and use this revision") {
+                                reviewed = comparison
+                                self.comparison = nil
+                                self.failed = nil
+                            }.disabled(busy)
+                        }
+                    }
+                    Button("Refresh and compare") {
                         Task {
                             busy = true
-                            await model.refreshAndWait()
-                            switch failed {
-                            case .save: await run(.save(alarm))
-                            case .delete: await run(failed)
-                            }
+                            comparison = nil
+                            if await model.inspect() { comparison = model.alarmBaseline }
+                            busy = false
                         }
                     }.disabled(busy)
+                    if case .delete = failed { Footnote("Confirm Delete again after reviewing the device.") }
                 }
                 if alarm.window > 0 {
                     let earliest = time.addingTimeInterval(-60 * Double(alarm.window))
@@ -290,7 +306,8 @@ struct AlarmSheet: View {
 
     private func run(_ result: Result) async {
         busy = true
-        let ok = await commit(result)
+        comparison = nil
+        let ok = await commit(result, reviewed)
         busy = false
         failed = ok ? nil : result
         if ok { dismiss() }
@@ -326,15 +343,21 @@ private struct DayPicker: View {
 struct AlarmEditor: View {
     @Environment(AppModel.self) private var model
     let item: AlarmsSection.Editing
+    @State private var baseline: AlarmBaseline?
 
     var body: some View {
-        AlarmSheet(alarm: item.alarm, isNew: item.isNew) { result in
-            guard var list = model.alarms else { return false }
+        AlarmSheet(alarm: item.alarm, isNew: item.isNew) { result, reviewed in
+            let source = reviewed ?? baseline
+            guard var list = source?.alarms ?? model.alarms else { return false }
+            if let reviewed, let baseline, reviewed.channel != baseline.channel {
+                model.say("Device changed. Reopen this alarm.")
+                return false
+            }
             let current = list.first { $0.id == item.id }
             switch result {
             case .save(let alarm):
-                if current?.json == alarm.json { return true }
-                guard current == (item.isNew ? nil : item.alarm) else {
+
+                guard current == (item.isNew ? nil : item.alarm) || (reviewed != nil && current != nil) else {
                     model.say("Alarm changed on NOCTIS. Reopen it to see the new time.")
                     return false
                 }
@@ -343,13 +366,14 @@ struct AlarmEditor: View {
                 list.sort { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
             case .delete(let id):
                 if current == nil { return true }
-                guard current == item.alarm else { return false }
+                guard current == item.alarm || reviewed != nil else { return false }
                 list.removeAll { $0.id == id }
             }
-            let ok = await model.saveAlarms(list)
+            let ok = await model.saveAlarms(list, from: source)
             if ok { Haptics.success() } else { Haptics.warning() }
             return ok
         }
+        .onAppear { if baseline == nil { baseline = model.alarmBaseline } }
     }
 }
 
