@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XCTest
 @testable import NOCTIS
+import NoctisCore
 
 /// Checks on the look of the app that need the real fonts and files: run on the simulator.
 final class DesignTests: XCTestCase {
@@ -95,7 +96,7 @@ final class DesignTests: XCTestCase {
 
     func testSoundOnlyNightReportNeverClaimsSleepStages() {
         let start = Date(timeIntervalSince1970: 1_760_000_000)
-        let night = SleepNightFixtures.partial(start: start)
+        let night = SleepNightFixtures.partial(start: start).night
         let summary = NightReport.breakdown(night).lowercased()
         XCTAssertFalse(summary.contains("deep"))
         XCTAssertFalse(summary.contains("rem"))
