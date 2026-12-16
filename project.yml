@@ -19,6 +19,8 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     TARGETED_DEVICE_FAMILY: "1"
+    # YES makes the app open straight into the sample-data preview (a demo build for showing it). The Phone file workflow sets it.
+    NOCTIS_OPEN_IN_PREVIEW: "NO"
 
 packages:
   NoctisCore:
@@ -73,6 +75,7 @@ targets:
         # Asked only when the owner taps Connect on Apple Health. Read only: never writes to Health or uploads records.
         NSHealthShareUsageDescription: "NOCTIS can optionally read sleep analysis from Apple Health to compare alongside your room-sound estimate. It never writes to Health."
         NoctisSignInWithApple: $(SIGN_IN_WITH_APPLE)
+        NoctisOpenInPreview: $(NOCTIS_OPEN_IN_PREVIEW)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.offhours.noctis

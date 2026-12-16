@@ -39,6 +39,12 @@ struct NoctisApp: App {
             appleSignInEnabled: appleEnabled)
         _model = State(initialValue: real)
         _sleep = State(initialValue: SleepSession(book: SleepBook(store: FileSleepStore()), noctis: real))
+        // A demo build opens straight into the sample-data preview. The real app waits underneath, untouched.
+        if (Bundle.main.object(forInfoDictionaryKey: "NoctisOpenInPreview") as? String) == "YES" {
+            let preview = PreviewMode.makeModel()
+            _sample = State(initialValue: preview)
+            _sampleSleep = State(initialValue: PreviewMode.makeSleep(model: preview))
+        }
         ShortcutRuntime.performStartSleep = { [weak real] in
             guard let real else { return .failure(.notLinked) }
             await real.refreshAndWait(force: true)

@@ -5,6 +5,11 @@ name: Phone file
 # the run and download "NOCTIS-ipa" at the bottom. It takes about ten minutes on a Mac in the cloud.
 on:
   workflow_dispatch:
+    inputs:
+      demo:
+        description: "Demo build: opens straight into the sample-data preview"
+        type: boolean
+        default: false
 
 jobs:
   ipa:
@@ -45,6 +50,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/NOCTIS.xcarchive -clonedSourcePackagesDirPath SourcePackages \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SIGN_IN_WITH_APPLE=NO \
+            NOCTIS_OPEN_IN_PREVIEW=${{ inputs.demo && 'YES' || 'NO' }} \
             -quiet
 
       - name: Look inside what was built
@@ -52,7 +58,7 @@ jobs:
         run: |
           APP=build/NOCTIS.xcarchive/Products/Applications/NOCTIS.app
           echo "== Info.plist =="
-          plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|\"CFBundleVersion|MinimumOSVersion|NoctisSignInWithApple|ITSAppUses|UIRequiredDeviceCapabilities|UsageDescription|CFBundleURLSchemes|UILaunchScreen" || true
+          plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|\"CFBundleVersion|MinimumOSVersion|NoctisSignInWithApple|NoctisOpenInPreview|ITSAppUses|UIRequiredDeviceCapabilities|UsageDescription|CFBundleURLSchemes|UILaunchScreen" || true
           echo "== What is inside =="
           ls "$APP" | head -60
           echo "== Privacy manifests =="
