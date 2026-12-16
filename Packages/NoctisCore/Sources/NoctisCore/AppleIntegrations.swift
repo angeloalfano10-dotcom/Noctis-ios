@@ -160,6 +160,7 @@ public enum ShortcutFailure: Error, Equatable, Sendable {
 }
 
 public enum ShortcutActionRunner {
+    @MainActor
     public static func startSleep(
         linked: Bool,
         sharingAllowed: Bool,
