@@ -101,7 +101,7 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(summary.contains("deep"))
         XCTAssertFalse(summary.contains("rem"))
         XCTAssertFalse(summary.contains("dream"))
-        XCTAssertTrue(summary.contains("observed quiet"))
+        XCTAssertTrue(summary.contains("with readings"))
         XCTAssertTrue(summary.contains("missing"))
     }
 
