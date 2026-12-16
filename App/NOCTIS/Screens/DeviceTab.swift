@@ -21,7 +21,7 @@ struct DeviceTab: View {
     private var isLinking: Bool { !model.linked || flow.celebrating }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             QuietScreen(title: model.linked ? "NOCTIS" : "Link NOCTIS") {
                 hero
                 if isLinking {
@@ -35,14 +35,8 @@ struct DeviceTab: View {
                 } else {
                     linkedContent
                 }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            // Inside the tab's navigation stack, and on screen whether or not NOCTIS is linked.
-            .navigationDestination(for: MainTab.self) { page in
-                switch page {
-                case .assistant: AssistantTab(pushed: true)
-                default: ConnectionsTab(pushed: true)
-                }
+            } footer: {
+                EmptyView()
             }
         }
         .sheet(isPresented: $showSharing) { ShareConsentSheet(mode: .review) }
@@ -88,11 +82,11 @@ struct DeviceTab: View {
         .padding(.top, model.reach == .offline || model.hasPendingChanges ? 16 : 0)
 
         VStack(spacing: 0) {
-            NavigationLink(value: MainTab.assistant) {
+            Button { path = [.assistant] } label: {
                 QuietRow(title: "Voice", value: personalityLine)
             }
             .buttonStyle(RowPressStyle())
-            NavigationLink(value: MainTab.connections) {
+            Button { path = [.connections] } label: {
                 QuietRow(title: "Calendar", value: calendarLine)
             }
             .buttonStyle(RowPressStyle())
@@ -180,11 +174,11 @@ struct DeviceTab: View {
     /// While linking: the two pages, so the owner can set NOCTIS up before the code arrives.
     private var yours: some View {
         VStack(spacing: 0) {
-            NavigationLink(value: MainTab.assistant) {
+            Button { path = [.assistant] } label: {
                 QuietRow(title: "Voice", value: personalityLine)
             }
             .buttonStyle(RowPressStyle())
-            NavigationLink(value: MainTab.connections) {
+            Button { path = [.connections] } label: {
                 QuietRow(title: "Calendar", value: calendarLine)
             }
             .buttonStyle(RowPressStyle())

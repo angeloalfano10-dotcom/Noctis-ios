@@ -9,6 +9,8 @@ struct SleepTab: View {
     @Environment(\.noctisActions) private var actions
     /// Which of the seven days is open, 0 (six days ago) to 6 (today). Nothing picked yet: the latest night.
     @State private var picked: Int?
+    /// The night open in its own page, over the tab.
+    @State private var openNight: UUID?
 
     var body: some View {
         let now = adjustNow(Date())
@@ -16,7 +18,7 @@ struct SleepTab: View {
         let week = sleep.book.week(endingOn: now)
         let day = picked ?? (week.lastIndex(where: { $0.night != nil }) ?? 6)
 
-        NavigationStack {
+        Group {
             QuietScreen(title: "Sleep") {
                 if let last = sleep.book.latest {
                     Spacer(minLength: 12).frame(maxHeight: 40)
@@ -37,11 +39,19 @@ struct SleepTab: View {
                     Spacer(minLength: 24)
                     more(review: review, latest: nil, now: now)
                 }
+            } footer: {
+                EmptyView()
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: UUID.self) { id in
-                if let night = sleep.book.nights.first(where: { $0.id == id }) {
-                    NightPage(night: night)
+            .sheet(isPresented: Binding(get: { openNight != nil }, set: { if !$0 { openNight = nil } })) {
+                NavigationStack {
+                    if let id = openNight, let night = sleep.book.nights.first(where: { $0.id == id }) {
+                        NightPage(night: night)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Close") { openNight = nil }
+                                }
+                            }
+                    }
                 }
             }
         }
@@ -57,7 +67,7 @@ struct SleepTab: View {
                 QuietNightSummary(night: night, label: night.id == latest.id ? "Last night" : night.title(now: now))
                     .id(night.id)
                     .transition(.opacity)
-                NavigationLink(value: night.id) {
+                Button { openNight = night.id } label: {
                     QuietRow(title: "Full report")
                 }
                 .buttonStyle(RowPressStyle())
@@ -110,7 +120,7 @@ struct SleepTab: View {
                 VStack(spacing: 0) {
                     ForEach(Array(sleep.book.nights.dropFirst().prefix(30).enumerated()), id: \.element.id) { index, night in
                         if index > 0 { Hairline().padding(.leading, Metric.rowPadding) }
-                        NavigationLink(value: night.id) {
+                        Button { openNight = night.id } label: {
                             NightRow(night: night, title: night.title(now: now))
                         }
                         .buttonStyle(RowPressStyle())

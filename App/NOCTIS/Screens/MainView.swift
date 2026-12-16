@@ -73,6 +73,21 @@ struct MainView: View {
             }
         }
         .animation(Pace.page, value: tab)
+        .sheet(isPresented: Binding(get: { !noctisPath.isEmpty }, set: { if !$0 { noctisPath = [] } })) {
+            NavigationStack {
+                Group {
+                    switch noctisPath.last {
+                    case .assistant: AssistantTab(pushed: true)
+                    default: ConnectionsTab(pushed: true)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Close") { noctisPath = [] }
+                    }
+                }
+            }
+        }
         .background(Ink.page.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { QuietTabBar(tab: $tab) }
         .tint(Ink.accent)
