@@ -13,6 +13,7 @@ struct MainView: View {
     private enum Sheet: Identifiable {
         case profile, people, place, consent
         case alarmEditor(DeviceAlarm, isNew: Bool, conflictMessage: String?)
+        case wake(DeviceAlarm, isNew: Bool)
 
         var id: String {
             switch self {
@@ -21,6 +22,7 @@ struct MainView: View {
             case .place: return "place"
             case .consent: return "consent"
             case .alarmEditor(let alarm, _, _): return "alarm-\(alarm.id)"
+            case .wake(let alarm, _): return "wake-\(alarm.id)"
             }
         }
     }
@@ -59,26 +61,31 @@ struct MainView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        // The three pages sit on top of each other and cross-fade, so each keeps its place while you are on another.
+        ZStack {
             TonightTab()
-                .tabItem { Label("Tonight", systemImage: "moon.stars") }
-                .tag(MainTab.tonight)
+                .modifier(QuietLayer(on: tab == .tonight))
             SleepTab()
-                .tabItem { Label("Sleep", systemImage: "bed.double") }
-                .tag(MainTab.sleep)
+                .modifier(QuietLayer(on: tab == .sleep))
             DeviceTab(path: $noctisPath)
-                .tabItem { Label { Text("NOCTIS") } icon: { Image(uiImage: GlyphImage.template(.device)) } }
-                .tag(MainTab.device)
+                .modifier(QuietLayer(on: tab == .device))
         }
+        .background(Ink.page.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) { QuietTabBar(tab: $tab) }
         .tint(Ink.accent)
         .environment(\.noctisActions, actions)
-        .onChange(of: tab) { _, _ in Haptics.selection() }
         .sheet(item: $sheet) { which in
             switch which {
             case .profile: ProfileSheet()
             case .people: PeopleSheet(initial: model.local.contacts)
             case .place: PlaceSheet()
             case .consent: ShareConsentSheet(mode: .ask)
+            case .wake(let alarm, let isNew):
+                WakeSheet(
+                    alarm: alarm,
+                    isNew: isNew,
+                    commit: { result in await AlarmCoordinator.commit(result, on: model) },
+                    allOptions: { sheet = .alarmEditor(alarm, isNew: isNew, conflictMessage: nil) })
             case .alarmEditor(let alarm, let isNew, let conflictMessage):
                 AlarmSheet(
                     alarm: alarm,
@@ -110,12 +117,13 @@ struct MainView: View {
             return
         }
         if let alarm {
-            sheet = .alarmEditor(alarm, isNew: false, conflictMessage: nil)
+            sheet = .wake(alarm, isNew: false)
         } else {
             var fresh = DeviceAlarm()
             fresh.tone = 0
             fresh.sunrise = 10
-            sheet = .alarmEditor(fresh, isNew: true, conflictMessage: nil)
+            fresh.minute = 15
+            sheet = .wake(fresh, isNew: true)
         }
     }
 
@@ -123,5 +131,19 @@ struct MainView: View {
         let target = next.tab
         if target != tab { withAnimation(Pace.page) { tab = target } }
         if target == .device { noctisPath = next == target ? [] : [next] }
+    }
+}
+
+/// One of the three pages: in view, or faded out and out of reach of touch and VoiceOver.
+private struct QuietLayer: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(on ? 1 : 0)
+            .offset(y: on ? 0 : 8)
+            .allowsHitTesting(on)
+            .accessibilityHidden(!on)
+            .animation(Pace.page, value: on)
     }
 }

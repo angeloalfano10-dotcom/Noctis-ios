@@ -35,12 +35,12 @@ final class DesignTests: XCTestCase {
             for increased in [false, true] {
                 let traits = Self.traits(dark: dark, increased: increased)
                 let mode = (dark ? "Dark" : "Light") + (increased ? ", Increase Contrast" : "")
-                let page = UIColor.systemGroupedBackground.resolvedColor(with: traits)
-                let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: traits)
+                let page = InkUI.page.resolvedColor(with: traits)
+                let card = InkUI.card.resolvedColor(with: traits)
                 let accent = InkUI.accent.resolvedColor(with: traits)
                 let pairs: [(String, UIColor, UIColor, Double)] = [
-                    ("primary on page", .label, page, 12),
-                    ("primary on card", .label, card, 12),
+                    ("primary on page", InkUI.primary, page, 12),
+                    ("primary on card", InkUI.primary, card, 12),
                     ("secondary on page", InkUI.secondary, page, 4.5),
                     ("secondary on card", InkUI.secondary, card, 4.5),
                     ("hints on card", InkUI.tertiary, card, 3.0),
@@ -48,7 +48,7 @@ final class DesignTests: XCTestCase {
                     ("accent on card", accent, card, 4.5),
                     ("error on page", InkUI.red, page, 4.5),
                     ("error on card", InkUI.red, card, 4.5),
-                    ("the words on the main button", InkUI.onAccent.resolvedColor(with: traits), accent, 4.5),
+                    ("the words on the main button", InkUI.onButton.resolvedColor(with: traits), InkUI.button.resolvedColor(with: traits), 4.5),
                 ]
                 for (name, foreground, background, needed) in pairs {
                     let ratio = Self.contrast(foreground.resolvedColor(with: traits), background)

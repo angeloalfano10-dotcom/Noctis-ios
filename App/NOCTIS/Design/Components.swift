@@ -52,7 +52,7 @@ struct PillButton: View {
 
     private var role: InkRole {
         switch kind {
-        case .primary: return .onAccent
+        case .primary: return .onButton
         case .secondary: return .primary
         case .quiet: return .accent
         case .destructive: return .error
@@ -88,7 +88,7 @@ struct PillButton: View {
     @ViewBuilder private var backdrop: some View {
         switch kind {
         case .primary:
-            Capsule().fill(Ink.accent)
+            Capsule().fill(Ink.button)
         case .secondary:
             Capsule().fill(Ink.fill)
         case .quiet:
@@ -130,17 +130,17 @@ struct SmallPill: View {
                 // One line at every ordinary text size, never broken across lines. At the accessibility sizes the words can
                 // be wider than the screen, so there they wrap.
                 Text(title)
-                    .noctis(.eyebrow, prominent ? .onAccent : tone)
+                    .noctis(.eyebrow, prominent ? .onButton : tone)
                     .multilineTextAlignment(.center)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
                     .opacity(busy ? 0 : 1)
-                if busy { EyesLoader(width: 34, color: prominent ? Ink.onAccent : Ink.secondary) }
+                if busy { EyesLoader(width: 34, color: prominent ? Ink.onButton : Ink.secondary) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
             .frame(minHeight: 34)
-            .background(Capsule().fill(prominent ? Ink.accent : Ink.fill))
+            .background(Capsule().fill(prominent ? Ink.button : Ink.fill))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }

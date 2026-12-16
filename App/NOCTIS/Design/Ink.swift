@@ -32,15 +32,34 @@ enum InkUI {
 
     /// The grey of second lines and small print. The system's own secondary label is only 3.4 to 1 on a white card in Light, which
     /// is too faint for words people have to read; this is 5.7 to 1, and stronger again with Increase Contrast on.
-    static let secondary = dynamic(light: 0x66666C, dark: 0x9D9DA5, lightContrast: 0x48484E, darkContrast: 0xC4C4CC)
+    static let secondary = dynamic(light: 0x6A655C, dark: 0xA29B90, lightContrast: 0x48443D, darkContrast: 0xCFC8BC)
     /// For what is only a hint: the arrow at the end of a row, the words in an empty field.
-    static let tertiary = dynamic(light: 0x7C7C84, dark: 0x7F7F87, lightContrast: 0x626268, darkContrast: 0xA6A6AE)
+    static let tertiary = dynamic(light: 0x7A7468, dark: 0x8F897E, lightContrast: 0x5F5A50, darkContrast: 0xB4AEA2)
 
     /// The one colour that says "this does something": amber in the dark, a deeper amber on a light page. Each is at least
     /// 4.5 to 1 against its card, so it can carry words as well as fills.
-    static let accent = dynamic(light: 0xB34A00, dark: 0xFFB36B, lightContrast: 0x8F3A00, darkContrast: 0xFFC58F)
+    static let accent = dynamic(light: 0xA8480A, dark: 0xFFB36B, lightContrast: 0x8F3A00, darkContrast: 0xFFC58F)
     /// Text and icons on an accent fill.
     static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x1B1005)
+
+    // MARK: Quiet: the warm paper and ink the whole app is set on
+
+    /// The page: warm paper by day, a warm near-black by night.
+    static let page = dynamic(light: 0xF7F4EE, dark: 0x0F0E10)
+    /// A card, a sheet: one step lighter than the page.
+    static let card = dynamic(light: 0xFCFAF6, dark: 0x1A1819)
+    /// A soft chip or the track of a bar.
+    static let fill = dynamic(light: 0xE9E4D9, dark: 0x2A2725)
+    /// Text: ink on paper, paper on night.
+    static let primary = dynamic(light: 0x151311, dark: 0xEDE6D8, lightContrast: 0x000000, darkContrast: 0xFFFFFF)
+    /// The main button: an ink pill with warm paper writing, reversed at night.
+    static let button = dynamic(light: 0x151311, dark: 0xE9E1D2)
+    static let onButton = dynamic(light: 0xE9E1D2, dark: 0x151311)
+    /// The thin line between rows.
+    static let separator = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(red: 0x15 / 255, green: 0x13 / 255, blue: 0x11 / 255, alpha: 0.12)
+    }
+
     /// Errors and the ways to delete: the system's red is under 4.5 to 1 as text on white, so this is a touch deeper in Light.
     static let red = dynamic(light: 0xC4261D, dark: 0xFF7A6E, lightContrast: 0x9E1B14, darkContrast: 0xFF9A90)
 }
@@ -52,16 +71,19 @@ enum Ink {
     // MARK: The page and what sits on it
 
     /// The page behind everything, the grouped background Settings and Health use.
-    static let page = Color(uiColor: .systemGroupedBackground)
+    static let page = Color(uiColor: InkUI.page)
     /// A group of rows or a card, one step above the page.
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let card = Color(uiColor: InkUI.card)
     /// A soft chip, a segment, the background of a quiet button.
-    static let fill = Color(uiColor: .tertiarySystemFill)
-    static let separator = Color(uiColor: .separator)
+    static let fill = Color(uiColor: InkUI.fill)
+    static let separator = Color(uiColor: InkUI.separator)
+    /// The main button's fill and the words on it.
+    static let button = Color(uiColor: InkUI.button)
+    static let onButton = Color(uiColor: InkUI.onButton)
 
     // MARK: Text
 
-    static let primary = Color(uiColor: .label)
+    static let primary = Color(uiColor: InkUI.primary)
     static let secondary = Color(uiColor: InkUI.secondary)
     static let tertiary = Color(uiColor: InkUI.tertiary)
 
@@ -90,7 +112,7 @@ enum Ink {
 
 /// Which colour a piece of text is set in.
 enum InkRole {
-    case primary, secondary, tertiary, accent, error, onAccent
+    case primary, secondary, tertiary, accent, error, onAccent, onButton
     /// On the night: white, and white a little dimmer.
     case night, nightSecondary
     case custom(Color)
@@ -103,6 +125,7 @@ enum InkRole {
         case .accent: return Ink.accent
         case .error: return Ink.red
         case .onAccent: return Ink.onAccent
+        case .onButton: return Ink.onButton
         case .night: return .white
         case .nightSecondary: return Color.white.opacity(0.72)
         case .custom(let c): return c

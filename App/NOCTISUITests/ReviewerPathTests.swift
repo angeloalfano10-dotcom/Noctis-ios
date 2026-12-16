@@ -30,11 +30,11 @@ final class ReviewerPathTests: XCTestCase {
         lookAround.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["Preview, sample data"].waitForExistence(timeout: 10), "The preview doesn't say it is a preview")
-        XCTAssertTrue(app.tabBars.buttons["Tonight"].exists)
+        XCTAssertTrue(app.buttons["tab.tonight"].exists)
         keep("reviewer-1-tonight")
 
         for tab in ["Sleep", "NOCTIS"] {
-            app.tabBars.buttons[tab].tap()
+            app.buttons["tab." + (tab == "Sleep" ? "sleep" : "device")].tap()
             Thread.sleep(forTimeInterval: 1.0)
             keep("reviewer-2-\(tab)")
         }
@@ -65,7 +65,7 @@ final class ReviewerPathTests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-NOCTIS_DEMO", "device", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
             app.launch()
-            let status = app.staticTexts["Now"].firstMatch
+            let status = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Voice")).firstMatch
             XCTAssertTrue(status.waitForExistence(timeout: 15), "The NOCTIS tab didn't open")
             Thread.sleep(forTimeInterval: 2.0)
             let before = status.frame.minY
@@ -128,7 +128,7 @@ final class ReviewerPathTests: XCTestCase {
         let close = app.buttons["Close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         close.tap()
-        app.tabBars.buttons["NOCTIS"].tap()
+        app.buttons["tab.device"].tap()
 
         let code = app.textFields["Code from NOCTIS"]
         XCTAssertTrue(code.waitForExistence(timeout: 15), "After turning sharing off the phone is unlinked and asks for a code")
