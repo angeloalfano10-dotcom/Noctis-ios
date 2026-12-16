@@ -73,7 +73,7 @@ jobs:
             -project NOCTIS.xcodeproj -scheme NOCTIS -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/NOCTIS.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" TARGETED_DEVICE_FAMILY=1 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             -quiet
@@ -97,6 +97,8 @@ jobs:
           </dict>
           </plist>
           PLIST
+          echo "Device family in the archive:"
+          /usr/libexec/PlistBuddy -c "Print :UIDeviceFamily" build/NOCTIS.xcarchive/Products/Applications/NOCTIS.app/Info.plist || true
           xcodebuild -exportArchive \
             -archivePath build/NOCTIS.xcarchive \
             -exportOptionsPlist build/ExportOptions.plist \
