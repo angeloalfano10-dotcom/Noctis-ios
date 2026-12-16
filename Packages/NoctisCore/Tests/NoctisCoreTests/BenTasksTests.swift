@@ -9,7 +9,7 @@ final class BenTasksTests: XCTestCase {
         return c
     }
 
-    private func date(_ year: Int = 2026, _ month: Int = 12, _ day: Int, _ hour: Int, _ minute: Int = 0, calendar: Calendar? = nil) -> Date {
+    private func date(_ day: Int, _ hour: Int, _ minute: Int = 0, year: Int = 2026, month: Int = 12, calendar: Calendar? = nil) -> Date {
         (calendar ?? utc).date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
     }
 
