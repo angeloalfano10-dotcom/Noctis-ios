@@ -1,10 +1,10 @@
 import SwiftUI
 import NoctisCore
 
-/// NOCTIS itself: tap it and its eyes hop. Below it, in one order: Now, Alarms, Calendar and email, Voice, Privacy, About,
-/// Software (when this NOCTIS can update over the internet), and Unlink at the very end.
+/// NOCTIS itself: tap it and its eyes hop. Now, Alarms and Software lead the controls; Unlink comes last.
 struct DeviceTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     /// The pages opened inside this tab: how it talks, and calendar and email.
     @Binding var path: [MainTab]
 
@@ -78,7 +78,7 @@ struct DeviceTab: View {
 
     // MARK: Linked
 
-    /// One order, one purpose per section: Now, Alarms, Calendar and email, Voice, Privacy, About, and Unlink at the end.
+    /// Important owner controls are near the top, below the clock’s status.
     @ViewBuilder private var linkedContent: some View {
         LabeledSection("Now", detail: "How NOCTIS is right now.") {
             VStack(spacing: 12) {
@@ -100,6 +100,7 @@ struct DeviceTab: View {
         }
 
         AlarmsSection()
+        software
 
         LabeledSection("Calendar and email", detail: "What’s first tomorrow, and notes NOCTIS sends for you.") {
             Tile(padding: 0) {
@@ -164,8 +165,6 @@ struct DeviceTab: View {
             }
         }
 
-        software
-
         LabeledSection("Unlink", detail: "This phone stops changing NOCTIS. NOCTIS keeps working.") {
             PillButton(title: "Unlink NOCTIS", kind: .destructive, busy: model.isUnlinking) { confirmUnlink = true }
         }
@@ -176,54 +175,96 @@ struct DeviceTab: View {
 
     // MARK: Software
 
-    /// NOCTIS's own software: the version, an update when there is one, and a switch for updating by itself.
     @ViewBuilder private var software: some View {
-        if let fw = model.firmware {
-            LabeledSection("Software", detail: "NOCTIS updates itself when it’s quiet: never near an alarm, never while it listens to your night.") {
-                VStack(spacing: 12) {
+        LabeledSection("Software", detail: "NOCTIS downloads updates over Wi-Fi. You don’t need to keep this app open.") {
+            VStack(spacing: 12) {
+                if let fw = model.firmware {
                     Tile(padding: 0) {
                         VStack(spacing: 0) {
-                            RowItem(glyph: .refresh, title: "Version \(fw.version)", detail: softwareLine(fw))
-                            divider
-                            HStack(spacing: 14) {
-                                Text("Update by itself").noctis(.label)
-                                Spacer(minLength: 8)
-                                Toggle("Update by itself", isOn: Binding(get: { fw.automatic },
-                                                                         set: { on in Task { await model.setAutomaticUpdates(on) } }))
-                                    .labelsHidden()
+                            RowItem(glyph: .refresh,
+                                    title: fw.phase == .trial ? "Checking new software" : "Version \(fw.version)",
+                                    detail: fw.statusText)
+                                .accessibilityIdentifier("softwareStatus")
+                            if fw.phase == .installing, let progress = fw.percent {
+                                ProgressView(value: Double(progress), total: 100)
                                     .tint(Ink.accent)
-                                    .disabled(model.isUpdating)
+                                    .padding(.horizontal, Metric.rowPadding)
+                                    .padding(.bottom, 12)
+                                    .accessibilityLabel("Software install progress")
+                                    .accessibilityValue("\(progress) percent")
                             }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, Metric.rowPadding)
+                            if !fw.needsCable && fw.phase != .unknown {
+                                divider
+                                Toggle("Automatic updates", isOn: Binding(get: { fw.automatic },
+                                                                          set: { on in Task { await model.setAutomaticUpdates(on) } }))
+                                    .tint(Ink.accent)
+                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, Metric.rowPadding)
+                                    .disabled(!model.canReachFirmware || model.isUpdating || fw.working)
+                                    .accessibilityIdentifier("automaticSoftwareUpdates")
+                            }
                         }
                     }
-                    if let latest = fw.latest, fw.updateReady {
-                        Notice(text: fw.notes.isEmpty ? "Version \(latest) is ready." : "Version \(latest) is ready. \(fw.notes)")
-                        if let why = fw.blockedBecause { Notice(text: "Not now: \(why).") }
-                        PillButton(title: "Install \(latest)", busy: model.isUpdating) { Task { await model.installUpdate() } }
-                            .disabled(fw.blockedBecause != nil || model.isUpdating)
+
+                    if !model.canReachFirmware {
+                        Notice(text: "Showing the last reported status. Refresh when NOCTIS is reachable.")
+                    } else if fw.working || fw.phase == .queued {
+                        Notice(text: "You can close the app. Keep NOCTIS plugged in.")
                     }
-                    if let note = model.updateNote ?? fw.last { Notice(text: note) }
-                    SmallPill(title: "Check for updates", busy: model.isUpdating && !fw.updateReady) { Task { await model.checkForUpdate() } }
-                        .frame(maxWidth: .infinity)
-                        .disabled(model.isUpdating || fw.working)
+
+                    if let latest = fw.latest, fw.updateReady {
+                        if !fw.notes.isEmpty { Notice(text: fw.notes) }
+                        if let why = fw.blockedBecause {
+                            Notice(text: fw.canQueue ? "The clock will wait: \(why)" : "Not now: \(why)")
+                        }
+                        PillButton(title: fw.canQueue ? "Update when safe" : "Install \(latest)", busy: model.isUpdating) {
+                            Task { await model.installUpdate(version: latest) }
+                        }
+                        .disabled(!model.canReachFirmware || model.isUpdating || !fw.canInstall)
+                        .accessibilityIdentifier("installSoftwareUpdate")
+                        .accessibilityHint("Requests version \(latest). NOCTIS checks for a safe time.")
+                    }
+
+                    if let target = fw.cancellableVersion {
+                        SmallPill(title: "Cancel queued update", busy: model.isUpdating) {
+                            Task { await model.cancelUpdate(version: target) }
+                        }
+                        .disabled(!model.canReachFirmware || model.isUpdating)
+                        .accessibilityIdentifier("cancelSoftwareUpdate")
+                    }
+
+                    if let note = model.updateNote { Notice(text: note) }
+
+                    if !fw.following && !fw.needsCable && fw.phase != .unknown && model.canReachFirmware {
+                        SmallPill(title: "Check for updates", busy: model.isUpdating) {
+                            Task { await model.checkForUpdate() }
+                        }
+                        .disabled(model.isUpdating)
+                        .accessibilityIdentifier("checkSoftwareUpdate")
+                    } else {
+                        softwareRefresh
+                    }
+                } else {
+                    Notice(text: model.reach == .online && model.remote?.boardOffline != true
+                           ? Say.updatesNotYet : "Connect NOCTIS to Wi-Fi to see its software.")
+                    if let note = model.updateNote { Notice(text: note) }
+                    softwareRefresh
                 }
+            }
+            .task(id: [model.firmware?.phase.rawValue ?? "", scenePhase == .active ? "active" : "inactive"]) {
+                guard scenePhase == .active, model.firmware?.following == true else { return }
+                await model.refreshSoftwareStatus(reportError: false)
+                await model.followSoftware()
             }
         }
     }
 
-    private func softwareLine(_ fw: Firmware) -> String {
-        switch fw.phase {
-        case .installing: return fw.percent.map { "Installing, \($0) %" } ?? "Installing"
-        case .trial: return "Just updated. NOCTIS is making sure it works."
-        case .checking: return "Looking for an update"
-        default: break
+    private var softwareRefresh: some View {
+        SmallPill(title: "Refresh software status", busy: false) {
+            Task { await model.refreshSoftwareStatus() }
         }
-        if fw.needsCable { return "An update is out, but this NOCTIS needs a cable update first." }
-        if let latest = fw.latest, fw.updateReady { return "Version \(latest) is ready" }
-        guard let checked = fw.checked else { return "Up to date" }
-        return "Up to date. Checked " + checked.formatted(.relative(presentation: .numeric, unitsStyle: .wide))
+        .disabled(model.isUpdating)
+        .accessibilityIdentifier("refreshSoftwareStatus")
     }
 
     private var nothingConnected: Bool {

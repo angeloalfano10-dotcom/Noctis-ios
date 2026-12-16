@@ -110,6 +110,8 @@ final class FakeNoctis: @unchecked Sendable {
     var announces: String?
     /// What `fwinstall` was asked for.
     private(set) var installs: [String] = []
+    private(set) var firmwareCancels: [String?] = []
+    var offlineInstallReply = false
     var connectURL: String? = "https://connect.example.test/abc"
     /// An error to answer the next request with.
     var errorForNext: String?
@@ -239,10 +241,37 @@ final class FakeNoctis: @unchecked Sendable {
             case "fwinstall" where fw != nil:
                 if let why = installRefusal {
                     out = ["re": .string(id), "ok": false, "error": .string(why)]
+                } else if let version = args["v"].string, version == fw?["latest"]?.string {
+                    installs.append(version)
+                    if offlineInstallReply {
+                        var cached = state().objectValue ?? [:]
+                        cached["boardOffline"] = true
+                        out["state"] = .object(cached)
+                    } else {
+                        if fw?["can_queue"]?.bool == true, fw?["why"]?.string != nil {
+                            fw?["state"] = "queued"
+                            fw?["queued"] = .string(version)
+                        } else {
+                            fw?["v"] = args["v"]
+                            fw?["state"] = "trial"
+                            fw?["latest"] = nil
+                            // Old firmware may emit optimistic prose. The app must ignore it during the trial.
+                            fw?["last"] = .string("Updated to \(version)")
+                        }
+                        out["state"] = state()
+                    }
                 } else {
-                    installs.append(args["v"].stringValue)
-                    fw?["v"] = args["v"]; fw?["state"] = "trial"; fw?["latest"] = nil; fw?["last"] = .string("Updated to \(args["v"].stringValue)")
+                    out = ["re": .string(id), "ok": false, "error": "That version is no longer available."]
+                }
+            case "fwcancel" where fw?["can_queue"]?.bool == true:
+                if fw?["state"]?.string == "queued", let queued = fw?["queued"]?.string,
+                   args["v"].isNull || args["v"].string == queued {
+                    firmwareCancels.append(args["v"].string)
+                    fw?["state"] = "available"
+                    fw?["queued"] = nil
                     out["state"] = state()
+                } else {
+                    out = ["re": .string(id), "ok": false, "error": "This update is no longer waiting."]
                 }
             case "fwauto" where fw != nil:
                 fw?["auto"] = .bool(args["on"].boolValue)

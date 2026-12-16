@@ -22,9 +22,32 @@ final class FirmwareTests: XCTestCase {
         XCTAssertNil(Firmware(json: ["state": "idle"]))
     }
 
-    func testAStateItDoesNotKnowCountsAsIdle() {
-        XCTAssertEqual(Firmware(json: ["v": "1.0.0", "state": "something-new"])?.phase, .idle)
-        XCTAssertEqual(Firmware(json: ["v": "1.0.0"])?.automatic, true, "automatic is the default")
+    func testUnknownStatesAndMissingCapabilitiesFailClosed() {
+        let unknown = Firmware(json: ["v": "1.0.0", "state": "something-new", "latest": "1.1.0"])
+        XCTAssertEqual(unknown?.phase, .unknown)
+        XCTAssertEqual(unknown?.automatic, false)
+        XCTAssertEqual(unknown?.canInstall, false)
+        XCTAssertNil(unknown?.cancellableVersion)
+        XCTAssertNil(Firmware(json: ["v": "1.0.0", "pct": 101])?.percent)
+        XCTAssertNil(Firmware(json: ["v": "1.0.0", "pct": -1])?.percent)
+        XCTAssertNil(Firmware(json: ["v": "1.0.0", "state": "queued", "queued": "1.1.0"])?.cancellableVersion)
+    }
+
+    func testWireFieldsDistinguishQueueTrialVerificationAndRollback() {
+        let queued = Firmware(json: ["v": "1.0.0", "state": "queued", "queued": "1.1.0", "can_queue": true,
+                                     "why": "tracking a night"])
+        XCTAssertEqual(queued?.cancellableVersion, "1.1.0")
+        XCTAssertTrue(queued?.statusText.contains("tracking a night") == true)
+        let trial = Firmware(json: ["v": "1.1.0", "state": "trial", "verified": "1.1.0", "last": "Installed"])
+        XCTAssertFalse(trial?.confirmedInstall == true, "trial comes before any success text")
+        XCTAssertTrue(trial?.statusText.contains("Checking") == true)
+        XCTAssertNil(trial?.cancellableVersion)
+        let confirmed = Firmware(json: ["v": "1.1.0", "state": "idle", "verified": "1.1.0"])
+        XCTAssertTrue(confirmed?.confirmedInstall == true)
+        let rollback = Firmware(json: ["v": "1.0.0", "state": "idle", "verified": "1.0.0", "rolled_back": "1.1.0"])
+        XCTAssertEqual(rollback?.confirmedRollback, "1.1.0")
+        XCTAssertFalse(rollback?.confirmedInstall == true)
+        XCTAssertTrue(rollback?.statusText.contains("back on 1.0.0") == true)
     }
 
     func testTheStateCarriesIt() {
@@ -74,8 +97,8 @@ final class FirmwareModelTests: XCTestCase {
         h.noctis.settings.nickname = "Angelo"
         h.noctis.fw = ["v": "1.0.0", "state": "idle", "auto": true]
         configure(h.noctis)
-        h.model.updateWaits = [.milliseconds(5), .milliseconds(5)]
-        h.model.installWaits = [.milliseconds(5), .milliseconds(5), .milliseconds(5)]
+        h.model.firmwareWatchInterval = .milliseconds(5)
+        h.model.firmwareQueueInterval = .milliseconds(5)
         await h.start()
         return h
     }
@@ -104,23 +127,91 @@ final class FirmwareModelTests: XCTestCase {
     func testCheckingWithNothingNewSaysSo() async throws {
         let h = try await linked()
         await h.model.checkForUpdate()
-        XCTAssertEqual(h.model.updateNote, "NOCTIS is up to date.")
+        XCTAssertEqual(h.model.firmware?.statusText, "No newer update offered.")
     }
 
-    func testInstallFollowsNoctisToTheNewVersion() async throws {
+    func testInstallDoesNotMistakeRebootOrOptimisticTextForSuccess() async throws {
         let h = try await linked { $0.announces = "1.1.0" }
         await h.model.checkForUpdate()
-        let ok = await h.model.installUpdate()
+        let ok = await h.model.installUpdate(version: "1.1.0")
         XCTAssertTrue(ok)
         XCTAssertEqual(h.noctis.installs, ["1.1.0"])
         XCTAssertEqual(h.model.firmware?.version, "1.1.0")
-        XCTAssertEqual(h.model.updateNote, "NOCTIS is now on version 1.1.0.")
+        XCTAssertEqual(h.model.firmware?.phase, .trial)
+        XCTAssertFalse(h.model.firmware?.confirmedInstall == true)
+        XCTAssertNil(h.model.updateNote)
+        h.noctis.fw?["state"] = "idle"
+        h.noctis.fw?["verified"] = "1.1.0"
+        await h.model.refreshSoftwareStatus()
+        XCTAssertTrue(h.model.firmware?.confirmedInstall == true)
+    }
+
+    func testQueueAcknowledgementAndCancelArePinnedToTheVersionShown() async throws {
+        let h = try await linked {
+            $0.announces = "1.1.0"
+            $0.fw?["can_queue"] = true
+            $0.fw?["why"] = "an alarm is coming up"
+        }
+        await h.model.checkForUpdate()
+        XCTAssertTrue(h.model.firmware?.canInstall == true)
+        let stale = await h.model.installUpdate(version: "1.0.5")
+        XCTAssertFalse(stale)
+        XCTAssertEqual(h.noctis.installs, [])
+        let queued = await h.model.installUpdate(version: "1.1.0")
+        XCTAssertTrue(queued)
+        XCTAssertEqual(h.model.firmware?.cancellableVersion, "1.1.0")
+        XCTAssertFalse(h.model.isUpdating, "A queue does not lock the app")
+        await h.model.refreshSoftwareStatus()
+        XCTAssertEqual(h.model.firmware?.cancellableVersion, "1.1.0", "Waiting is reported by the clock, not a local spinner")
+        let cancelStale = await h.model.cancelUpdate(version: "1.0.5")
+        XCTAssertFalse(cancelStale)
+        XCTAssertTrue(h.noctis.firmwareCancels.isEmpty)
+        let cancelled = await h.model.cancelUpdate(version: "1.1.0")
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(h.noctis.firmwareCancels, ["1.1.0"])
+        XCTAssertEqual(h.model.firmware?.phase, .available)
+    }
+
+    func testOfflineCachedReplyIsNotAnInstallAcknowledgement() async throws {
+        let h = try await linked { $0.announces = "1.1.0"; $0.offlineInstallReply = true }
+        await h.model.checkForUpdate()
+        let ok = await h.model.installUpdate(version: "1.1.0")
+        XCTAssertFalse(ok)
+        XCTAssertTrue(h.model.firmwareStatusStale)
+        XCTAssertFalse(h.model.canReachFirmware)
+        XCTAssertTrue(h.model.updateNote?.contains("hasn’t confirmed") == true)
+        let duplicate = await h.model.installUpdate(version: "1.1.0")
+        XCTAssertFalse(duplicate)
+        XCTAssertEqual(h.noctis.installs, ["1.1.0"], "Don’t automatically resend an unconfirmed install")
+        await h.model.refreshSoftwareStatus()
+        XCTAssertTrue(h.model.canReachFirmware)
+    }
+
+    func testRollbackAfterRebootComesFromTheClock() async throws {
+        let h = try await linked { $0.announces = "1.1.0" }
+        await h.model.checkForUpdate()
+        _ = await h.model.installUpdate(version: "1.1.0")
+        h.noctis.fw = ["v": "1.0.0", "state": "idle", "verified": "1.0.0", "rolled_back": "1.1.0"]
+        await h.model.followSoftware()
+        XCTAssertEqual(h.model.firmware?.confirmedRollback, "1.1.0")
+        XCTAssertFalse(h.model.firmware?.confirmedInstall == true)
+        XCTAssertFalse(h.model.isUpdating)
+    }
+
+    func testOlderClockWaitsRatherThanPretendingItCanQueue() async throws {
+        let h = try await linked { $0.announces = "1.1.0"; $0.fw?["why"] = "tracking a night" }
+        await h.model.checkForUpdate()
+        XCTAssertTrue(h.model.firmware?.updateReady == true)
+        XCTAssertFalse(h.model.firmware?.canInstall == true)
+        let queued = await h.model.installUpdate(version: "1.1.0")
+        XCTAssertFalse(queued)
+        XCTAssertFalse(h.noctis.ops.contains("fwinstall"))
     }
 
     func testARefusedInstallShowsNoctisWordsAndChangesNothing() async throws {
         let h = try await linked { $0.announces = "1.1.0"; $0.installRefusal = "Not now: NOCTIS is tracking tonight’s sleep." }
         await h.model.checkForUpdate()
-        let ok = await h.model.installUpdate()
+        let ok = await h.model.installUpdate(version: "1.1.0")
         XCTAssertFalse(ok)
         XCTAssertEqual(h.model.updateNote, "Not now: NOCTIS is tracking tonight’s sleep.")
         XCTAssertEqual(h.model.firmware?.version, "1.0.0")
@@ -134,7 +225,7 @@ final class FirmwareModelTests: XCTestCase {
 
     func testThereIsNothingToInstallBeforeAnUpdateIsFound() async throws {
         let h = try await linked()
-        let ok = await h.model.installUpdate()
+        let ok = await h.model.installUpdate(version: "1.1.0")
         XCTAssertFalse(ok)
         XCTAssertFalse(h.noctis.ops.contains("fwinstall"))
     }

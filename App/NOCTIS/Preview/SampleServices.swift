@@ -222,7 +222,7 @@ final class SampleBridge: BridgeAPI, FirmwareControl, @unchecked Sendable {
             alarms: alarms,
             capabilities: capabilities,
             firmware: Firmware(version: "1.0.0", phase: .available, checked: now.addingTimeInterval(-3600), latest: "1.1.0",
-                               notes: "Smoother sunrise and a calmer Wi-Fi list.")
+                               notes: "Smoother sunrise and a calmer Wi-Fi list.", blockedBecause: "an alarm is coming up.", canQueue: true)
         )
         remote.revision = 4
         remote.bedside = bedside
@@ -289,14 +289,28 @@ final class SampleBridge: BridgeAPI, FirmwareControl, @unchecked Sendable {
 
     func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await gate(); return update { $0.alarms = list } }
 
-    // NOCTIS's software: a believable update that installs at once.
+    // The sample clock is near an alarm. The preview exercises queueing and cancellation, not a fake instant install.
     func firmwareCheck() async throws -> RemoteState {
         try await gate()
         return update { $0.firmware?.checked = Date() }
     }
     func firmwareInstall(version: String) async throws -> RemoteState {
         try await gate()
-        return update { $0.firmware = Firmware(version: version, checked: Date(), last: "Updated to \(version)") }
+        guard current().firmware?.latest == version else { throw BridgeError.refused("That version is no longer available.") }
+        return update {
+            $0.firmware?.phase = .queued
+            $0.firmware?.queuedVersion = version
+        }
+    }
+    func firmwareCancel(version: String?) async throws -> RemoteState {
+        try await gate()
+        guard let queued = current().firmware?.cancellableVersion, version == nil || version == queued else {
+            throw BridgeError.refused("This update is no longer waiting.")
+        }
+        return update {
+            $0.firmware?.phase = .available
+            $0.firmware?.queuedVersion = nil
+        }
     }
     func firmwareAutomatic(_ on: Bool) async throws -> RemoteState {
         try await gate()
