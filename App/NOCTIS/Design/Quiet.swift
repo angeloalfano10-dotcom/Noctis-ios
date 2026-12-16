@@ -85,6 +85,11 @@ struct QuietHeader: View {
 
 // MARK: - A page
 
+private struct QuietHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// The frame of a tab: the header pinned at the top, the content scrolling under it, an optional footer pinned above the tab
 /// bar. When the content is shorter than the screen it still fills it, so `Spacer`s in the content work.
 struct QuietScreen<Content: View, Footer: View>: View {
@@ -101,26 +106,29 @@ struct QuietScreen<Content: View, Footer: View>: View {
         self.footer = footer()
     }
 
+    @State private var minHeight: CGFloat = 0
+
     var body: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    SampleBanner(inline: true).padding(.bottom, 8)
-                    content
-                }
-                .padding(.horizontal, Quiet.margin)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SampleBanner(inline: true).padding(.bottom, 8)
+                content
             }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            .refreshable {
-                model.refresh(force: true)
-                try? await Task.sleep(for: .milliseconds(400))
-                while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
-            }
+            .padding(.horizontal, Quiet.margin)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
         }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            model.refresh(force: true)
+            try? await Task.sleep(for: .milliseconds(400))
+            while model.isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+        }
+        // How tall the room for the content is, so a short page still fills it and its Spacers have something to push against.
+        .background(GeometryReader { geo in Color.clear.preference(key: QuietHeightKey.self, value: geo.size.height) })
+        .onPreferenceChange(QuietHeightKey.self) { minHeight = $0 }
         .safeAreaInset(edge: .top, spacing: 0) {
             if showsHeader { QuietHeader(title: title) }
         }

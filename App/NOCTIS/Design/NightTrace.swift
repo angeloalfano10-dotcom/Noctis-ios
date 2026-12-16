@@ -27,7 +27,7 @@ struct NightTrace {
         var heights = [Double?](repeating: nil, count: columns)
         for i in 0..<columns where seen[i] > 0 {
             let mean = level[i] / Double(seen[i])
-            let room = min(mean / 24, 1) * 0.16
+            let room = min(mean / 30, 1) * 0.08
             let burst = bursts[i] > 0 ? min(0.2 + Double(bursts[i]) * 0.06, 0.46) : 0
             heights[i] = 0.78 - room - burst
         }
@@ -40,9 +40,12 @@ struct NightTrace {
                 continue
             }
             // Averaged with its neighbours, so the quiet part is a ripple and not a comb.
-            let before = (i > 0 ? heights[i - 1] : nil) ?? y
-            let after = (i + 1 < columns ? heights[i + 1] : nil) ?? y
-            let smooth = bursts[i] > 0 ? y : (before + y * 2 + after) / 4
+            let near = (-3...3).compactMap { k -> Double? in
+                let j = i + k
+                guard j >= 0, j < columns, bursts[j] == 0 else { return nil }
+                return heights[j]
+            }
+            let smooth = bursts[i] > 0 || near.isEmpty ? y : near.reduce(0, +) / Double(near.count)
             run.append(CGPoint(x: Double(i) / Double(columns - 1), y: smooth))
         }
         if run.count > 1 { out.segments.append(run) }

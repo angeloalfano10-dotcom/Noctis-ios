@@ -28,7 +28,7 @@ private struct NightView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var awake = true
     @State private var fade: Task<Void, Never>?
-    @State private var eyes = EyesController(mood: .sleep, seed: 7)
+    @State private var eyes = EyesController(mood: .rest, seed: 7)
 
     var body: some View {
         ZStack {

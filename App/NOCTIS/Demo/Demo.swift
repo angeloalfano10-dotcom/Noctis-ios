@@ -10,7 +10,7 @@ enum DemoScenario: String, CaseIterable {
     case setup0, setup1, setup2, setup3
     case tonight, tonightFresh, unlinked, offline, checking
     case tonightMorning, tonightEvening, tonightTracking, tonightNoAlarm, tonightStale, tonightDisconnected
-    case alarmEditor, alarmConflict
+    case alarmEditor, alarmConflict, wakeSheet
     case sleep, sleepEmpty, sleepFullWeek, sleepPartialWeek, sleepEmptyWeek, night, morning
     case assistant, connections, device, profile, people, place
     case consent, preview
@@ -64,6 +64,7 @@ enum Demo {
         case .design: s.showsDesign = true
         case .alarmEditor: s.showsAlarmEditor = true
         case .alarmConflict: s.showsAlarmConflict = true
+        case .wakeSheet: s.showsWakeSheet = true
         default: break
         }
         return s

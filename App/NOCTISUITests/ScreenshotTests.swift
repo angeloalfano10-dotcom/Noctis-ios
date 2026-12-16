@@ -94,6 +94,7 @@ final class ScreenshotTests: XCTestCase {
     // Task #12 (Alarm editor + conflict banner)
     func testAlarmEditor() { capture("alarmEditor", pages: 2) }
     func testAlarmConflict() { capture("alarmConflict") }
+    func testWakeSheet() { capture("wakeSheet") }
 
     // Task #18 (Weekly review: full, partial, empty)
     func testSleepFullWeek() { capture("sleepFullWeek", pages: 3) }

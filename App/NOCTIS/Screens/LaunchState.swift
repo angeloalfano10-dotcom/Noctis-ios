@@ -30,6 +30,7 @@ struct LaunchState {
     var showsDesign = false
     var showsAlarmEditor = false
     var showsAlarmConflict = false
+    var showsWakeSheet = false
 
     static var current: LaunchState {
         #if DEBUG

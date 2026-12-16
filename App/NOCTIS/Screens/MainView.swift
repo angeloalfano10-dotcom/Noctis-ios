@@ -39,6 +39,9 @@ struct MainView: View {
             initialSheet = .place
         } else if launch.showsConsent {
             initialSheet = .consent
+        } else if launch.showsWakeSheet {
+            let sampleAlarm = DeviceAlarm(id: "a1", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30, on: true, tone: 0, sunrise: 10, volume: 70)
+            initialSheet = .wake(sampleAlarm, isNew: false)
         } else if launch.showsAlarmConflict {
             let sampleAlarm = DeviceAlarm(id: "a1", hour: 6, minute: 45, days: [1, 2, 3, 4, 5], window: 30, on: true, tone: 1, sunrise: 10, volume: 70)
             initialSheet = .alarmEditor(sampleAlarm, isNew: false, conflictMessage: "Revision conflict: alarms changed on NOCTIS (rev 4 -> rev 5).")
@@ -61,15 +64,15 @@ struct MainView: View {
     }
 
     var body: some View {
-        // The three pages sit on top of each other and cross-fade, so each keeps its place while you are on another.
+        // One page at a time, cross-fading. A page you leave is closed, so VoiceOver and touch only ever meet the one in view.
         ZStack {
-            TonightTab()
-                .modifier(QuietLayer(on: tab == .tonight))
-            SleepTab()
-                .modifier(QuietLayer(on: tab == .sleep))
-            DeviceTab(path: $noctisPath)
-                .modifier(QuietLayer(on: tab == .device))
+            switch tab {
+            case .sleep: SleepTab().transition(.opacity)
+            case .device: DeviceTab(path: $noctisPath).transition(.opacity)
+            default: TonightTab().transition(.opacity)
+            }
         }
+        .animation(Pace.page, value: tab)
         .background(Ink.page.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { QuietTabBar(tab: $tab) }
         .tint(Ink.accent)
@@ -131,19 +134,5 @@ struct MainView: View {
         let target = next.tab
         if target != tab { withAnimation(Pace.page) { tab = target } }
         if target == .device { noctisPath = next == target ? [] : [next] }
-    }
-}
-
-/// One of the three pages: in view, or faded out and out of reach of touch and VoiceOver.
-private struct QuietLayer: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(on ? 1 : 0)
-            .offset(y: on ? 0 : 8)
-            .allowsHitTesting(on)
-            .accessibilityHidden(!on)
-            .animation(Pace.page, value: on)
     }
 }
