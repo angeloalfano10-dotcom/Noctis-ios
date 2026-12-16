@@ -107,8 +107,10 @@ private fun AlarmRow(a: DeviceAlarm, is24: Boolean, onEdit: () -> Unit, onToggle
             .semantics(mergeDescendants = true) { contentDescription = "${alarmTime(a, is24)}, ${a.daysText}. ${a.windowText}" },
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(alarmTime(a, is24), T.Big.copy(fontSize = androidx.compose.ui.unit.TextUnit(34f, androidx.compose.ui.unit.TextUnitType.Sp)), if (a.on) P.primary else P.secondary)
-            a.tone?.let { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(Glyphs.Speaker, tint = P.secondary, size = 16.dp); Txt(DeviceAlarm.TONES[it], T.Small, P.secondary) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(Glyphs.Speaker, tint = P.secondary, size = 16.dp)
+                Txt(a.tone?.let { DeviceAlarm.TONES.getOrNull(it) } ?: "Sound set on NOCTIS", T.Small, P.secondary)
+            }
             a.date?.takeIf { a.days.isEmpty() }?.let { Txt("On ${it.take(4)}-${it.drop(4).take(2)}-${it.takeLast(2)}", T.Small, P.secondary) }
             if (a.omit != null) Txt("Next occurrence skipped or already rung", T.Small, P.secondary)
             Txt(a.daysText + if (a.window > 0) ", wakes you up to ${a.window} min early" else "", T.Small, P.secondary)
@@ -148,7 +150,9 @@ fun AlarmSheet(m: AppModel, ui: Ui, alarm: DeviceAlarm?, onClose: () -> Unit) {
     }) {
         WheelTimePicker(a.hour, a.minute, is24) { hh, mm -> a = a.copy(hour = hh, minute = mm) }
         LabeledSection("Repeat", trailing = a.daysText) { DayPicker(a.days) { a = a.copy(days = it) } }
-        LabeledSection("Sound on NOCTIS") { Segmented(DeviceAlarm.TONES, a.tone ?: 0, { a = a.copy(tone = it) }, "Alarm sound") }
+        LabeledSection("Sound on NOCTIS") {
+            AlarmTonePicker(a.tone, alarm != null && alarm.tone == null) { a = a.copy(tone = it) }
+        }
         LabeledSection("Wake window") {
             Segmented(DeviceAlarm.WINDOWS.map { if (it == 0) "Off" else "$it min" }, DeviceAlarm.WINDOWS.indexOf(a.window).coerceAtLeast(0),
                 { a = a.copy(window = DeviceAlarm.WINDOWS[it]) }, "Wake window")

@@ -211,6 +211,23 @@ public struct ExternalSleepSummary: Equatable, Sendable {
     public let asleepDuration: TimeInterval
     public let inBedDuration: TimeInterval
 
+    /// Union of one kind of HealthKit interval within this NOCTIS session. Sleep stages
+    /// and in-bed intervals are different kinds: never add them to one another.
+    public static func coveredDuration(_ intervals: [DateInterval], from start: Date, to end: Date) -> TimeInterval {
+        guard start < end else { return 0 }
+        var cursor = start
+        var result: TimeInterval = 0
+        for interval in intervals.sorted(by: { $0.start < $1.start }) {
+            let lower = max(cursor, interval.start)
+            let upper = min(end, interval.end)
+            guard upper > lower else { continue }
+            result += upper.timeIntervalSince(lower)
+            cursor = upper
+            if cursor >= end { break }
+        }
+        return result
+    }
+
     public init(sourceLabel: String = "Apple Health (external)", start: Date, end: Date, asleepDuration: TimeInterval, inBedDuration: TimeInterval) {
         self.sourceLabel = sourceLabel
         self.start = start

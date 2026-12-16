@@ -8,7 +8,7 @@ struct NightReport: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            LabeledSection("Estimated sleep") { NightSummary(night: night) }
+            LabeledSection("Room activity") { NightSummary(night: night) }
             if night.totalSlotCount > 0 {
                 LabeledSection("Room sound through the night") {
                     Tile {
@@ -28,24 +28,17 @@ struct NightReport: View {
 
     /// Plain one-line summary beneath the room timeline. Missing intervals are never grouped into quiet time.
     static func breakdown(_ night: SleepNight) -> String {
-        guard night.hasObservedData else {
-            return "All readings missing (\(sleepDuration(night.missingDuration))). Not counted as sleep."
-        }
-        var parts = [
-            "Observed quiet \(sleepDuration(night.observedQuietTime))",
-            disturbanceLabel(night.disturbanceCount),
-        ]
-        if night.missingDuration >= 30 {
-            parts.append("missing \(sleepDuration(night.missingDuration))")
-        }
-        return parts.joined(separator: ", ") + "."
+        guard night.observedSlotCount > 0 else { return "No room readings for this session." }
+        var parts = ["\(night.coveragePercent)% coverage", "\(roomTime(night.observedDuration)) with readings"]
+        if night.missingDuration > 0 { parts.append("\(roomTime(night.missingDuration)) missing") }
+        return parts.joined(separator: " · ")
     }
 
-    static func disturbanceLabel(_ count: Int) -> String {
+    static func soundPeriods(_ count: Int) -> String {
         switch count {
-        case 0: return "no disturbances"
-        case 1: return "1 disturbance"
-        default: return "\(count) disturbances"
+        case 0: return "No louder periods detected"
+        case 1: return "1 louder period"
+        default: return "\(count) louder periods"
         }
     }
 
@@ -84,65 +77,50 @@ struct NightReport: View {
     }
 }
 
-/// Summary card showing observed quiet time, disturbance count, and explicit missing duration.
+/// Do not round a half-minute to a full minute when displaying gaps or brief readings.
+func roomTime(_ seconds: TimeInterval) -> String {
+    let whole = Int(max(0, seconds).rounded())
+    let remainder = whole % 60
+    if remainder == 0 { return sleepDuration(Double(whole)) }
+    if whole < 60 { return "\(whole) s" }
+    return "\(sleepDuration(Double(whole - remainder))) \(remainder) s"
+}
+
 struct NightSummary: View {
     let night: SleepNight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
-    static let estimateLine = "Estimated from room sound alone. Missing periods never add to quiet time. Not a medical measurement."
 
     var body: some View {
         Tile {
-            VStack(alignment: .leading, spacing: 16) {
-                if night.hasSleep {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sleepDuration(shown ? night.observedQuietTime : 0) + " quiet")
-                            .noctis(.big, .primary, tabular: true)
-                            .contentTransition(.numericText(countsDown: false))
+            VStack(alignment: .leading, spacing: 12) {
+                if night.hasObservedData {
+                    Text("\(roomTime(night.observedQuietTime)) quiet")
+                        .noctis(.big, .primary, tabular: true)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("Room quiet for \(spokenDuration(night.observedQuietTime))")
+                    Text("Longest quiet stretch: \(roomTime(night.longestQuietStretch))")
+                        .noctis(.label, .primary, tabular: true)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Quiet means the room stayed near its background level. It doesn’t mean you were asleep.")
+                        .noctis(.footnote, .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !night.isValidForReview {
+                        Text("Not included in weekly averages: fewer than 30 minutes of readings or under 80% coverage.")
+                            .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel("Observed quiet time \(sleepDuration(night.observedQuietTime))")
-                        Text(Self.estimateLine)
-                            .noctis(.footnote, .secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack(alignment: .top, spacing: 10) {
-                        Fact(value: Self.disturbanceSummary(night.disturbanceCount), title: nil)
-                        if night.missingDuration >= 30 {
-                            Fact(value: sleepDuration(night.missingDuration), title: "missing")
-                        } else {
-                            Fact(value: Self.wokeLine(night.wakings), title: nil)
-                        }
-                    }
-                } else if night.hasObservedData {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Too little quiet time to estimate")
-                            .noctis(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(Self.estimateLine)
-                            .noctis(.footnote, .secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack(alignment: .top, spacing: 10) {
-                        Fact(value: Self.disturbanceSummary(night.disturbanceCount), title: nil)
-                        if night.missingDuration >= 30 {
-                            Fact(value: sleepDuration(night.missingDuration), title: "missing")
-                        }
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("No usable room readings")
-                            .noctis(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("All \(sleepDuration(night.missingDuration)) of this session arrived as missing samples, so NOCTIS did not estimate sleep.")
-                            .noctis(.footnote, .secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(night.observedSlotCount == 0 ? "No room readings" : "Limited readings")
+                        .noctis(.headline)
+                    Text(night.observedSlotCount == 0
+                         ? "No usable intervals came through. Gaps never count as quiet."
+                         : "Only \(roomTime(night.observedDuration)) of readings. At least 10 minutes are needed for a summary.")
+                        .noctis(.footnote, .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(inBedLine).noctis(.small, .secondary, tabular: true).fixedSize(horizontal: false, vertical: true)
-                if let wake = night.lightWake {
+                if let wake = night.lightWake, wake >= night.start, wake <= night.end {
                     Label {
-                        Text("NOCTIS woke you during a stirring moment at \(wake.formatted(date: .omitted, time: .shortened)).")
+                        Text("Alarm triggered at \(wake.formatted(date: .omitted, time: .shortened)).")
                             .noctis(.small, .primary)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
@@ -151,43 +129,12 @@ struct NightSummary: View {
                 }
             }
         }
-        .onAppear {
-            if reduceMotion { shown = true } else { withAnimation(Pace.page.delay(0.12)) { shown = true } }
-        }
-    }
-
-    static func disturbanceSummary(_ count: Int) -> String {
-        switch count {
-        case 0: return "No disturbances"
-        case 1: return "1 disturbance"
-        default: return "\(count) disturbances"
-        }
-    }
-
-    static func wokeLine(_ wakings: Int) -> String {
-        switch wakings {
-        case 0: return "No sustained stirring"
-        case 1: return "Stirred once"
-        default: return "Stirred \(wakings) times"
-        }
     }
 
     private var inBedLine: String {
         let from = night.start.formatted(date: .omitted, time: .shortened)
         let to = night.end.formatted(date: .omitted, time: .shortened)
-        return "Session \(from) to \(to), \(sleepDuration(night.inBed))"
-    }
-}
-
-private struct Fact: View {
-    let value: String
-    let title: String?
-
-    var body: some View {
-        Text(title.map { "\(value) \($0)" } ?? value)
-            .noctis(.headline, .primary, tabular: true)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return "Session \(from) to \(to), \(roomTime(night.inBed))"
     }
 }
 
@@ -209,15 +156,15 @@ private struct RoomActivity: View {
     let night: SleepNight
 
     var body: some View {
-        let disturbances = night.disturbanceCount
+        let readings = night.roomReadings
         let missing = night.missingPeriods
         VStack(alignment: .leading, spacing: 12) {
-            Text(NightSummary.disturbanceSummary(disturbances)).noctis(.headline)
-            if !night.epochs.isEmpty {
-                Chart(night.epochs, id: \.start) { slice in
+            if !readings.isEmpty {
+                Text(NightReport.soundPeriods(night.soundPeriodCount)).noctis(.headline)
+                Chart(readings, id: \.start) { slice in
                     RectangleMark(
                         xStart: .value("Start", slice.start),
-                        xEnd: .value("End", slice.start.addingTimeInterval(SleepEpoch.seconds)),
+                        xEnd: .value("End", min(night.end, slice.start.addingTimeInterval(SleepEpoch.seconds))),
                         yStart: .value("Floor", 0.0),
                         yEnd: .value("Room level", max(0.7, slice.level))
                     )
@@ -227,18 +174,20 @@ private struct RoomActivity: View {
                 .chartYAxis(.hidden)
                 .frame(height: 90)
                 .accessibilityHidden(true)
+                Text("Amber marks a louder reading or a burst. Adjacent amber intervals count as one period, not a wake-up. Gaps break a period.")
+                    .noctis(.small, .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("No sound data to compare.").noctis(.small, .secondary)
             }
-            Text("Taller bars mark louder room samples. Amber marks short sound bursts. Gaps show missing readings.")
-                .noctis(.small, .secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if !missing.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(sleepDuration(night.missingDuration)) without readings:")
+                    Text("\(roomTime(night.missingDuration)) without readings:")
                         .noctis(.small, .secondary, tabular: true)
                     ForEach(Array(missing.prefix(4).enumerated()), id: \.offset) { _, span in
                         let from = span.start.formatted(date: .omitted, time: .shortened)
                         let to = span.end.formatted(date: .omitted, time: .shortened)
-                        Text("Missing \(from) to \(to) (\(sleepDuration(span.end.timeIntervalSince(span.start))))")
+                        Text("Missing \(from) to \(to) (\(roomTime(span.end.timeIntervalSince(span.start))))")
                             .noctis(.footnote, .tertiary, tabular: true)
                     }
                     if missing.count > 4 {

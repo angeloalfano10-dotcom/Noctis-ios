@@ -197,6 +197,11 @@ private struct AlarmRow: View {
     @Binding var isOn: Bool
     let edit: () -> Void
 
+    private var soundName: String {
+        guard let tone = alarm.tone, DeviceAlarm.tones.indices.contains(tone) else { return "Sound set on NOCTIS" }
+        return DeviceAlarm.tones[tone]
+    }
+
     private var detailLine: String {
         var parts = [alarm.daysText]
         if alarm.window > 0 { parts.append("window \(alarm.window) min") }
@@ -213,10 +218,8 @@ private struct AlarmRow: View {
                         .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(alarm.on ? Ink.primary : Ink.secondary)
-                    if let tone = alarm.tone, DeviceAlarm.tones.indices.contains(tone) {
-                        Label(DeviceAlarm.tones[tone], systemImage: "speaker.wave.2")
-                            .noctis(.small, .secondary)
-                    }
+                    Label(soundName, systemImage: "speaker.wave.2")
+                        .noctis(.small, .secondary)
                     if let omit = alarm.omit {
                         Text("Skipped for \(Self.formatKey(omit))")
                             .noctis(.small, .accent)
@@ -229,7 +232,7 @@ private struct AlarmRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowPressStyle())
-            .accessibilityLabel("\(AlarmSheet.time(alarm)), \(alarm.daysText). \(alarm.windowText)")
+            .accessibilityLabel("\(AlarmSheet.time(alarm)), \(alarm.daysText). \(alarm.windowText). \(soundName)")
             .accessibilityHint("Edits the alarm")
             Toggle("On", isOn: $isOn)
                 .labelsHidden()
@@ -272,7 +275,7 @@ struct AlarmSheet: View {
     @State private var saveError: String?
     @State private var staleWarning = false
     @State private var conflictState: ConflictBanner?
-    @State private var previewActive = false
+    @State private var canKeepClockTone: Bool
     @State private var confirmDelete = false
 
     struct ConflictBanner: Equatable {
@@ -295,6 +298,7 @@ struct AlarmSheet: View {
         self.commit = commit
         self.latestAlarmVersion = latestAlarmVersion
         _alarm = State(initialValue: alarm)
+        _canKeepClockTone = State(initialValue: !isNew && alarm.tone == nil)
         let cal = alarm.resolvedCalendar(.current)
         let now = Date()
         let initialTime = cal.date(bySettingHour: alarm.hour, minute: alarm.minute, second: 0, of: now) ?? now
@@ -403,8 +407,7 @@ struct AlarmSheet: View {
 
             LabeledSection("Tone & device controls") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Segmented(items: DeviceAlarm.tones, selection: Binding(
-                        get: { alarm.tone ?? 0 }, set: { alarm.tone = $0 }), title: "Alarm sound")
+                    AlarmTonePicker(tone: $alarm.tone, canKeepClockTone: canKeepClockTone)
 
                     if capabilities.supportsVolume {
                         Tile {
@@ -431,15 +434,6 @@ struct AlarmSheet: View {
                             RowItem(glyph: .info, glyphTint: Ink.secondary, title: "Volume controlled on NOCTIS",
                                     detail: "This firmware does not report remote volume control.")
                         }
-                    }
-
-                    if capabilities.supportsLivePreview {
-                        SmallPill(title: previewActive ? "Playing tone preview" : "Preview tone on NOCTIS") {
-                            Haptics.selection()
-                            previewActive.toggle()
-                        }
-                    } else {
-                        Footnote("Live tone preview requires newer NOCTIS firmware.")
                     }
                 }
             }
@@ -500,6 +494,7 @@ struct AlarmSheet: View {
                     if let latest = latestAlarmVersion(alarm.id) {
                         SmallPill(title: "Use NOCTIS version") {
                             alarm = latest
+                            canKeepClockTone = latest.tone == nil
                             let cal = latest.resolvedCalendar(.current)
                             time = cal.date(bySettingHour: latest.hour, minute: latest.minute, second: 0, of: Date()) ?? Date()
                             scheduleMode = (latest.days.isEmpty && latest.date != nil) ? .oneOff : .repeating

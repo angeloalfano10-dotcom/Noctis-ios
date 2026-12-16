@@ -9,178 +9,86 @@ import java.time.ZonedDateTime
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
-// Sleep, as far as NOCTIS can hear it from the bedside table.
-//
-// NOCTIS's own microphone keeps only numbers: how loud each 30-second slice of the night was above the room's quiet, and how many
-// short bursts (a body turning over, a rustle of the covers) it heard. No sound is kept, and this phone never listens. From those
-// numbers the night is split into phases (awake, light, deep, dream sleep). Sound can't see the brain, so the phases are an
-// estimate: movement says light or awake, long stillness early in the night says deep, stillness with small twitches late in a
-// sleep cycle says dream (REM) sleep. The screens say "estimated" wherever a phase is shown.
+// Numeric readings from the bedside microphone, not evidence of sleep or wakefulness.
+enum class RoomState { Quiet, Active, Missing }
 
-/** A phase of sleep, as estimated from sound. */
-enum class SleepStage(val depth: Int, val title: String) {
-    Awake(0, "Awake"), Rem(1, "Dream sleep"), Light(2, "Light sleep"), Deep(3, "Deep sleep")
-}
-
-/** What NOCTIS heard in one slice of the night. */
 data class SleepEpoch(
-    /** Start of the slice, epoch milliseconds. */
     val start: Long,
-    /** How loud the slice was above the room's quiet, in decibels (0 is the room's own hum). */
+    /** Decibels above the clock's room baseline, not a calibrated sound-pressure measurement. */
     val level: Double = 0.0,
-    /** Short bursts of sound: a turn, a rustle of the covers. */
     val movements: Int = 0,
 ) {
-    /** How much the slice says "not asleep". */
-    val activity: Double get() = min(movements, 6).toDouble()
+    /** Match iOS: only low level AND no short bursts counts as observed quiet. */
+    val quiet: Boolean get() = movements == 0 && level < QUIET_DB
 
-    companion object { const val SECONDS = 30L; const val MS = SECONDS * 1000 }
-}
-
-/** Estimates the phase of each slice. Actigraphy-style: activity is smoothed over the minutes around each slice, and a slice is
- *  asleep when that stays low. Inside sleep, a 90-minute cycle decides where deep and dream sleep can fall, and the sound itself
- *  decides whether they did. */
-object SleepStager {
-    private const val CYCLE = 180          // one sleep cycle, in slices
-    private const val ONSET_RUN = 20       // ten minutes of quiet before sleep counts as begun
-
-    fun stages(epochs: List<SleepEpoch>): List<SleepStage> {
-        val n = epochs.size
-        if (n == 0) return emptyList()
-        val activity = epochs.map { it.activity }
-
-        // Smoothed activity: the minutes before a slice weigh more than the ones after it.
-        val weights = listOf(-4 to 0.06, -3 to 0.08, -2 to 0.12, -1 to 0.18, 0 to 0.3, 1 to 0.14, 2 to 0.08)
-        val asleep = BooleanArray(n)
-        for (i in 0 until n) {
-            var s = 0.0
-            for ((k, w) in weights) if (i + k in 0 until n) s += w * activity[i + k]
-            asleep[i] = s < 0.55
-        }
-
-        // Rescoring: a short stretch of "sleep" inside a long wake is still wake.
-        var i = 0
-        while (i < n) {
-            if (!asleep[i]) { i++; continue }
-            var j = i
-            while (j < n && asleep[j]) j++
-            val before = wakeRun(i, asleep)
-            if (j - i < 4 && before >= 10) for (k in i until j) asleep[k] = false
-            i = j
-        }
-
-        val result = MutableList(n) { SleepStage.Awake }
-        val onset = firstSustainedSleep(asleep) ?: return result
-        val lastSleep = asleep.indexOfLast { it }.takeIf { it >= 0 } ?: onset
-
-        var still = 0
-        for (k in onset..lastSleep) {
-            if (!asleep[k]) { result[k] = SleepStage.Awake; still = 0; continue }
-            still = if (activity[k] == 0.0) still + 1 else 0
-            val sinceOnset = k - onset
-            val cycleIndex = sinceOnset / CYCLE
-            val phase = (sinceOnset % CYCLE).toDouble() / CYCLE
-
-            // Deep sleep sits early in each cycle and fades from cycle to cycle.
-            val deepEnd = max(0.2, 0.6 - 0.12 * cycleIndex)
-            val deepPossible = cycleIndex < 4 && phase >= 0.12 && phase <= deepEnd
-            // Dream sleep closes each cycle and grows later in the night. Never in the first hour.
-            val remStart = max(0.55, 0.82 - 0.07 * cycleIndex)
-            val remPossible = sinceOnset >= 120 && phase >= remStart
-
-            result[k] = when {
-                deepPossible && still >= 6 && epochs[k].level < 12 -> SleepStage.Deep
-                remPossible && activity[k] <= 1 -> SleepStage.Rem
-                else -> SleepStage.Light
-            }
-        }
-        return result
-    }
-
-    /** Where sleep begins: the first ten minutes in a row that are all asleep. */
-    internal fun firstSustainedSleep(asleep: BooleanArray): Int? {
-        var run = 0
-        for ((i, a) in asleep.withIndex()) {
-            run = if (a) run + 1 else 0
-            if (run >= ONSET_RUN) return i - ONSET_RUN + 1
-        }
-        return null
-    }
-
-    private fun wakeRun(index: Int, asleep: BooleanArray): Int {
-        var count = 0
-        var k = index - 1
-        while (k >= 0 && !asleep[k]) { count++; k-- }
-        return count
+    companion object {
+        const val SECONDS = 30L
+        const val MS = SECONDS * 1000
+        const val QUIET_DB = 10.0
+        const val MAX_SLOTS = 1920
     }
 }
 
-/** One tracked night: what NOCTIS heard, the phases estimated from it, and how it ended. */
+/** Each entry remains tied to its clock time. Never splice across a gap or count a duplicate twice. */
 class SleepNight(
     val id: String = UUID.randomUUID().toString(),
-    /** Epoch milliseconds. */
     val start: Long,
     val end: Long,
-    val epochs: List<SleepEpoch>,
-    /** When NOCTIS woke the owner at a light moment, if it did. */
+    epochs: List<SleepEpoch>,
     val lightWake: Long? = null,
-    /** Whether this night is invented, for the preview. */
     val sample: Boolean = false,
 ) {
-    /** Phases are worked out from the slices every time, so a better estimate reaches old nights too. */
-    val stages: List<SleepStage> = SleepStager.stages(epochs)
+    val trackedSeconds = ((end - start) / 1000L).coerceIn(0, SleepEpoch.MAX_SLOTS * SleepEpoch.SECONDS)
+    private val slotCount = ((trackedSeconds + SleepEpoch.SECONDS - 1) / SleepEpoch.SECONDS).toInt()
+    // Legacy caches can contain out-of-order or duplicate samples. Retain the strongest
+    // evidence of activity in a slot, never turn an invalid or absent value into quiet.
+    private val samples = arrayOfNulls<SleepEpoch>(slotCount).also { slots ->
+        for (e in epochs) {
+            if (e.start !in start until end || !e.level.isFinite() || e.level < 0 || e.movements < 0) continue
+            val index = ((e.start - start) / SleepEpoch.MS).toInt()
+            if (index !in slots.indices) continue
+            val prev = slots[index]
+            slots[index] = SleepEpoch(start + index * SleepEpoch.MS,
+                maxOf(e.level, prev?.level ?: 0.0), maxOf(e.movements, prev?.movements ?: 0))
+        }
+    }
+    val epochs = samples.filterNotNull()
+    val states = samples.map { when { it == null -> RoomState.Missing; it.quiet -> RoomState.Quiet; else -> RoomState.Active } }
+    private fun slotSeconds(i: Int) = minOf(SleepEpoch.SECONDS, trackedSeconds - i * SleepEpoch.SECONDS)
+    private fun seconds(state: RoomState): Long = states.indices.sumOf { if (states[it] == state) slotSeconds(it) else 0L }
+    val quietSeconds = seconds(RoomState.Quiet)
+    val activeSeconds = seconds(RoomState.Active)
+    val observedSeconds = quietSeconds + activeSeconds
+    val missingSeconds = trackedSeconds - observedSeconds
+    val coveragePercent = if (trackedSeconds == 0L) 0 else (100 * observedSeconds / trackedSeconds).toInt()
+    val bursts = this.epochs.sumOf { it.movements.toLong() }
+    val hasReadings = observedSeconds >= 10 * 60
+    /** A product rule for comparisons, not a confidence score or medical threshold. */
+    val comparable = observedSeconds >= 30 * 60 && coveragePercent >= 80
 
-    private val slice get() = SleepEpoch.MS
-
-    val onsetIndex: Int? get() = stages.indexOfFirst { it != SleepStage.Awake }.takeIf { it >= 0 }
-    val lastSleepIndex: Int? get() = stages.indexOfLast { it != SleepStage.Awake }.takeIf { it >= 0 }
-    val fellAsleep: Long? get() = onsetIndex?.let { epochs[it].start }
-    val wokeUp: Long? get() = lastSleepIndex?.let { epochs[it].start + slice }
-
-    /** Seconds in a phase, between falling asleep and waking. */
-    fun seconds(stage: SleepStage): Long {
-        val a = onsetIndex
-        val b = lastSleepIndex
-        if (a == null || b == null) return if (stage == SleepStage.Awake) (end - start) / 1000 else 0
-        return stages.subList(a, b + 1).count { it == stage } * SleepEpoch.SECONDS
+    val longestQuietSeconds: Long = run {
+        var streak = 0L
+        var longest = 0L
+        for (i in states.indices) {
+            streak = if (states[i] == RoomState.Quiet) streak + slotSeconds(i) else 0L
+            longest = maxOf(longest, streak)
+        }
+        longest
     }
 
-    val asleepSeconds: Long get() = seconds(SleepStage.Light) + seconds(SleepStage.Deep) + seconds(SleepStage.Rem)
-    val inBedSeconds: Long get() = (end - start) / 1000
-
-    /** Times sleep was broken by two minutes or more awake. */
-    val wakings: Int get() {
-        val a = onsetIndex ?: return 0
-        val b = lastSleepIndex ?: return 0
-        var count = 0
-        var run = 0
-        for (i in a..b) {
-            if (stages[i] == SleepStage.Awake) run++ else { if (run >= 4) count++; run = 0 }
+    data class Run(val state: RoomState, val start: Long, val end: Long)
+    val runs: List<Run> by lazy {
+        val result = ArrayList<Run>()
+        for ((i, state) in states.withIndex()) {
+            val from = start + i * SleepEpoch.MS
+            val to = from + slotSeconds(i) * 1000
+            val previous = result.lastOrNull()
+            if (previous?.state == state) result[result.lastIndex] = previous.copy(end = to)
+            else result.add(Run(state, from, to))
         }
-        return count
-    }
-
-    /** Whether there was enough sleep to say anything: half an hour. */
-    val hasSleep: Boolean get() = asleepSeconds >= 30 * 60
-
-    val bursts: Int get() = epochs.sumOf { it.movements }
-
-    /** Phases as runs, for a chart. */
-    data class Run(val stage: SleepStage, val start: Long, val end: Long)
-    val runs: List<Run> get() {
-        val out = ArrayList<Run>()
-        for ((i, s) in stages.withIndex()) {
-            val t = epochs[i].start
-            val last = out.lastOrNull()
-            if (last != null && last.stage == s && last.end == t) out[out.size - 1] = last.copy(end = t + slice)
-            else out.add(Run(s, t, t + slice))
-        }
-        return out
+        result
     }
 
     /** The day the night belongs to: the morning it ended. */
@@ -216,10 +124,11 @@ class SleepNight(
         /** One night from NOCTIS's report: one byte per 30 seconds, upper nibble the level in 2 dB steps, lower nibble the
          *  bursts, FF a missing reading. Null when the report isn't the one asked for. */
         fun decode(reply: JSONObject, id: String, startSeconds: Long): SleepNight? {
-            if (reply.optDouble("start", -1.0).toLong() != startSeconds) return null
-            val text = reply.optString("data")
+            if (reply.optDouble("start", -1.0) != startSeconds.toDouble()) return null
+            val text = reply.opt("data") as? String ?: return null
+            if (text.length > SleepEpoch.MAX_SLOTS * 4 / 3) return null
             val bytes = try { Base64.getDecoder().decode(text) } catch (e: Exception) { return null }
-            if (bytes.size > 1920) return null
+            if (bytes.size > SleepEpoch.MAX_SLOTS) return null
             val startMs = startSeconds * 1000
             val epochs = bytes.withIndex().mapNotNull { (i, b) ->
                 val v = b.toInt() and 0xFF
@@ -233,24 +142,19 @@ class SleepNight(
 }
 
 object SleepTrend {
-    /** The average time asleep over the nights given, ignoring nights without sleep. */
-    fun averageAsleep(nights: List<SleepNight>): Long? {
-        val real = nights.filter { it.hasSleep }
-        return if (real.isEmpty()) null else real.sumOf { it.asleepSeconds } / real.size
+    fun averageQuiet(nights: List<SleepNight>): Long? {
+        val usable = nights.filter { it.comparable }
+        return if (usable.isEmpty()) null else usable.sumOf { it.quietSeconds } / usable.size
     }
+}
 
-    /** How much the time of falling asleep varies, in minutes. */
-    fun bedtimeSpread(nights: List<SleepNight>, zone: ZoneId = ZoneId.systemDefault()): Double? {
-        val minutes = nights.mapNotNull { n ->
-            val t = n.fellAsleep?.takeIf { n.hasSleep } ?: return@mapNotNull null
-            val z = Instant.ofEpochMilli(t).atZone(zone)
-            var m = (z.hour * 60 + z.minute).toDouble()
-            if (m < 12 * 60) m += 24 * 60
-            m
-        }
-        if (minutes.size < 2) return null
-        val mean = minutes.average()
-        return sqrt(minutes.sumOf { (it - mean) * (it - mean) } / minutes.size)
+/** Never round a short sound burst or a single missing slot up to a whole minute. */
+fun roomDuration(seconds: Long): String {
+    val remainder = seconds % 60
+    return when {
+        remainder == 0L -> sleepDuration(seconds)
+        seconds < 60 -> "$seconds s"
+        else -> sleepDuration(seconds - remainder) + " $remainder s"
     }
 }
 
@@ -281,8 +185,7 @@ object SampleSleep {
         fun unit(): Double = (next() ushr 11).toDouble() / (1L shl 53).toDouble()
     }
 
-    /** A plausible night: in bed at 23:20, asleep by about 23:40, a few stirs, a short waking around 3:42, a light moment at
-     *  6:48 inside the alarm's window. Deterministic, so pictures are the same every run. */
+    /** A sample room from 23:20 to 06:48 with short bursts, background noise and a quieter stretch. */
     fun night(endingOn: LocalDate, zone: ZoneId = ZoneId.systemDefault(), seed: Long = 7, shiftMinutes: Int = 0): SleepNight {
         val rng = SplitMix64(seed)
         val morning = endingOn.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -297,10 +200,7 @@ object SampleSleep {
             var moves = 0
             if (minute < 18) moves = (rng.unit() * 4).toInt() + 1
             else {
-                val phase = ((minute - 18) % 90) / 90
-                if (phase > 0.92 || phase < 0.03) moves = if (rng.unit() < 0.5) 2 else 1
-                else if (phase > 0.78) moves = if (rng.unit() < 0.25) 1 else 0
-                else if (rng.unit() < 0.03) moves = 1
+                if (rng.unit() < 0.04) moves = 1
             }
             if (minute > 150 && minute < 205 && rng.unit() < 0.7) level += 8
             if (kotlin.math.abs(minute - 262) < 4) moves = 3

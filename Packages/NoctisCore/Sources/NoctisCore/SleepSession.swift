@@ -237,7 +237,11 @@ public final class SleepSession {
     public func wakeUp() {
         guard state == .tracking else { return }
         guard let listener else {
-            guard !syncing, let started, let device = noctis as? AppModel else { return }
+            guard !syncing else { return }
+            guard let started, let device = noctis as? AppModel, let channel = device.link?.channel else {
+                syncError = "This phone isn’t linked. End the night on NOCTIS, then reconnect to collect the report."
+                return
+            }
             syncing = true
             syncError = nil
             Task {
@@ -245,20 +249,20 @@ public final class SleepSession {
                 do {
                     let reply = try await device.nightCommand("finish", start: started)
                     guard self.started == started, state == .tracking else { return }
+                    guard device.link?.channel == channel else { throw BridgeError.notLinked }
                     let night = try Self.decodeNight(reply, id: nightID, start: started)
-                    if let channel = device.link?.channel {
-                        UserDefaults.standard.set(started.timeIntervalSince1970,
-                                                  forKey: "night.received." + String(channel.suffix(12)))
-                    }
+                    UserDefaults.standard.set(started.timeIntervalSince1970,
+                                              forKey: "night.received." + String(channel.suffix(12)))
                     lightWake = night.lightWake
-                    finishedTooShort = night.inBed < Self.shortest
+                    finishedTooShort = night.observedDuration < Self.shortest
                     if !finishedTooShort { book.add(night) }
                     book.keepInProgress(nil)
                     finished = night
                     self.started = nil
                     state = .morning
                 } catch {
-                    syncError = "No report yet. Check NOCTIS and the bridge, then hold again to retry."
+                    guard self.started == started, state == .tracking else { return }
+                    syncError = "No report yet. Check the clock and connection, then retry."
                 }
             }
             return

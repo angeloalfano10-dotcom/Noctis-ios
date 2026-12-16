@@ -87,16 +87,16 @@ fun SetupScreen(ui: Ui, m: AppModel) {
                         LabeledSection("Voice") { VoicePicker(ui.local.ai.voice) { v -> m.saveAi(ui.local.ai.copy(voice = v), confirm = null) } }
                     }
                     2 -> {
-                        Txt("Sleep, read gently.", T.Display, P.primary, Modifier.semantics { heading() })
-                        Txt("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Return here for your morning estimate.", T.Body, P.secondary)
+                        Txt("Your room overnight.", T.Display, P.primary, Modifier.semantics { heading() })
+                        Txt("Leave your phone outside the bedroom. Swipe down on NOCTIS and tap Start sleep. Come back for the report in the morning.", T.Body, P.secondary)
                         Tile(padding = 0.dp) {
-                            RowItem(Glyphs.Moon, "Phases, estimated", "Light, deep and dream sleep, worked out from how the room sounds.")
+                            RowItem(Glyphs.Moon, "Quiet and active periods", "See when your room was quiet, when it was active and when readings were missing.")
                             Hairline(RowInset)
                             RowItem(Glyphs.Alarm, "A gentler alarm", "Within your wake window, NOCTIS can ring early if it hears you stir.")
                             Hairline(RowInset)
-                            RowItem(Glyphs.Shield, "Nothing recorded", "NOCTIS counts changes in room sound. Your phone gets numbers only.")
+                            RowItem(Glyphs.Shield, "No sleep audio saved", "NOCTIS counts changes in room sound. Your phone gets numbers only.")
                         }
-                        Footnote("Your phone never needs microphone access. Sleep stages are estimates.")
+                        Footnote("Your phone never needs microphone access. Room sound can’t tell whether you were asleep.")
                     }
                     else -> {
                         Txt("Your day, out loud.", T.Display, P.primary, Modifier.semantics { heading() })

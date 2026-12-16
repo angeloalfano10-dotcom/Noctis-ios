@@ -12,7 +12,7 @@ The old four-tab app (version 2.0.0, ntfy.sh, dark only) was replaced.
 - **Link** NOCTIS with the six-digit code it reads out (after an agreement sheet that says who receives what).
 - **Alarms** are set on NOCTIS (time, days, wake window, tone). NOCTIS keeps and rings them. There is no alarm in the app.
 - **Sleep**: the phone never listens. NOCTIS's own microphone tracks the night; `finish` returns one byte per 30 s and the
-  app estimates the phases (`data/Sleep.kt`, a port of the iPhone `SleepStager`). Shown as estimates, never as medical data.
+  app shows observed quiet, sound activity and missing readings, never sleep stages. Ten observed minutes save a report; weekly comparisons require 30 observed minutes and 80% coverage.
 - **How it talks** (personality, voice), **calendar and email** (Google, held by NOCTIS's own service), **people** NOCTIS
   may write to, **weather** place.
 - **Privacy**: four-part notice, turn off sharing (NOCTIS forgets), delete account and data, licences.

@@ -55,7 +55,9 @@ private struct NightView: View {
                     if sleep.syncing {
                         ProgressView("Bringing your night home").tint(Ink.lamp)
                     } else {
-                        HoldButton(title: "Hold to end the night", done: "I’m up") { sleep.wakeUp() }
+                        HoldButton(title: sleep.syncError == nil ? "I’m up · Tap or hold" : "Retry · Tap or hold",
+                                   done: sleep.syncError == nil ? "I’m up" : "Retry report",
+                                   retry: sleep.syncError != nil) { sleep.wakeUp() }
                     }
                 }
                     .padding(.horizontal, 32)
@@ -72,7 +74,7 @@ private struct NightView: View {
         .ignoresSafeArea(edges: .horizontal)
         .environment(\.colorScheme, .dark)
         .contentShape(Rectangle())
-        .onTapGesture { wake() }
+        .simultaneousGesture(TapGesture().onEnded { wake() })
         .onAppear { wake() }
         .onDisappear { fade?.cancel() }
         .statusBarHidden(!awake)
@@ -163,16 +165,18 @@ private struct PulseDot: View {
     }
 }
 
-/// A button that must be held for a second, so a hand in the dark doesn't end the night. VoiceOver can press it at once.
+/// An ordinary tap asks once; holding for a second or using VoiceOver is the deliberate shortcut.
 struct HoldButton: View {
     let title: String
     let done: String
+    var retry = false
     let action: () -> Void
     @State private var progress: CGFloat = 0
-    @State private var finished = false
+    @State private var confirmEnd = false
+    @State private var held = false
 
     var body: some View {
-        Text(finished ? done : title)
+        Text(title)
             .noctis(.button, .night)
             .frame(maxWidth: .infinity, minHeight: Metric.controlHeight)
             .background {
@@ -186,14 +190,25 @@ struct HoldButton: View {
             .clipShape(Capsule())
             .contentShape(Capsule())
             .onLongPressGesture(minimumDuration: Pace.holdSeconds, maximumDistance: 40) {
-                finished = true
-                Haptics.success()
+                held = true
+                confirmEnd = false
+                Haptics.tap()
                 action()
             } onPressingChanged: { pressing in
-                if pressing { Haptics.tap() }
+                if pressing { held = false; Haptics.tap() }
                 withAnimation(pressing ? .linear(duration: Pace.holdSeconds) : Pace.state) { progress = pressing ? 1 : 0 }
             }
+            .simultaneousGesture(TapGesture().onEnded {
+                guard !held else { return }
+                confirmEnd = true
+            })
+            .confirmationDialog(retry ? "Try to finish and collect the report again?" : "End the night on NOCTIS?",
+                                isPresented: $confirmEnd, titleVisibility: .visible) {
+                Button(retry ? "Retry" : "End the night") { action() }
+                Button("Cancel", role: .cancel) {}
+            }
             .accessibilityElement()
+            .accessibilityIdentifier("night.end")
             .accessibilityLabel(done)
             .accessibilityHint("Ends the night and shows how it went")
             .accessibilityAddTraits(.isButton)
@@ -220,7 +235,7 @@ private struct MorningView: View {
                 if let night = sleep.finished {
                     if sleep.finishedTooShort {
                         Tile {
-                            Text("NOCTIS needs ten minutes of room readings to estimate a night.")
+                            Text("NOCTIS needs ten minutes of usable room readings to save a report.")
                                 .noctis(.body)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

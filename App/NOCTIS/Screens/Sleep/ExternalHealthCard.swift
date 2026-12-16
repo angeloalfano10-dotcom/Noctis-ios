@@ -13,7 +13,7 @@ struct ExternalHealthCard: View {
     private var subtitle: String {
         switch model.externalSleepAccess {
         case .allowed: return "Read only, kept separate from NOCTIS"
-        case .denied: return "Health access denied in Settings"
+        case .denied: return "Couldn’t complete the Health request"
         case .notAsked: return "Optional, off by default"
         case .unavailable: return "Unavailable on this device"
         }
@@ -92,21 +92,30 @@ struct ExternalHealthCard: View {
 
                 switch model.externalSleepAccess {
                 case .allowed:
-                    if let summary = model.externalSleepSummary {
+                    if let summary = model.externalSleepSummary, let night = referenceNight,
+                       summary.start == night.start, summary.end == night.end {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Source: \(summary.sourceLabel)")
                                 .noctis(.footnote, .secondary)
-                            Text("Asleep in Health: \(sleepDuration(summary.asleepDuration)), in bed \(sleepDuration(summary.inBedDuration))")
-                                .noctis(.small, .primary, tabular: true)
+                            if summary.asleepDuration > 0 {
+                                Text("Asleep in Health: \(sleepDuration(summary.asleepDuration))")
+                                    .noctis(.small, .primary, tabular: true)
+                            }
+                            if summary.inBedDuration > 0 {
+                                Text("In bed in Health: \(sleepDuration(summary.inBedDuration))")
+                                    .noctis(.small, .primary, tabular: true)
+                            }
+                            Text("Only this session. Overlapping records of the same type count once.")
+                                .noctis(.footnote, .secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
-                        Text("No Apple Health sleep record matched that night’s window. NOCTIS room estimates stay separate.")
+                        Text("Refresh to check this session. Health may return no records if there is no matching data or read access is off.")
                             .noctis(.small, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 case .denied:
-                    Text("Health access is turned off. NOCTIS room reports, alarms, and weekly summaries keep working without it.")
+                    Text("Check Health access in Settings. Room reports and alarms work without it.")
                         .noctis(.small, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 case .notAsked:
