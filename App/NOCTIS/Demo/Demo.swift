@@ -101,7 +101,7 @@ enum Demo {
         case .tonightNoAlarm:
             signedIn = true; linked = true; local.onboarded = true; alarmsOverride = []
         case .tonightStale:
-            signedIn = true; linked = true; local.onboarded = true; local.aiPending = true
+            signedIn = true; linked = true; local.onboarded = true; local.aiRevision = local.aiSentRevision + 1
         case .tonightTracking:
             signedIn = true; linked = true; local.onboarded = true; tracking = true
         default:

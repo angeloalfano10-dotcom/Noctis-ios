@@ -1,4 +1,5 @@
 import SwiftUI
+import NoctisCore
 
 private struct NoctisNowKey: EnvironmentKey {
     static let defaultValue: @Sendable (Date) -> Date = { $0 }

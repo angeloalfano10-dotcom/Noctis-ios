@@ -101,7 +101,7 @@ struct DesignGallery: View {
                             Capsule()
                                 .fill(Ink.sunriseGradient)
                                 .frame(height: 14)
-                            Text(VisualIdentity.rgb565Limitations)
+                            Text(VisualIdentity.rgb565Limitations.joined(separator: " "))
                                 .noctis(.footnote, .tertiary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
