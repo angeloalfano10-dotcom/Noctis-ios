@@ -69,6 +69,10 @@ struct DeviceView: View {
 
 
     var body: some View {
+        accessible(lifecycle(floating(stage)))
+    }
+
+    private var stage: some View {
         GeometryReader { geo in
             let side = geo.size.width
             ZStack {
@@ -93,11 +97,19 @@ struct DeviceView: View {
             .contentShape(Rectangle())
         }
         .aspectRatio(0.99, contentMode: .fit)
+    }
+
+    private func floating<V: View>(_ content: V) -> some View {
+        content
         .phaseAnimator(reduced || phase != .active ? [false] : [false, true]) { view, high in
             view.offset(y: high && !reduced && phase == .active ? -4 : 0)
         } animation: { _ in
             .easeInOut(duration: 2.8)
         }
+    }
+
+    private func lifecycle<V: View>(_ content: V) -> some View {
+        content
         .onAppear {
             controller.animator.reduceMotion = reduced
             controller.setTilt(interactive && !reduced && phase == .active)
@@ -110,6 +122,10 @@ struct DeviceView: View {
         .onDisappear { controller.setTilt(false) }
         .onChange(of: mood) { _, now in controller.animator.mood = now }
         .onChange(of: hopSignal) { _, _ in controller.hop() }
+    }
+
+    private func accessible<V: View>(_ content: V) -> some View {
+        content
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("NOCTIS")
         .accessibilityHint(interactive ? "Makes its eyes hop" : "")
