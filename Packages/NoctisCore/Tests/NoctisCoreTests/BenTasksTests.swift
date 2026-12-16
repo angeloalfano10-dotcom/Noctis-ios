@@ -156,11 +156,12 @@ final class BenTasksTests: XCTestCase {
 
     func testAlarmTimelineMidnightRolloverDisabledSunriseAndSerialization() throws {
         var alarm = DeviceAlarm(id: "mid", hour: 0, minute: 15, days: [], window: 30, on: true, date: "20261215", omit: "20261215", tone: 2, sunrise: 20)
-        alarm.zone = "UTC"
         let json = alarm.json
         XCTAssertEqual(json["date"].string, "20261215")
         XCTAssertEqual(json["omit"].string, "20261215")
+        // The zone is not on the wire: the app fills it in from the board's `boardZone` after decoding.
         XCTAssertEqual(DeviceAlarm(json: json), alarm)
+        alarm.zone = "UTC"
 
         let now = date(14, 22, 0)
         let timeline = AlarmTimeline.build(for: alarm, after: now, calendar: utc)
