@@ -222,7 +222,7 @@ fun ProfileSheet(ui: Ui, m: AppModel, close: () -> Unit, open: (Sheet) -> Unit) 
         }
 
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt("NOCTIS is not a medical device. Sleep phases are estimates from the sound of the room.", T.Footnote, P.secondary, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Txt("NOCTIS is not a medical device. The report shows room activity, not sleep stages.", T.Footnote, P.secondary, align = androidx.compose.ui.text.style.TextAlign.Center)
             Txt("© 2026 offhours. Own your off hours.", T.Footnote, P.secondary, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }

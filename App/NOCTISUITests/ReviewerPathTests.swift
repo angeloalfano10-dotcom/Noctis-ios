@@ -15,6 +15,25 @@ final class ReviewerPathTests: XCTestCase {
         add(attachment)
     }
 
+    func testSoftwarePreviewQueuesAndCancelsFromTheDeviceTab() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-NOCTIS_DEMO", "device", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let install = app.buttons["installSoftwareUpdate"]
+        let scroll = app.scrollViews.firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 15))
+        for _ in 0..<12 where !install.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(install.isHittable)
+        install.tap()
+        let cancel = app.buttons["cancelSoftwareUpdate"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !cancel.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(install.waitForExistence(timeout: 10))
+        XCTAssertFalse(cancel.exists)
+    }
+
     func testFromTheFirstScreenIntoThePreviewAndBack() {
         let app = XCUIApplication()
         app.launchArguments = ["-NOCTIS_DEMO", "welcome", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

@@ -102,6 +102,16 @@ final class FakeNoctis: @unchecked Sendable {
     var nightStart: Date?
     var tracking = false
     private(set) var wakes: [String] = []
+    /// NOCTIS's software, as it reports it. Nil = a NOCTIS that can't update over the internet (no `fw` in its state).
+    var fw: [String: JSON]?
+    /// What NOCTIS answers to `fwinstall` when it isn't a good moment.
+    var installRefusal: String?
+    /// What the next `fwcheck` finds: the version it announces.
+    var announces: String?
+    /// What `fwinstall` was asked for.
+    private(set) var installs: [String] = []
+    private(set) var firmwareCancels: [String?] = []
+    var offlineInstallReply = false
     var connectURL: String? = "https://connect.example.test/abc"
     /// An error to answer the next request with.
     var errorForNext: String?
@@ -153,6 +163,7 @@ final class FakeNoctis: @unchecked Sendable {
         }
         if let nightStart { out["night"] = .number(nightStart.timeIntervalSince1970) }
         if tracking { out["tracking"] = .bool(true) }
+        if let fw { out["fw"] = .object(fw) }
         return .object(out)
     }
 
@@ -221,6 +232,50 @@ final class FakeNoctis: @unchecked Sendable {
                 out["data"] = .string(nightData.base64EncodedString())
             case "wake" where takesAlarms:
                 wakes.append(args["id"].stringValue)
+            case "fwcheck" where fw != nil:
+                fw?["checked"] = .number(1_800_000_100)
+                if let version = announces {
+                    fw?["state"] = "available"; fw?["latest"] = .string(version); fw?["notes"] = "Smoother sunrise."
+                }
+                out["state"] = state()
+            case "fwinstall" where fw != nil:
+                if let why = installRefusal {
+                    out = ["re": .string(id), "ok": false, "error": .string(why)]
+                } else if let version = args["v"].string, version == fw?["latest"]?.string {
+                    installs.append(version)
+                    if offlineInstallReply {
+                        var cached = state().objectValue ?? [:]
+                        cached["boardOffline"] = true
+                        out["state"] = .object(cached)
+                    } else {
+                        if fw?["can_queue"]?.bool == true, fw?["why"]?.string != nil {
+                            fw?["state"] = "queued"
+                            fw?["queued"] = .string(version)
+                        } else {
+                            fw?["v"] = args["v"]
+                            fw?["state"] = "trial"
+                            fw?["latest"] = nil
+                            // Old firmware may emit optimistic prose. The app must ignore it during the trial.
+                            fw?["last"] = .string("Updated to \(version)")
+                        }
+                        out["state"] = state()
+                    }
+                } else {
+                    out = ["re": .string(id), "ok": false, "error": "That version is no longer available."]
+                }
+            case "fwcancel" where fw?["can_queue"]?.bool == true:
+                if fw?["state"]?.string == "queued", let queued = fw?["queued"]?.string,
+                   args["v"].isNull || args["v"].string == queued {
+                    firmwareCancels.append(args["v"].string)
+                    fw?["state"] = "available"
+                    fw?["queued"] = nil
+                    out["state"] = state()
+                } else {
+                    out = ["re": .string(id), "ok": false, "error": "This update is no longer waiting."]
+                }
+            case "fwauto" where fw != nil:
+                fw?["auto"] = .bool(args["on"].boolValue)
+                out["state"] = state()
             case "unlink":
                 links[channel] = nil
             case "agenda":
@@ -387,7 +442,12 @@ final class FakeDeviceCalendar: DeviceCalendar {
         return access == .allowed
     }
 
-    func events(days: Int) async -> [DeviceEvent] { access == .allowed ? list : [] }
+    var beforeReturningEvents: (@MainActor (Int) async -> Void)?
+    func events(days: Int) async -> [DeviceEvent] {
+        let snapshot = access == .allowed ? list : []
+        await beforeReturningEvents?(days)
+        return snapshot
+    }
 }
 
 struct HookedProvider: BridgeProviding {

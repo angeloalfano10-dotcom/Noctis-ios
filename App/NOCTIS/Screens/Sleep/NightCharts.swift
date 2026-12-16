@@ -89,25 +89,16 @@ struct RoomSoundChart: View {
 
     static func spoken(_ night: SleepNight) -> String {
         let span = "Session \(night.start.formatted(date: .omitted, time: .shortened)) to \(night.end.formatted(date: .omitted, time: .shortened)). "
-        guard night.hasObservedData else {
-            return span + "No usable room readings recorded. Missing readings for \(spokenDuration(night.missingDuration))."
-        }
+        guard night.observedSlotCount > 0 else { return span + "No room readings." }
         var parts = [
-            "Observed quiet time \(spokenDuration(night.observedQuietTime))",
-            disturbancePhrase(night.disturbanceCount),
+            "\(night.coveragePercent) percent coverage",
+            "Room quiet for \(spokenDuration(night.observedQuietTime))",
+            NightReport.soundPeriods(night.soundPeriodCount),
         ]
-        if night.missingDuration >= 30 {
+        if night.missingDuration > 0 {
             parts.append("missing readings \(spokenDuration(night.missingDuration))")
         }
         return span + parts.joined(separator: ", ") + "."
-    }
-
-    private static func disturbancePhrase(_ count: Int) -> String {
-        switch count {
-        case 0: return "no disturbances"
-        case 1: return "1 disturbance"
-        default: return "\(count) disturbances"
-        }
     }
 }
 
@@ -140,11 +131,13 @@ struct RoomActivityStrip: View {
 
 /// "1 hour 40 minutes": a duration in words, for VoiceOver, which reads "h" and "min" as letters.
 func spokenDuration(_ seconds: TimeInterval) -> String {
-    let total = Int((max(0, seconds) / 60).rounded())
+    let whole = Int(max(0, seconds).rounded())
+    let total = whole / 60, remainder = whole % 60
     let h = total / 60, m = total % 60
     var parts: [String] = []
     if h > 0 { parts.append(h == 1 ? "1 hour" : "\(h) hours") }
-    if m > 0 || h == 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+    if m > 0 || (h == 0 && remainder == 0) { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+    if remainder > 0 { parts.append(remainder == 1 ? "1 second" : "\(remainder) seconds") }
     return parts.joined(separator: " ")
 }
 
@@ -195,7 +188,7 @@ struct WeekChart: View {
             }
         }
         .chartYAxis(.hidden)
-        .chartYScale(domain: 0...11)
+        .chartYScale(domain: 0.0...max(11.0, (bars.map(\.hours).max() ?? 0) + 1))
         .chartLegend(.hidden)
         .frame(height: 170)
         .accessibilityElement(children: .ignore)

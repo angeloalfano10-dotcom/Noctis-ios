@@ -68,20 +68,15 @@ import kotlinx.coroutines.launch
 import tech.offhours.noctis.AppModel
 import tech.offhours.noctis.Ui
 import tech.offhours.noctis.data.SleepNight
-import tech.offhours.noctis.data.SleepStage
+import tech.offhours.noctis.data.RoomState
+import tech.offhours.noctis.data.roomDuration
 import tech.offhours.noctis.data.SleepTrend
 import tech.offhours.noctis.data.sleepDuration
 import tech.offhours.noctis.data.sleepDurationPadded
 import java.time.LocalDate
 import java.time.ZoneId
 
-object StageColors {
-    val Deep = Color(0xFF4E5BD6)
-    val Light = Color(0xFF8EA2FF)
-    val Rem = Color(0xFFC47BE4)
-    @Composable fun awake() = P.accent
-    @Composable fun of(s: SleepStage) = when (s) { SleepStage.Deep -> Deep; SleepStage.Light -> Light; SleepStage.Rem -> Rem; SleepStage.Awake -> awake() }
-}
+private val QuietColor = Color(0xFF879EFF)
 
 /** 0 to 1 once, a moment after a chart first shows: bars grow in from nothing. Straight to 1 with reduced motion. */
 @Composable
@@ -92,169 +87,103 @@ fun rememberGrow(delayMs: Long = 150): Float {
     return a.value
 }
 
-const val ESTIMATE_LINE = "Estimated from room sound. Not a medical measurement."
-
 private fun is24(ctx: android.content.Context) = android.text.format.DateFormat.is24HourFormat(ctx)
 
-/** One night, read back as three questions, one card each. Used for last night, any night in the list, and the morning. */
 @Composable
 fun NightReport(night: SleepNight, m: AppModel) {
     val ctx = LocalContext.current
     val zone = m.clockNow().zone
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        LabeledSection("How long did I sleep?") { NightSummary(night, zone, is24(ctx)) }
-        if (night.hasSleep) LabeledSection("When did I sleep deeply?") {
-            Tile {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Hypnogram(night, zone, is24(ctx))
-                    Txt(breakdown(night), T.Small, P.secondary, Modifier.clearAndSetSemantics { })
-                }
-            }
+        LabeledSection("Your room overnight") { NightSummary(night, zone, is24(ctx)) }
+        if (night.observedSeconds > 0) {
+            LabeledSection("Room sound") { Tile { RoomActivity(night, zone, is24(ctx)) } }
         }
-        LabeledSection("What did NOCTIS hear?") { Tile { RoomActivity(night) } }
     }
 }
 
-fun breakdown(n: SleepNight): String {
-    val parts = listOf(SleepStage.Deep to "Deep", SleepStage.Light to "light", SleepStage.Rem to "dream (REM)", SleepStage.Awake to "awake").mapNotNull { (s, name) ->
-        val d = n.seconds(s)
-        if (d >= 60) "$name ${sleepDuration(d)}" else null
-    }
-    return if (parts.isEmpty()) "" else parts.joinToString(", ") + "."
-}
-
-fun wokeLine(wakings: Int) = when (wakings) { 0 -> "Didn’t wake up"; 1 -> "Woke up once"; else -> "Woke up $wakings times" }
-
+/** Show what was observed, not an estimate of how long someone was asleep. */
 @Composable
-fun NightSummary(night: SleepNight, zone: ZoneId, is24: Boolean) {
+private fun NightSummary(night: SleepNight, zone: ZoneId, is24: Boolean) {
     Tile {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (night.hasSleep) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val count = rememberGrow(120)      // the hours count up to the night's total, as the iPhone's numbers roll in
-                    Txt(sleepDuration((night.asleepSeconds * count).toLong() / 60 * 60) + " asleep", T.Big, P.primary,
-                        Modifier.clearAndSetSemantics { contentDescription = "Asleep for ${sleepDuration(night.asleepSeconds)}" })
-                    Txt(ESTIMATE_LINE, T.Footnote, P.secondary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Txt(sleepDuration(night.seconds(SleepStage.Deep)) + " deep", T.Headline, modifier = Modifier.weight(1f))
-                    Txt(wokeLine(night.wakings), T.Headline, modifier = Modifier.weight(1f))
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (night.hasReadings) {
+                Txt(roomDuration(night.quietSeconds) + " quiet", T.Big)
+                Txt("Longest quiet stretch: ${roomDuration(night.longestQuietSeconds)}", T.Small)
+                Txt("Active room: ${roomDuration(night.activeSeconds)}", T.Small)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Txt("Too little sleep to read", T.Headline)
-                    Txt(ESTIMATE_LINE, T.Footnote, P.secondary)
-                }
+                Txt("Not enough room readings", T.Headline)
+                Txt("NOCTIS needs ten minutes of usable room readings to save a report.", T.Small, P.secondary)
             }
-            Txt("In bed ${Words.time(night.start, zone, is24)} to ${Words.time(night.end, zone, is24)}, ${sleepDuration(night.inBedSeconds)}", T.Small, P.secondary)
+            Txt("Tracked ${Words.time(night.start, zone, is24)} to ${Words.time(night.end, zone, is24)} · ${roomDuration(night.trackedSeconds)}", T.Small, P.secondary)
+            Txt("${night.coveragePercent}% coverage · ${roomDuration(night.observedSeconds)} measured", T.Label)
+            if (night.missingSeconds > 0) {
+                Txt("${roomDuration(night.missingSeconds)} without readings. Gaps don’t count as quiet.", T.Small, P.secondary)
+            }
+            if (night.hasReadings && !night.comparable) {
+                Txt("Not included in weekly comparisons. Those need 30 minutes of readings and at least 80% coverage.", T.Footnote, P.secondary)
+            }
             night.lightWake?.let { w ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(Glyphs.Alarm, tint = P.accent, size = 20.dp)
-                    Txt("NOCTIS woke you at a light moment, ${Words.time(w, zone, is24)}.", T.Small, P.primary)
-                }
+                Txt("Alarm signal at ${Words.time(w, zone, is24)}.", T.Small)
             }
-        }
-    }
-}
-
-/** The phases as four lanes, deep at the bottom: when, and for how long. */
-@Composable
-fun Hypnogram(night: SleepNight, zone: ZoneId, is24: Boolean) {
-    val measurer = rememberTextMeasurer()
-    val labelStyle = T.Footnote.copy(color = P.secondary)
-    val lanes = listOf(SleepStage.Awake, SleepStage.Rem, SleepStage.Light, SleepStage.Deep)
-    val colors = lanes.map { StageColors.of(it) }
-    val hair = P.hair
-    val desc = "Sleep phases from ${Words.time(night.start, zone, is24)} to ${Words.time(night.end, zone, is24)}. ${breakdown(night)}"
-    val grow = rememberGrow()
-    Canvas(Modifier.fillMaxWidth().height(170.dp).clearAndSetSemantics { contentDescription = desc }) {
-        val left = 74.dp.toPx()
-        val bottom = size.height - 22.dp.toPx()
-        val laneH = bottom / 4
-        val span = (night.end - night.start).coerceAtLeast(1).toFloat()
-        val w = size.width - left
-        lanes.forEachIndexed { i, s ->
-            val y = i * laneH
-            drawLine(hair, Offset(left, y + laneH), Offset(size.width, y + laneH), 1f)
-            val label = when (s) { SleepStage.Awake -> "Awake"; SleepStage.Rem -> "Dream"; SleepStage.Light -> "Light"; SleepStage.Deep -> "Deep" }
-            val layout = measurer.measure(label, labelStyle)
-            drawText(layout, topLeft = Offset(0f, y + (laneH - layout.size.height) / 2))
-        }
-        // The night draws itself from left to right, each bar rising into its lane.
-        night.runs.forEach { r ->
-            val lane = lanes.indexOf(r.stage)
-            val f = (r.start - night.start) / span
-            val local = ((grow * 1.25f - f) / 0.25f).coerceIn(0f, 1f)
-            if (local <= 0f) return@forEach
-            val x0 = left + f * w
-            val x1 = left + (r.end - night.start) / span * w
-            val bh = laneH * 0.64f * local
-            drawRoundRect(colors[lane], Offset(x0, lane * laneH + laneH * 0.5f - bh / 2), Size((x1 - x0).coerceAtLeast(2f), bh), CornerRadius(4.dp.toPx()))
-        }
-        // the time axis: start, middle, end
-        listOf(0f, 0.5f, 1f).forEach { f ->
-            val t = Words.time(night.start + (span * f).toLong(), zone, is24)
-            val layout = measurer.measure(t, labelStyle)
-            val x = (left + w * f - layout.size.width * f).coerceAtLeast(0f)
-            drawText(layout, topLeft = Offset(x, bottom + 4.dp.toPx()))
+            Txt("Room sound can’t tell who made a noise or whether you were asleep.", T.Footnote, P.secondary)
         }
     }
 }
 
 @Composable
-fun RoomActivity(night: SleepNight) {
-    val bursts = night.bursts
-    val missing = maxOf(0, (night.inBedSeconds / 30).toInt() - night.epochs.size)
+private fun RoomActivity(night: SleepNight, zone: ZoneId, is24: Boolean) {
     val amber = P.accent
-    val calm = Color(0xFF879EFF)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.semantics(mergeDescendants = true) { }) {
-        Txt("$bursts short sound bursts", T.Headline)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics(mergeDescendants = true) { }) {
+        Txt(if (night.bursts == 1L) "1 short sound burst" else "${night.bursts} short sound bursts", T.Headline)
         val grow = rememberGrow(250)
         Canvas(Modifier.fillMaxWidth().height(90.dp).clearAndSetSemantics { }) {
             val span = (night.end - night.start).coerceAtLeast(1).toFloat()
             val peak = night.epochs.maxOfOrNull { it.level }?.coerceAtLeast(6.0) ?: 6.0
             night.epochs.forEach { e ->
                 val x = (e.start - night.start) / span * size.width
+                val width = minOf(size.width - x, size.width * 30_000f / span)
                 val h = (maxOf(0.7, e.level) / peak * size.height).toFloat().coerceAtMost(size.height) * grow
-                drawRect(if (e.movements > 0) amber else calm, Offset(x, size.height - h), Size((size.width * 30_000f / span).coerceAtLeast(1f), h))
+                drawRect(if (e.quiet) QuietColor else amber, Offset(x, size.height - h), Size(width, h))
             }
         }
-        Txt("Taller bars mean a louder room. Amber marks short bursts. Gaps are missing readings.", T.Small, P.secondary)
-        if (missing > 0) Txt("${sleepDuration(missing * 30L)} without readings", T.Small, P.secondary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Txt(Words.time(night.start, zone, is24), T.Footnote, P.secondary)
+            Txt(Words.time(night.end, zone, is24), T.Footnote, P.secondary)
+        }
+        Txt("Taller bars mean louder sound. Amber marks activity, blue marks quiet. Gaps mean no reading.", T.Small, P.secondary)
     }
 }
 
-/** A night in the list: when, how long, and a thumbnail of its phases. */
+/** Preserve missing intervals instead of drawing through them. */
 @Composable
-fun PhaseStrip(night: SleepNight, modifier: Modifier = Modifier) {
-    val colors = SleepStage.entries.associateWith { StageColors.of(it) }
+fun RoomStrip(night: SleepNight, modifier: Modifier = Modifier) {
+    val amber = P.accent
     Canvas(modifier.clearAndSetSemantics { }) {
         val span = (night.end - night.start).coerceAtLeast(1).toFloat()
         night.runs.forEach { r ->
-            val x0 = (r.start - night.start) / span * size.width
-            val x1 = (r.end - night.start) / span * size.width
-            val d = r.stage.depth / 3f
-            val hgt = size.height * (0.34f + 0.66f * d)
-            drawRect(colors.getValue(r.stage), Offset(x0, size.height - hgt), Size((x1 - x0).coerceAtLeast(1f), hgt))
+            if (r.state == RoomState.Missing) return@forEach
+            val active = r.state == RoomState.Active
+            val h = size.height * (if (active) 0.95f else 0.36f)
+            val x = (r.start - night.start) / span * size.width
+            val width = (r.end - r.start) / span * size.width
+            drawRect(if (active) amber else QuietColor, Offset(x, size.height - h), Size(width, h))
         }
     }
 }
 
-/** The week as the iPhone draws it: one bar a night, deep at the bottom, then light, then dream sleep on top, with a dashed
- *  line at the average. The bars grow in when the chart first shows. */
+/** Observed quiet time only. A dot is a measured zero; an empty slot has no comparable data. */
 @Composable
 private fun WeekChart(week: List<Pair<LocalDate, SleepNight?>>) {
     val measurer = rememberTextMeasurer()
     val label = T.Footnote.copy(color = P.secondary)
     val small = T.Caption.copy(color = P.secondary, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-    val empty = P.fill
     val hair = P.hair
     val ink = P.secondary
     val grow = rememberGrow(200)
-    val real = week.mapNotNull { it.second?.takeIf { n -> n.hasSleep } }
-    val avg = SleepTrend.averageAsleep(real)
-    val top = ((week.mapNotNull { it.second?.asleepSeconds }.maxOrNull() ?: 0L).coerceAtLeast(8 * 3600L) / 3600f).let { kotlin.math.ceil(it / 2f) * 2f } * 3600f
-    val desc = week.joinToString(". ") { (d, n) -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) + ": " + (n?.takeIf { it.hasSleep }?.let { sleepDuration(it.asleepSeconds) } ?: "no night") }
+    val real = week.mapNotNull { it.second?.takeIf { n -> n.comparable } }
+    val avg = SleepTrend.averageQuiet(real)
+    val top = ((real.maxOfOrNull { it.quietSeconds } ?: 0L).coerceAtLeast(8 * 3600L) / 3600f).let { kotlin.math.ceil(it / 2f) * 2f } * 3600f
+    val desc = week.joinToString(". ") { (d, n) -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) + ": " + (n?.takeIf { it.comparable }?.let { roomDuration(it.quietSeconds) + " quiet" } ?: "no comparable readings") }
     Canvas(Modifier.fillMaxWidth().height(170.dp).clearAndSetSemantics { contentDescription = desc }) {
         val axis = 34.dp.toPx()
         val plotW = size.width - axis
@@ -271,17 +200,14 @@ private fun WeekChart(week: List<Pair<LocalDate, SleepNight?>>) {
         week.forEachIndexed { i, (d, n) ->
             val x = i * slot + slot * 0.22f
             val bw = slot * 0.56f
-            val night = n?.takeIf { it.hasSleep }
-            if (night == null) drawRoundRect(empty, Offset(x, plot - 5.dp.toPx()), Size(bw, 5.dp.toPx()), CornerRadius(3.dp.toPx()))
-            else {
+            val night = n?.takeIf { it.comparable }
+            if (night != null) {
                 val local = ((grow * 1.3f - i * 0.05f) / 1f).coerceIn(0f, 1f)
-                var base = plot
-                listOf(SleepStage.Deep to StageColors.Deep, SleepStage.Light to StageColors.Light, SleepStage.Rem to StageColors.Rem).forEach { (st, c) ->
-                    val hh = night.seconds(st) / top * (plot - 8.dp.toPx()) * local
-                    if (hh > 0f) {
-                        drawRoundRect(c, Offset(x, base - hh), Size(bw, hh), CornerRadius(minOf(5.dp.toPx(), hh / 2)))
-                        base -= hh + 1.5f
-                    }
+                val hh = night.quietSeconds / top * (plot - 8.dp.toPx()) * local
+                if (night.quietSeconds == 0L) {
+                    drawCircle(QuietColor, radius = 3.dp.toPx(), center = Offset(x + bw / 2, plot))
+                } else if (hh > 0f) {
+                    drawRoundRect(QuietColor, Offset(x, plot - hh), Size(bw, hh), CornerRadius(minOf(5.dp.toPx(), hh / 2)))
                 }
             }
             val day = measurer.measure(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).take(1), label)
@@ -320,11 +246,13 @@ fun SleepTab(ui: Ui, m: AppModel, avatar: @Composable () -> Unit, onLeavePreview
                 val d = now.toLocalDate().minusDays(back.toLong())
                 d to ui.nights.firstOrNull { it.wakeDay(now.zone) == d }
             }
-            val real = week.mapNotNull { it.second }
-            val avg = SleepTrend.averageAsleep(real)
-            LabeledSection("This week", avg?.let {
-                "Average ${sleepDurationPadded(it)}. Time asleep on ${if (real.size == 1) "the one night" else "the ${real.size} nights"} NOCTIS tracked in the last seven days."
-            }) { Tile { WeekChart(week) } }
+            val real = week.mapNotNull { it.second?.takeIf { n -> n.comparable } }
+            val avg = SleepTrend.averageQuiet(real)
+            val summary = if (avg == null) "No comparable nights yet."
+                else "Average quiet time: ${sleepDurationPadded(avg)} across ${real.size} of the last 7 nights."
+            LabeledSection("Quiet time this week", "$summary Only nights with 30 minutes of readings and at least 80% coverage count. A dot means no quiet time; a blank day has no comparable data.") {
+                Tile { WeekChart(week) }
+            }
             if (ui.nights.size > 1) LabeledSection("Earlier nights") {
                 Tile(padding = 0.dp) {
                     ui.nights.drop(1).take(30).forEachIndexed { i, n ->
@@ -334,9 +262,9 @@ fun SleepTab(ui: Ui, m: AppModel, avatar: @Composable () -> Unit, onLeavePreview
                             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Txt(n.title(now), T.Label)
-                                Txt(if (n.hasSleep) sleepDuration(n.asleepSeconds) + " asleep" else "Too little sleep to read", T.Small, P.secondary)
+                                Txt(if (n.hasReadings) roomDuration(n.quietSeconds) + " quiet · ${n.coveragePercent}% coverage" else "Not enough room readings", T.Small, P.secondary)
                             }
-                            PhaseStrip(n, Modifier.width(84.dp).height(22.dp))
+                            RoomStrip(n, Modifier.width(84.dp).height(22.dp))
                             Chevron()
                         }
                     }
@@ -347,7 +275,7 @@ fun SleepTab(ui: Ui, m: AppModel, avatar: @Composable () -> Unit, onLeavePreview
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     NoctisDevice(Modifier.width(120.dp).align(Alignment.CenterHorizontally), mood = Mood.Sleep, bloom = 0.35f)
                     Txt("Your first night shows here", T.Hero, Night.Text)
-                    Txt("Start sleep on NOCTIS tonight, and your estimate arrives here in the morning.", T.Body, Night.Muted)
+                    Txt("Start sleep on NOCTIS tonight to see when your room was quiet or active.", T.Body, Night.Muted)
                     PillButton("Go to Tonight", { actions.tab(MainTab.Tonight) }, onNight = true)
                 }
             }
@@ -376,13 +304,13 @@ private fun HowItWorks() {
         DropdownRow("How it works", Glyphs.Info, open, { open = !open }) {
             Column {
                 Hairline(RowInset)
-                RowItem(Glyphs.Moon, "NOCTIS measures room sound", "Quiet stretches and short bursts help estimate sleep. Other people and pets can affect the result.")
+                RowItem(Glyphs.Moon, "NOCTIS measures room sound", "A 30-second reading counts as quiet if it’s less than 10 dB above the room baseline and has no short bursts. Other people and pets can affect it.")
                 Hairline(RowInset)
-                RowItem(Glyphs.Shield, "Nothing is recorded", "Every 30 seconds NOCTIS keeps a sound level and a count of bursts. Your phone gets those numbers in the morning.")
+                RowItem(Glyphs.Shield, "No audio saved for this report", "Every 30 seconds NOCTIS keeps a sound level and a count of bursts. Your phone gets those numbers in the morning.")
                 Hairline(RowInset)
                 RowItem(Glyphs.Device, "NOCTIS wakes you gently", "A wake window lets NOCTIS ring early when it hears stirring.")
                 Hairline(RowInset)
-                RowItem(Glyphs.Info, "Estimates, not measurements", "NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition.")
+                RowItem(Glyphs.Info, "About your report", "NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition.")
             }
         }
     }
@@ -408,6 +336,7 @@ private fun NightPage(night: SleepNight, m: AppModel, onBack: () -> Unit) {
 @Composable
 fun SleepModeScreen(ui: Ui, m: AppModel) = ForceDark {
     val s = ui.sleep
+    var confirmEnd by remember(s.started, s.syncing) { mutableStateOf(false) }
     val ctx = LocalContext.current
     val zone = m.clockNow().zone
     val is24 = is24(ctx)
@@ -455,12 +384,27 @@ fun SleepModeScreen(ui: Ui, m: AppModel) = ForceDark {
             Box(Modifier.padding(horizontal = 32.dp).padding(bottom = 12.dp)) {
                 if (s.syncing) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     EyesLoader(width = 46.dp, color = Night.Lamp); Spacer(Modifier.width(12.dp)); Txt("Bringing your night home", T.Body, Color.White.copy(alpha = 0.72f))
-                } else HoldButton("Hold to end the night", "End the night and show how it went", { scope.launch { m.wakeUp() } })
+                } else HoldButton(
+                    if (s.syncError == null) "I’m up · Tap or hold" else "Retry · Tap or hold",
+                    "End the night and collect the report",
+                    onDone = { scope.launch { m.wakeUp() } },
+                    onTap = { confirmEnd = true }
+                )
             }
             Txt("You can lock your phone. NOCTIS keeps the numbers for up to 16 hours.", T.Footnote, Color.White.copy(alpha = 0.72f),
                 Modifier.padding(horizontal = 40.dp), align = TextAlign.Center)
         }
     }
+    if (confirmEnd) AlertDialog(
+        onDismissRequest = { confirmEnd = false },
+        containerColor = P.card,
+        title = { Txt(if (s.syncError == null) "End the night on NOCTIS?" else "Try to finish and collect the report again?", T.Headline) },
+        confirmButton = { TextButton({
+            confirmEnd = false
+            scope.launch { m.wakeUp() }
+        }) { Txt(if (s.syncError == null) "End the night" else "Retry", T.Button, P.accent) } },
+        dismissButton = { TextButton({ confirmEnd = false }) { Txt("Cancel", T.Button, P.secondary) } }
+    )
 }
 
 /** A soft amber dot with a ring that keeps spreading out from it, while NOCTIS listens. */
@@ -495,10 +439,7 @@ fun MorningScreen(ui: Ui, m: AppModel) {
                 Txt(if (ui.name.isEmpty()) "Good morning." else "Good morning, ${ui.name}.", T.Hero, Night.Text, Modifier.fillMaxWidth().semantics { heading() })
             }
         }
-        if (night != null) {
-            if (ui.sleep.finishedTooShort) Tile { Txt("NOCTIS needs ten minutes of room readings to estimate a night.", T.Body) }
-            else NightReport(night, m)
-        }
+        if (night != null) NightReport(night, m)
         PillButton("Done", { m.closeMorning() })
     }
 }

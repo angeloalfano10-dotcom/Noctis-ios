@@ -590,22 +590,29 @@ class AppModel(
     suspend fun wakeUp() {
         val s = cur.sleep
         val began = s.started
-        if (s.state != SleepState.Tracking || s.syncing || began == null) return
-        val l = cur.link ?: return
+        if (s.state != SleepState.Tracking || s.syncing) return
+        val l = cur.link
+        if (l == null || began == null) {
+            upd { copy(sleep = sleep.copy(syncError = "This phone isn’t linked. End the night on NOCTIS, then reconnect to collect the report.")) }
+            return
+        }
         upd { copy(sleep = sleep.copy(syncing = true, syncError = null)) }
         try {
             val reply = bridges.bridge(l).night("finish", began / 1000)
             if (cur.sleep.started != began || cur.sleep.state != SleepState.Tracking) return
+            if (cur.link?.channel != l.channel) throw BridgeError.NotLinked
             val night = SleepNight.decode(reply, java.util.UUID.randomUUID().toString(), began / 1000) ?: throw BridgeError.Unreadable
             mutate { copy(nightReceipt = receipt(l, began)) }
-            val tooShort = night.epochs.size < 20
+            val tooShort = !night.hasReadings
             if (!tooShort) addNight(night)
             saveProgress(null)
             upd { copy(sleep = SleepUi(SleepState.Morning, finished = night, finishedTooShort = tooShort, lightWake = night.lightWake)) }
         } catch (e: BridgeError) {
-            upd { copy(sleep = sleep.copy(syncing = false, syncError = "No report yet. Check NOCTIS, then hold again to retry.")) }
+            if (cur.sleep.started == began && cur.sleep.state == SleepState.Tracking) {
+                upd { copy(sleep = sleep.copy(syncing = false, syncError = "No report yet. Check the clock and connection, then retry.")) }
+            }
         } finally {
-            if (cur.sleep.syncing) upd { copy(sleep = sleep.copy(syncing = false)) }
+            if (cur.sleep.started == began && cur.sleep.syncing) upd { copy(sleep = sleep.copy(syncing = false)) }
         }
     }
 

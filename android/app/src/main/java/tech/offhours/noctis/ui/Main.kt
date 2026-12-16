@@ -66,8 +66,7 @@ import tech.offhours.noctis.Say
 import tech.offhours.noctis.Ui
 import tech.offhours.noctis.WeatherState
 import tech.offhours.noctis.data.Conn
-import tech.offhours.noctis.data.SleepStage
-import tech.offhours.noctis.data.sleepDuration
+import tech.offhours.noctis.data.roomDuration
 import java.time.ZonedDateTime
 
 /** The pages that open inside the NOCTIS tab. */
@@ -223,7 +222,7 @@ private fun Bedtime(ui: Ui, m: AppModel, now: ZonedDateTime, is24: Boolean) {
             val at = Words.clock(next.second.hour, next.second.minute, is24)
             if (next.first.window > 0) "NOCTIS wakes you by $at" else "NOCTIS rings at $at"
         }
-        !ui.linked -> "Track tonight’s sleep"
+        !ui.linked -> "Track the room tonight"
         ui.alarms == null -> "Alarms haven’t synced"
         else -> "No alarm on NOCTIS"
     }
@@ -233,7 +232,7 @@ private fun Bedtime(ui: Ui, m: AppModel, now: ZonedDateTime, is24: Boolean) {
             val from = next.second.minusMinutes(next.first.window.toLong())
             "From ${Words.clock(from.hour, from.minute, is24)} if NOCTIS hears you stir during a tracked night."
         } else "Add a wake window to the alarm and NOCTIS can wake you when you stir."
-        !ui.linked -> "Your bedside device estimates sleep. This phone shows your nights."
+        !ui.linked -> "NOCTIS tracks room sound. This phone shows your nights."
         ui.alarms == null -> "Swipe up on its face, or say “wake me at 6:30”."
         else -> "Set one in the NOCTIS tab, or say “wake me at 6:30”."
     }
@@ -307,10 +306,10 @@ private fun LastNight(night: tech.offhours.noctis.data.SleepNight, now: ZonedDat
         Tile(onClick = { actions.tab(MainTab.Sleep) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Txt(if (night.hasSleep) sleepDuration(night.asleepSeconds) else "Too little sleep", T.Title)
-                    Txt(if (night.hasSleep) "asleep, ${sleepDuration(night.seconds(SleepStage.Deep))} of it deep" else "to read the night", T.Small, P.secondary)
+                    Txt(if (night.hasReadings) roomDuration(night.quietSeconds) + " quiet" else "Too few readings", T.Title)
+                    Txt("Room sound · ${night.coveragePercent}% coverage", T.Small, P.secondary)
                 }
-                PhaseStrip(night, Modifier.width(96.dp).height(34.dp))
+                RoomStrip(night, Modifier.width(96.dp).height(34.dp))
                 Chevron()
             }
         }
@@ -420,7 +419,7 @@ private val Promises = listOf(
     "Your phone stays quiet" to "NOCTIS measures room sound during a tracked night. Only numbers leave the device for your sleep report.",
     "Shared only when you agree" to "What you set up here goes to NOCTIS’s online services after you say yes. You can take that back in your profile.",
     "Nothing to scroll" to "No feeds, no social apps and no notifications.",
-    "Estimates, labelled" to "Sleep phases are estimates from the sound of the room, never measurements.",
+    "Room sound, not sleep stages" to "Quiet and active periods reflect the whole room. Missing readings stay blank.",
     "Not a medical device" to "NOCTIS doesn’t diagnose or treat any sleep condition.",
 )
 

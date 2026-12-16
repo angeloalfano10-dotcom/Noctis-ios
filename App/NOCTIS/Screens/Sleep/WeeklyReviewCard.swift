@@ -16,7 +16,7 @@ struct WeeklyReviewCard: View {
                 comparisonRow
                 Hairline()
                 suggestionRow
-                Text("Grouped by the local calendar date each session ended. Missing nights never count toward averages.")
+                Text("By local end date. A session needs 30 minutes of readings and 80% coverage to count. If several qualify, the one with the most measured time counts.")
                     .noctis(.footnote, .tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -31,11 +31,11 @@ struct WeeklyReviewCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Average observed quiet time \(spokenDuration(average))")
             } else {
-                Text("No tracked nights this week")
+                Text("No qualifying nights this week")
                     .noctis(.headline)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("\(review.validNightsCount) valid \(review.validNightsCount == 1 ? "night" : "nights") of 7, \(review.missingNightsCount) without readings")
+            Text("\(review.validNightsCount) valid \(review.validNightsCount == 1 ? "night" : "nights") of 7, \(review.missingNightsCount) not counted")
                 .noctis(.small, .secondary, tabular: true)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -53,9 +53,9 @@ struct WeeklyReviewCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sound disturbances")
+                Text("Louder periods")
                     .noctis(.footnote, .secondary)
-                Text(review.validNightsCount == 0 ? "None recorded" : "\(review.totalDisturbances) total")
+                Text(review.validNightsCount == 0 ? "No data" : "\(review.totalSoundPeriods) total")
                     .noctis(.label, .primary, tabular: true)
                     .fixedSize(horizontal: false, vertical: true)
             }

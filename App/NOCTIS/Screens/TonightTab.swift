@@ -198,7 +198,7 @@ struct TonightTab: View {
                 Tile {
                     HStack(spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(night.hasSleep ? sleepDuration(night.observedQuietTime) : (night.hasObservedData ? "Too little quiet time" : "No usable readings"))
+                            Text(night.hasObservedData ? roomTime(night.observedQuietTime) + " quiet" : (night.observedSlotCount > 0 ? "Limited readings" : "No room readings"))
                                 .noctis(.title, .primary, tabular: true)
                             Text(lastNightDetail(night))
                                 .noctis(.small, .secondary)
@@ -216,14 +216,8 @@ struct TonightTab: View {
     }
 
     private func lastNightDetail(_ night: SleepNight) -> String {
-        guard night.hasObservedData else {
-            return "missing \(sleepDuration(night.missingDuration))"
-        }
-        var parts = ["observed quiet", NightReport.disturbanceLabel(night.disturbanceCount)]
-        if night.missingDuration >= 30 {
-            parts.append("missing \(sleepDuration(night.missingDuration))")
-        }
-        return parts.joined(separator: " · ")
+        guard night.observedSlotCount > 0 else { return "No quiet time calculated" }
+        return "\(night.coveragePercent)% coverage · \(roomTime(night.observedDuration)) with readings"
     }
 
     // MARK: - The window onto the night (#11 Visual Identity)

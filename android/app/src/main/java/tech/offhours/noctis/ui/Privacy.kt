@@ -49,7 +49,7 @@ enum class PrivacyPart(val title: String) {
             PrivacyLine(Glyphs.Voice, Disclosure.ASSISTANT_SERVICE, "NOCTIS talks through an online voice and chat service run by another company. Parts of what you share are passed to it so NOCTIS can answer as you asked. Its answers are written by an AI service."),
             PrivacyLine(Glyphs.Link, Disclosure.GOOGLE_SERVICE, "If you connect Calendar or Gmail, Google asks you first. The connection is held by NOCTIS’s own service, never by another company, and you can disconnect any time."))
         Kept -> listOf(
-            PrivacyLine(Glyphs.Lock, "On this phone", "Until you delete your account, clear the data or uninstall the app. Up to 90 nights of sleep estimates."),
+            PrivacyLine(Glyphs.Lock, "On this phone", "Until you delete your account, clear the data or uninstall the app. Up to 90 nights of room sound levels and burst counts."),
             PrivacyLine(Glyphs.Device, "At NOCTIS’s service", "Your settings, people and Google connection, until you turn off sharing or delete your account. Then they are deleted."),
             PrivacyLine(Glyphs.Moon, "On NOCTIS", "The latest night’s readings, until the next night starts or NOCTIS restarts."))
         Choices -> listOf(

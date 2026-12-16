@@ -19,7 +19,7 @@ data class DeviceAlarm(
     val minute: Int = 0,
     /** The days it rings, 1 Monday to 7 Sunday, in order. Empty: once. */
     val days: List<Int> = listOf(1, 2, 3, 4, 5),
-    /** Minutes before the time in which a light moment may wake you. 0: exactly at the time. */
+    /** Minutes before the time when a sound may trigger the alarm. 0: exactly at the time. */
     val window: Int = 30,
     val on: Boolean = true,
     val date: String? = null,
@@ -71,7 +71,7 @@ data class DeviceAlarm(
         else -> days.joinToString(", ") { shortDay(it) }
     }
 
-    val windowText get() = if (window == 0) "Exactly at the time" else "Up to $window min early, at a light moment"
+    val windowText get() = if (window == 0) "Exactly at the time" else "Up to $window min early if NOCTIS hears stirring"
 
     companion object {
         val TONES = listOf("Chimes", "Birds", "Rain", "Waves")

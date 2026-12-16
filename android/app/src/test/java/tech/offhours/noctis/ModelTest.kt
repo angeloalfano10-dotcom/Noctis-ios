@@ -61,9 +61,58 @@ class ModelTest {
         scope.launch { m.wakeUp() }; advanceUntilIdle()
         val s = m.ui.value.sleep
         assertEquals(SleepState.Morning, s.state)
-        assertNotNull(s.finished); assertTrue(s.finished!!.hasSleep)
+        assertNotNull(s.finished); assertTrue(s.finished!!.hasReadings)
         m.closeMorning()
         assertEquals(SleepState.Idle, m.ui.value.sleep.state)
+    }
+
+    @Test fun aRecoveredUnlinkedNightShowsAnErrorAndStaysAvailable() = runTest {
+        val nights = MemoryNightStore().apply { saveCurrent(SleepNight(start = noon, end = noon, epochs = emptyList())) }
+        val m = AppModel(appScope(), SampleAccount, MemoryLocalStore(LocalData(guest = true, onboarded = true)),
+            MemorySecretStore(), nights, SampleWeather, SampleProvider({ noon }, zone), { noon }, { zone })
+        m.start(); advanceUntilIdle()
+        m.wakeUp()
+        assertEquals(SleepState.Tracking, m.ui.value.sleep.state)
+        assertNotNull(m.ui.value.sleep.syncError)
+        assertFalse(m.ui.value.sleep.syncing)
+        assertNotNull(nights.loadCurrent())
+        assertNull(m.ui.value.sleep.finished)
+    }
+
+    @Test fun aMissingReportCanBeRetriedAndDuplicateFinishesAreIgnored() = runTest {
+        val scope = appScope()
+        val delegate = SampleBridge({ noon }, zone)
+        var finishes = 0
+        val fake = object : BridgeApi by delegate {
+            override suspend fun night(op: String, startSeconds: Long?): JSONObject {
+                if (op == "finish") {
+                    finishes++
+                    kotlinx.coroutines.delay(100)
+                    if (finishes == 1) return JSONObject().put("start", startSeconds)
+                }
+                return delegate.night(op, startSeconds)
+            }
+        }
+        val provider = object : BridgeProvider by SampleProvider({ noon }, zone) {
+            override fun bridge(link: Link): BridgeApi = fake
+        }
+        val local = LocalData(guest = true, onboarded = true, sharingAllowedAt = noon)
+        val m = AppModel(scope, SampleAccount, MemoryLocalStore(local), MemorySecretStore(Sample.link),
+            MemoryNightStore(), SampleWeather, provider, { noon }, { zone })
+        m.start(); advanceUntilIdle()
+        m.startSleep()
+        repeat(2) { scope.launch { m.wakeUp() } }
+        advanceUntilIdle()
+        assertEquals(1, finishes)
+        assertNotNull(m.ui.value.sleep.syncError)
+        assertEquals(SleepState.Tracking, m.ui.value.sleep.state)
+        assertNull(m.ui.value.sleep.finished)
+        assertTrue(m.ui.value.nights.isEmpty())
+        m.wakeUp()
+        assertEquals(2, finishes)
+        assertEquals(SleepState.Morning, m.ui.value.sleep.state)
+        assertEquals(1, m.ui.value.nights.size)
+        assertNull(m.ui.value.sleep.syncError)
     }
 
     @Test fun peopleAreCleanedAndKept() = runTest {

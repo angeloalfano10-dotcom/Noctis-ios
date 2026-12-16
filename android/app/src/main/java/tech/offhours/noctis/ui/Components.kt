@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -612,31 +613,43 @@ fun dayness(hour: Float): Float {
     } * 0.85f
 }
 
-/** Hold to confirm: the bar fills while the finger stays down. A tap does nothing, but TalkBack's own action does it. */
+/** A tap asks for confirmation. A deliberate hold and TalkBack's action are shortcuts. */
 @Composable
-fun HoldButton(title: String, hint: String, onDone: () -> Unit, seconds: Float = 1.0f, modifier: Modifier = Modifier) {
+fun HoldButton(title: String, hint: String, onDone: () -> Unit, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = Haptic()
-    var fired by remember { mutableStateOf(false) }
+    val complete by rememberUpdatedState(onDone)
+    val ask by rememberUpdatedState(onTap)
     var down by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (down) 0.97f else 1f, Pace.press(), label = "hold")
     Box(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).heightIn(min = 56.dp).graphicsLayer { scaleX = k; scaleY = k }.clip(PillShape).background(Color(0x24FFFFFF)).pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown()
-            fired = false
             down = true
-            val job = scope.launch {
-                progress.animateTo(1f, tween((seconds * 1000).toInt(), easing = LinearEasing))
+            var fired = false
+            // Keep gesture timing independent of the user's animation speed and Reduce Motion.
+            val animation = scope.launch {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(1000, easing = LinearEasing))
+            }
+            val hold = scope.launch {
+                delay(1000)
                 fired = true
                 haptic(HapticFeedbackType.LongPress)
-                onDone()
+                complete()
             }
-            waitForUpOrCancellation()
-            down = false
-            if (!fired) { job.cancel(); scope.launch { progress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 300f)) } }
+            try {
+                val up = waitForUpOrCancellation()
+                if (!fired && up != null) ask()
+            } finally {
+                hold.cancel()
+                animation.cancel()
+                down = false
+                scope.launch { progress.snapTo(0f) }
+            }
         }
-    }.semantics(mergeDescendants = true) { contentDescription = "$title. $hint"; role = Role.Button; onClick(label = hint) { onDone(); true } },
+    }.semantics(mergeDescendants = true) { contentDescription = "$title. $hint"; role = Role.Button; onClick(label = hint) { complete(); true } },
         contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value).background(Night.Lamp.copy(alpha = 0.55f)).align(Alignment.CenterStart))
         Txt(title, T.Button, Night.Text, Modifier.padding(horizontal = 22.dp, vertical = 14.dp), align = TextAlign.Center)

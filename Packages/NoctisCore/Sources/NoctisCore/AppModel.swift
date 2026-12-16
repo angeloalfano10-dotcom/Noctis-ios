@@ -31,6 +31,7 @@ public enum Say {
     public static let appleCalendarOn = "Apple Calendar connected"
     public static let appleCalendarOff = "Apple Calendar disconnected"
     public static let appleCalendarDenied = "Calendar access is off. Turn it on in Settings > Privacy & Security > Calendars."
+    public static let updatesNotYet = "This NOCTIS hasn’t reported Wi-Fi update support. Older clocks may need a one-time cable update."
     public static let alarmsNotYet = "This NOCTIS can’t take alarms from the phone yet. Set them on its face or by voice."
 }
 
@@ -96,6 +97,9 @@ public final class AppModel {
     @ObservationIgnored private let externalSleep: any ExternalSleepSource
     /// What was last sent to NOCTIS from Apple Calendar, so an unchanged calendar isn't sent again.
     @ObservationIgnored private var agendaSent: String?
+    /// A disconnect can race a refresh. Order writes per phone, including their replies.
+    @ObservationIgnored private var agendaWrite: Task<Void, Never>?
+    @ObservationIgnored private var calendarIntent = UUID()
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeZoneIdentifier: @Sendable () -> String
     @ObservationIgnored private let toastSeconds: Double
@@ -552,9 +556,10 @@ public final class AppModel {
         if mode == .full {
             if reach != .online { reach = .checking }
             do {
+                let otaAtRequest = firmwareCommandRevision
                 let state = try await bridge.hello(who: person)
                 guard same() else { return }
-                adopt(state)
+                adopt(state, acceptFirmware: !isUpdating && otaAtRequest == firmwareCommandRevision)
                 reach = .online
                 reachNote = nil
             } catch is CancellationError {
@@ -628,9 +633,12 @@ public final class AppModel {
 
     /// Takes NOCTIS's state. Settings changed by voice ("be calmer") come back to the app this way, unless the owner
     /// has changes of their own still on their way.
-    private func adopt(_ state: RemoteState) {
+    private func adopt(_ incoming: RemoteState, acceptFirmware: Bool = true) {
+        var state = incoming
+        if !acceptFirmware { state.firmware = firmware }
         if state.bedside { alarmsConfirmedAt = now() }
         remote = state
+        if acceptFirmware && !state.boardOffline && state.firmware != nil { firmwareStatusStale = false }
         mutate { d in
             if !d.aiPending, var s = state.settings {
                 let mine = d.ai.nickname
@@ -829,6 +837,158 @@ public final class AppModel {
         }
     }
 
+    // MARK: NOCTIS's software
+
+    /// The clock is the source of truth. The app can close as soon as the clock acknowledges a request.
+    public var firmware: Firmware? { remote?.firmware }
+    public private(set) var isUpdating = false
+    public private(set) var updateNote: String?
+    public private(set) var firmwareStatusStale = false
+    public var canReachFirmware: Bool {
+        reach == .online && remote?.boardOffline != true && !firmwareStatusStale
+    }
+    private var firmwareStatusRunning = false
+    private var firmwareCommandRevision = 0
+    var firmwareWatchInterval: Duration = .seconds(5)
+    var firmwareQueueInterval: Duration = .seconds(30)
+
+    private func firmwareCall(_ ask: (any FirmwareControl) async throws -> RemoteState) async -> Firmware? {
+        guard let l = link else { updateNote = BridgeError.notLinked.message; return nil }
+        guard canReachFirmware else {
+            updateNote = "Connect NOCTIS to Wi-Fi, then refresh its status."
+            return nil
+        }
+        guard let control = bridges.bridge(for: l) as? any FirmwareControl else {
+            updateNote = Say.updatesNotYet
+            return nil
+        }
+        do {
+            let state = try await ask(control)
+            guard link?.channel == l.channel, !Task.isCancelled else { return nil }
+            guard !state.boardOffline, let fw = state.firmware else {
+                firmwareStatusStale = true
+                updateNote = "NOCTIS hasn’t confirmed this request. Refresh its status before trying again."
+                return nil
+            }
+            adopt(state)
+            return fw
+        } catch let e as BridgeError {
+            guard link?.channel == l.channel else { return nil }
+            if e == .forgotten { forget() }
+            else if e == .noAnswer || e == .offline || e == .unreadable {
+                firmwareStatusStale = true
+                updateNote = "NOCTIS didn’t confirm the request. Refresh its status before trying again."
+            } else { updateNote = e.message }
+        } catch {
+            guard link?.channel == l.channel, !Task.isCancelled else { return nil }
+            firmwareStatusStale = true
+            updateNote = "NOCTIS didn’t confirm the request. Refresh its status before trying again."
+        }
+        return nil
+    }
+
+    /// User-initiated or foreground status read. Never creates or repeats an install.
+    public func refreshSoftwareStatus(reportError: Bool = true) async {
+        guard !isUpdating, !firmwareStatusRunning, let l = link else { return }
+        firmwareStatusRunning = true
+        let otaAtRequest = firmwareCommandRevision
+        defer { firmwareStatusRunning = false }
+        if reportError { updateNote = nil }
+        do {
+            let state = try await bridges.bridge(for: l).hello(who: person)
+            guard link?.channel == l.channel, !Task.isCancelled, !isUpdating, otaAtRequest == firmwareCommandRevision else { return }
+            guard !state.boardOffline else {
+                firmwareStatusStale = true
+                if reportError { updateNote = "NOCTIS is offline. Showing the last reported software status." }
+                return
+            }
+            adopt(state)
+            firmwareStatusStale = false
+            reach = .online
+            reachNote = nil
+        } catch let e as BridgeError where e == .forgotten {
+            if link?.channel == l.channel, !Task.isCancelled { forget() }
+        } catch {
+            guard link?.channel == l.channel, !Task.isCancelled, !isUpdating, otaAtRequest == firmwareCommandRevision else { return }
+            firmwareStatusStale = true
+            if reportError { updateNote = "NOCTIS is offline. Check that it’s on and connected to Wi-Fi." }
+        }
+    }
+
+    /// Called only while the Software card is visible and the clock has work outstanding.
+    /// Navigation cancels polling, not the update already queued on NOCTIS.
+    public func followSoftware() async {
+        guard let l = link else { return }
+        while link?.channel == l.channel && firmware?.following == true && !Task.isCancelled {
+            let interval = firmware?.phase == .queued || !canReachFirmware ? firmwareQueueInterval : firmwareWatchInterval
+            do { try await Task.sleep(for: interval) } catch { return }
+            guard !Task.isCancelled, link?.channel == l.channel else { return }
+            await refreshSoftwareStatus(reportError: false)
+        }
+    }
+
+    public func checkForUpdate() async {
+        guard !isUpdating, let current = firmware, !current.following,
+              !current.needsCable, current.phase != .unknown else { return }
+        firmwareCommandRevision += 1
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        let before = firmware?.checked
+        guard let fw = await firmwareCall({ try await $0.firmwareCheck() }) else { return }
+        if fw.checked == before && !fw.following && !fw.updateReady && !fw.needsCable {
+            updateNote = "Check requested. If NOCTIS is busy, refresh the status later."
+        }
+    }
+
+    /// The version is the one rendered on the button, not whatever happens to be latest when this task runs.
+    @discardableResult
+    public func installUpdate(version: String) async -> Bool {
+        guard !isUpdating, let fw = firmware else { return false }
+        guard fw.latest == version else {
+            updateNote = "The available version changed. Review the new version before updating."
+            return false
+        }
+        guard fw.canInstall else { return false }
+        firmwareCommandRevision += 1
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        guard let status = await firmwareCall({ try await $0.firmwareInstall(version: version) }) else { return false }
+        if status.phase == .queued && status.queuedVersion == version { return true }
+        if status.phase == .installing || (status.phase == .trial && status.version == version) { return true }
+        if status.confirmedInstall && status.version == version { return true }
+        if status.confirmedRollback == version { return false }
+        updateNote = "NOCTIS replied, but hasn’t confirmed that update. Refresh its status before trying again."
+        return false
+    }
+
+    @discardableResult
+    public func cancelUpdate(version: String) async -> Bool {
+        guard !isUpdating, firmware?.cancellableVersion == version else { return false }
+        firmwareCommandRevision += 1
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        guard let status = await firmwareCall({ try await $0.firmwareCancel(version: version) }) else { return false }
+        guard status.queuedVersion == nil, status.phase == .idle || status.phase == .available else {
+            updateNote = "NOCTIS didn’t confirm cancellation. An update that has started must finish."
+            return false
+        }
+        updateNote = "Version \(version) was removed from the queue."
+        return true
+    }
+
+    public func setAutomaticUpdates(_ on: Bool) async {
+        guard !isUpdating, let fw = firmware, !fw.working, !fw.needsCable, fw.phase != .unknown else { return }
+        firmwareCommandRevision += 1
+        isUpdating = true
+        updateNote = nil
+        defer { isUpdating = false }
+        guard let status = await firmwareCall({ try await $0.firmwareAutomatic(on) }) else { return }
+        if status.automatic != on { updateNote = "NOCTIS didn’t confirm that setting. Refresh its status and try again." }
+    }
+
     // MARK: Google Calendar and Gmail
 
     /// The sign-in link for Google, to open in a browser tab. Nil when NOCTIS says it is connected already.
@@ -855,8 +1015,11 @@ public final class AppModel {
     /// to NOCTIS at the next check-in. False when iOS says no; the owner then needs Settings.
     @discardableResult
     public func connectAppleCalendar() async -> Bool {
+        let intent = UUID()
+        calendarIntent = intent
         var allowed = deviceCalendar.access == .allowed
         if !allowed { allowed = await deviceCalendar.requestAccess() }
+        guard intent == calendarIntent else { return false }
         appleCalendarAccess = deviceCalendar.access
         guard allowed else {
             say(Say.appleCalendarDenied)
@@ -865,6 +1028,7 @@ public final class AppModel {
         mutate { $0.appleCalendar = true }
         agendaSent = nil
         await loadAppleEvents()
+        guard intent == calendarIntent, appleCalendarOn else { return false }
         say(Say.appleCalendarOn)
         runContact(.full)
         return true
@@ -872,11 +1036,16 @@ public final class AppModel {
 
     /// Turns Apple Calendar off: the app stops reading it, and NOCTIS is told to drop what it had.
     public func disconnectAppleCalendar() async {
+        let intent = UUID()
+        calendarIntent = intent
         mutate { $0.appleCalendar = false }
         appleEvents = nil
         agendaSent = nil
-        say(Say.appleCalendarOff)
         if let l = link { await sendAgenda(bridges.bridge(for: l), channel: l.channel) }
+        guard intent == calendarIntent else { return }
+        say(local.appleCalendarWasSent
+            ? "Apple Calendar is off here. NOCTIS will retry clearing its copy on the next sync."
+            : Say.appleCalendarOff)
     }
 
     /// Reads the next week from Apple Calendar when it is on and allowed.
@@ -884,7 +1053,12 @@ public final class AppModel {
         appleCalendarAccess = deviceCalendar.access
         guard appleCalendarOn else { appleEvents = nil; return }
         let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
-        appleEvents = await deviceCalendar.events(days: 7).prefix(40).map { Self.calendarEvent($0, zone) }
+        let intent = calendarIntent
+        let events = await deviceCalendar.events(days: 7)
+        guard intent == calendarIntent else { return }
+        appleCalendarAccess = deviceCalendar.access
+        guard appleCalendarOn else { appleEvents = nil; return }
+        appleEvents = events.prefix(40).map { Self.calendarEvent($0, zone) }
     }
 
     /// "YYYY-MM-DD HH:MM" in this phone's time zone, the way the app shows every event.
@@ -901,25 +1075,52 @@ public final class AppModel {
     /// Sends the next two days of Apple Calendar to NOCTIS for its "Up next" and its answers, when it changed. Off is
     /// sent once, so NOCTIS drops what it had. Quiet on failure: the next check-in tries again.
     private func sendAgenda(_ bridge: any BridgeAPI, channel: String) async {
-        guard sharingAllowed else { return }
+        // A contact refresh and a direct disconnect may overlap at any await point.
+        // Set the task before yielding. It clears its own slot before a waiter can resume.
+        while let current = agendaWrite { await current.value }
+        guard sharingAllowed, link?.channel == channel else { return }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.agendaWrite = nil }
+            await self.writeAgenda(bridge, channel: channel)
+        }
+        agendaWrite = task
+        await task.value
+    }
+
+    private func writeAgenda(_ bridge: any BridgeAPI, channel: String) async {
+        guard sharingAllowed, link?.channel == channel else { return }
+        let intent = calendarIntent
         let on = appleCalendarOn
+        func current() -> Bool {
+            intent == calendarIntent && sharingAllowed && link?.channel == channel
+                && appleCalendarOn == on && (!on || deviceCalendar.access == .allowed)
+        }
         let horizon = now().addingTimeInterval(2 * 86400)
         var list: [DeviceEvent] = []
         if on {
             list = await deviceCalendar.events(days: 3).filter { $0.start < horizon }
+            guard current() else { return }
             list = Array(list.prefix(12))
         }
         let zone = TimeZone(identifier: timeZoneIdentifier()) ?? .current
         let key = (on ? "on|" : "off|") + list.map { "\($0.start.timeIntervalSince1970)|\($0.allDay)|\($0.title)" }.joined(separator: "\n")
         if agendaSent == key { return }
-        if agendaSent == nil && !on && !local.appleCalendarWasSent { agendaSent = key; return }
+        if !on && !local.appleCalendarWasSent { agendaSent = key; return }
+        // An upload might reach NOCTIS even if its acknowledgement never reaches us.
+        // Persist that possibility before sending, until a clear is acknowledged.
+        agendaSent = nil
+        if on && !local.appleCalendarWasSent { mutate { $0.appleCalendarWasSent = true } }
         do {
             let state: RemoteState
             do { state = try await bridge.agenda(list, on: on, timeZone: zone) }
-            catch BridgeError.tooLarge { state = try await bridge.agenda(Array(list.prefix(5)), on: on, timeZone: zone) }
-            guard link?.channel == channel else { return }
+            catch BridgeError.tooLarge {
+                guard current() else { return }
+                state = try await bridge.agenda(Array(list.prefix(5)), on: on, timeZone: zone)
+            }
+            guard current() else { return }
             agendaSent = key
-            mutate { $0.appleCalendarWasSent = on }
+            if !on { mutate { $0.appleCalendarWasSent = false } }
             adopt(state)
         } catch {
             // NOCTIS didn't take it: the next check-in sends it again

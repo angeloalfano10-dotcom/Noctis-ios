@@ -15,41 +15,76 @@ class SleepAndAlarmsTest {
     private fun night(minutes: Int, startMs: Long = 0, shape: (Int) -> SleepEpoch) =
         (0 until minutes * 2).map { i -> shape(i).copy(start = startMs + i * SleepEpoch.MS) }
 
-    @Test fun aStillNightHasEveryPhaseInTheRightPlace() {
-        val epochs = night(8 * 60) { i -> SleepEpoch(0, 3.0, if (i % 37 == 0) 1 else 0) }
-        val stages = SleepStager.stages(epochs)
-        assertEquals(epochs.size, stages.size)
-        assertTrue(SleepStage.Deep in stages); assertTrue(SleepStage.Rem in stages); assertTrue(SleepStage.Light in stages)
-        assertFalse("no dream sleep in the first hour", SleepStage.Rem in stages.subList(0, 120))
-        assertTrue("deep sleep comes early", stages.subList(0, 480).count { it == SleepStage.Deep } > stages.subList(480, stages.size).count { it == SleepStage.Deep })
-        assertTrue("dream sleep comes late", stages.subList(480, stages.size).count { it == SleepStage.Rem } > stages.subList(0, 480).count { it == SleepStage.Rem })
+    @Test fun aStillRoomRemainsQuietWithoutInferringCycles() {
+        val n = SleepNight(start = 0, end = 8 * 3_600_000L, epochs = night(480) { SleepEpoch(0, 3.0) })
+        assertEquals(8 * 3600L, n.quietSeconds)
+        assertEquals(n.quietSeconds, n.longestQuietSeconds)
+        assertEquals(0L, n.activeSeconds)
+        assertEquals(100, n.coveragePercent)
+        assertTrue(n.comparable)
+        assertEquals(RoomState.Quiet, n.runs.single().state)
     }
 
-    @Test fun restlessnessBeforeSleepIsAwake() {
-        val epochs = night(120) { i -> SleepEpoch(0, 3.0, if (i < 40) 3 else 0) }
-        assertEquals(SleepStage.Awake, SleepNight(start = 0, end = 120 * 60_000L, epochs = epochs).stages[0])
+    @Test fun noisyIsObservedAndMissingIsNotQuiet() {
+        val n = SleepNight(start = 0, end = 3_600_000, epochs = night(60) { SleepEpoch(0, 10.0, 0) })
+        assertTrue(n.hasReadings); assertTrue(n.comparable)
+        assertEquals(3600L, n.activeSeconds); assertEquals(0L, n.quietSeconds)
+        assertEquals(0L, SleepTrend.averageQuiet(listOf(n)))
+        val empty = SleepNight(start = 0, end = 3_600_000, epochs = emptyList())
+        assertFalse(empty.hasReadings); assertEquals(3600L, empty.missingSeconds)
+        assertEquals(0L, empty.quietSeconds); assertEquals(0, empty.coveragePercent)
+        assertNull(SleepTrend.averageQuiet(listOf(empty)))
     }
 
-    @Test fun noSleepAtAllSaysSo() {
-        val n = SleepNight(start = 0, end = 3_600_000, epochs = night(60) { SleepEpoch(0, 10.0, 4) })
-        assertFalse(n.hasSleep); assertEquals(0L, n.asleepSeconds)
+    @Test fun aMissingSlotSplitsQuietAndNoisyDuplicatesWin() {
+        val samples = listOf(SleepEpoch(0), SleepEpoch(0), SleepEpoch(60_000),
+            SleepEpoch(90_000, 1.0, 2), SleepEpoch(90_000), SleepEpoch(120_000, 10.0),
+            SleepEpoch(150_000), SleepEpoch(-30_000), SleepEpoch(300_000))
+        val n = SleepNight(start = 0, end = 167_000, epochs = samples)
+        assertEquals(5, n.epochs.size)
+        assertEquals(77L, n.quietSeconds); assertEquals(30L, n.longestQuietSeconds)
+        assertEquals(60L, n.activeSeconds); assertEquals(30L, n.missingSeconds)
+        assertEquals(82, n.coveragePercent); assertEquals(2L, n.bursts)
+        assertEquals(167_000L, n.runs.last().end)
+        assertEquals(n.trackedSeconds, n.quietSeconds + n.activeSeconds + n.missingSeconds)
+        assertEquals("30 s", roomDuration(n.missingSeconds))
     }
 
-    @Test fun theSampleNightLooksLikeANightAndItsRunsHaveNoGaps() {
+    @Test fun compareOnlyThirtyObservedMinutesAndAtLeastEightyPercentCoverage() {
+        fun make(total: Int, have: Int) = SleepNight(start = 0, end = total * 60_000L, epochs = night(have) { SleepEpoch(0) })
+        assertFalse(make(60, 9).hasReadings)
+        assertTrue(make(60, 10).hasReadings)
+        assertFalse(make(29, 29).comparable)
+        assertTrue(make(30, 30).comparable)
+        assertFalse(make(50, 39).comparable)
+        assertTrue(make(50, 40).comparable)
+        assertEquals(40 * 60L, SleepTrend.averageQuiet(listOf(make(50, 40), make(50, 39))))
+    }
+
+    @Test fun cachedNightsRecomputeFromObservedSlots() {
         val n = SampleSleep.night(LocalDate.of(2026, 12, 13), utc)
-        assertTrue(n.hasSleep)
-        assertTrue(n.asleepSeconds > 5 * 3600)
-        n.runs.zipWithNext().forEach { (a, b) -> assertEquals(a.end, b.start); assertNotEquals(a.stage, b.stage) }
-    }
-
-    @Test fun aNightSurvivesBeingSavedAndItsPhasesAreWorkedOutAgain() {
-        val n = SampleSleep.night(LocalDate.of(2026, 12, 13), utc)
+        assertTrue(n.hasReadings)
+        assertTrue(n.quietSeconds > 5 * 3600)
+        n.runs.zipWithNext().forEach { (a, b) -> assertEquals(a.end, b.start); assertNotEquals(a.state, b.state) }
         val text = n.json().toString()
         assertFalse(text.contains("\"stages\""))
         assertTrue(text.length < 60_000)
         val back = SleepNight.from(JSONObject(text))!!
-        assertEquals(n.stages, back.stages)
-        assertEquals(n.asleepSeconds, back.asleepSeconds)
+        assertEquals(n.states, back.states)
+        assertEquals(n.quietSeconds, back.quietSeconds)
+    }
+
+    @Test fun malformedReportsCannotBecomeSuccessfulEmptyNights() {
+        val start = 1234L
+        val reply = JSONObject().put("start", start)
+        assertNull(SleepNight.decode(reply, "x", start))
+        assertNull(SleepNight.decode(reply.put("data", "???"), "x", start))
+        assertNull(SleepNight.decode(reply.put("data", Base64.getEncoder().encodeToString(ByteArray(1921))), "x", start))
+        assertNull(SleepNight.decode(reply.put("data", "AA=="), "x", start + 1))
+        val slots = ByteArray(1920) { 0xFF.toByte() }
+        val blank = SleepNight.decode(reply.put("data", Base64.getEncoder().encodeToString(slots)), "x", start)!!
+        assertEquals(16 * 3600L, blank.missingSeconds)
+        assertFalse(blank.hasReadings)
     }
 
     @Test fun theBoardsBytesBecomeSlicesAndGapsAreDropped() {
@@ -58,6 +93,9 @@ class SleepAndAlarmsTest {
         val reply = JSONObject().put("data", Base64.getEncoder().encodeToString(bytes)).put("start", 1_000_000).put("wake", 1_000_000 + 60)
         val n = SleepNight.decode(reply, "x", 1_000_000)!!
         assertEquals(3, n.epochs.size)
+        assertEquals(listOf(RoomState.Active, RoomState.Quiet, RoomState.Missing, RoomState.Active), n.states)
+        assertEquals(75, n.coveragePercent); assertEquals(30L, n.quietSeconds)
+        assertEquals(30L, n.missingSeconds); assertEquals(60L, n.activeSeconds)
         assertEquals(6.0, n.epochs[0].level, 0.0); assertEquals(2, n.epochs[0].movements)
         assertEquals(10.0, n.epochs[2].level, 0.0); assertEquals(1, n.epochs[2].movements)
         assertEquals("the missing slice leaves a gap, not a quiet one", 1_000_000_000L + 3 * SleepEpoch.MS, n.epochs[2].start)
@@ -90,6 +128,18 @@ class SleepAndAlarmsTest {
         assertEquals(30, j.getInt("window")); assertEquals(2, j.getInt("tone")); assertTrue(j.getBoolean("on"))
         val back = DeviceAlarm.from(j)!!
         assertEquals(6, back.hour); assertEquals(5, back.minute); assertEquals(listOf(1, 5), back.days)
+    }
+
+    @Test fun clockOnlyToneIsNeverReplacedByATimeEdit() {
+        for (id in listOf(null, 12)) {
+            val raw = DeviceAlarm("a1", 6, 30).json()
+            if (id != null) raw.put("tone", id)
+            val a = DeviceAlarm.from(raw)!!.copy(minute = 45)
+            assertNull(a.tone)
+            assertFalse(a.json().has("tone"))
+            assertEquals("06:45", a.json().getString("time"))
+            assertEquals(0, a.copy(tone = 0).json().getInt("tone"))
+        }
     }
 
     @Test fun noAlarmsInTheStateMeansNoctisCantTakeThem() {

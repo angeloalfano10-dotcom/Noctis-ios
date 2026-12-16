@@ -56,12 +56,15 @@ final class SleepTests: XCTestCase {
         XCTAssertEqual(b.finish()?.sounds, [], "the next slice starts clean")
     }
 
-    func testAGapInListeningStillClosesEverySlice() {
+    func testAGapInListeningDoesNotInventQuietSlices() {
         var b = EpochBuilder()
         let t0 = date(12, 23)
         _ = b.add(level: -50, at: t0)
         let closed = b.add(level: -50, at: t0.addingTimeInterval(95))
-        XCTAssertEqual(closed.count, 3)
+        XCTAssertEqual(closed.map(\.start), [t0])
+        XCTAssertEqual(b.finish()?.start, t0.addingTimeInterval(90))
+        let night = SleepNight(start: t0, end: t0.addingTimeInterval(90), epochs: closed)
+        XCTAssertEqual(night.slotStates, [.quiet, .missing, .missing])
     }
 
     // MARK: Slices to phases

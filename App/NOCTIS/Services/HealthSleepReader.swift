@@ -44,9 +44,8 @@ final class HealthSleepReader: ExternalSleepSource {
               let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else {
             return nil
         }
-        let windowStart = start.addingTimeInterval(-3600)
-        let windowEnd = end.addingTimeInterval(3600)
-        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: [])
+        guard end > start else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
         let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
 
         let samples: [HKCategorySample] = await withCheckedContinuation { continuation in
@@ -57,31 +56,26 @@ final class HealthSleepReader: ExternalSleepSource {
         }
         guard !samples.isEmpty else { return nil }
 
-        var asleepSeconds: TimeInterval = 0
-        var inBedSeconds: TimeInterval = 0
-        var minStart = samples[0].startDate
-        var maxEnd = samples[0].endDate
-
-        for sample in samples {
-            minStart = min(minStart, sample.startDate)
-            maxEnd = max(maxEnd, sample.endDate)
-            let span = max(0, sample.endDate.timeIntervalSince(sample.startDate))
+        var asleep: [DateInterval] = []
+        var inBed: [DateInterval] = []
+        let asleepValues = HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue)
+        for sample in samples where sample.startDate < sample.endDate {
+            let interval = DateInterval(start: sample.startDate, end: sample.endDate)
             if sample.value == HKCategoryValueSleepAnalysis.inBed.rawValue {
-                inBedSeconds += span
-            } else if sample.value != HKCategoryValueSleepAnalysis.awake.rawValue {
-                asleepSeconds += span
+                inBed.append(interval)
+            } else if asleepValues.contains(sample.value) {
+                asleep.append(interval)
             }
         }
-
-        if inBedSeconds == 0 {
-            inBedSeconds = max(asleepSeconds, maxEnd.timeIntervalSince(minStart))
-        }
+        let asleepSeconds = ExternalSleepSummary.coveredDuration(asleep, from: start, to: end)
+        let inBedSeconds = ExternalSleepSummary.coveredDuration(inBed, from: start, to: end)
+        guard asleepSeconds > 0 || inBedSeconds > 0 else { return nil }
 
         UserDefaults.standard.set(false, forKey: Self.deniedKey)
         return ExternalSleepSummary(
             sourceLabel: "Apple Health (external)",
-            start: minStart,
-            end: maxEnd,
+            start: start,
+            end: end,
             asleepDuration: asleepSeconds,
             inBedDuration: inBedSeconds
         )

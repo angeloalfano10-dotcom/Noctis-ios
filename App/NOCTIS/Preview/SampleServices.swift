@@ -143,7 +143,7 @@ final class SampleBridges: BridgeProviding, @unchecked Sendable {
     func bridge(for link: Link) -> any BridgeAPI { shared }
 }
 
-final class SampleBridge: BridgeAPI, @unchecked Sendable {
+final class SampleBridge: BridgeAPI, FirmwareControl, @unchecked Sendable {
     private let mode: SampleBridges.Mode
     private let now: Date
     private let alarmsOverride: [DeviceAlarm]?
@@ -220,7 +220,9 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
                                 Note(to: "Dad", subject: "Dinner on Sunday", at: stamp(now, daysAgo: 3, hour: 20, minute: 5))] : [],
             now: format(now, "yyyy-MM-dd HH:mm"), voiceConsole: false,
             alarms: alarms,
-            capabilities: capabilities
+            capabilities: capabilities,
+            firmware: Firmware(version: "1.0.0", phase: .available, checked: now.addingTimeInterval(-3600), latest: "1.1.0",
+                               notes: "Smoother sunrise and a calmer Wi-Fi list.", blockedBecause: "an alarm is coming up.", canQueue: true)
         )
         remote.revision = 4
         remote.bedside = bedside
@@ -286,6 +288,34 @@ final class SampleBridge: BridgeAPI, @unchecked Sendable {
     }
 
     func alarms(_ list: [DeviceAlarm]) async throws -> RemoteState { try await gate(); return update { $0.alarms = list } }
+
+    // The sample clock is near an alarm. The preview exercises queueing and cancellation, not a fake instant install.
+    func firmwareCheck() async throws -> RemoteState {
+        try await gate()
+        return update { $0.firmware?.checked = Date() }
+    }
+    func firmwareInstall(version: String) async throws -> RemoteState {
+        try await gate()
+        guard current().firmware?.latest == version else { throw BridgeError.refused("That version is no longer available.") }
+        return update {
+            $0.firmware?.phase = .queued
+            $0.firmware?.queuedVersion = version
+        }
+    }
+    func firmwareCancel(version: String?) async throws -> RemoteState {
+        try await gate()
+        guard let queued = current().firmware?.cancellableVersion, version == nil || version == queued else {
+            throw BridgeError.refused("This update is no longer waiting.")
+        }
+        return update {
+            $0.firmware?.phase = .available
+            $0.firmware?.queuedVersion = nil
+        }
+    }
+    func firmwareAutomatic(_ on: Bool) async throws -> RemoteState {
+        try await gate()
+        return update { $0.firmware?.automatic = on }
+    }
     func wake(alarm id: String) async throws { try await gate() }
 
     func unlink() async throws { try await gate() }

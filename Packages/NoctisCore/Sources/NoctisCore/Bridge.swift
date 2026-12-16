@@ -97,7 +97,7 @@ public struct SealedBridge: BridgeAPI {
         return reply
     }
 
-    private func state(_ reply: JSON) -> RemoteState {
+    func state(_ reply: JSON) -> RemoteState {
         RemoteState(json: reply["state"].objectValue == nil ? reply : reply["state"])
     }
 

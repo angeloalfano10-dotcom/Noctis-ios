@@ -40,6 +40,9 @@ public struct WeeklySleepReview: Equatable, Sendable {
     public let bedtimeConsistencyMinutes: Int?
     public let totalDisturbances: Int
     public let totalMissingDuration: TimeInterval
+    public var totalSoundPeriods: Int {
+        days.compactMap(\.night).reduce(0) { $0 + $1.soundPeriodCount }
+    }
     public let comparison: WeekComparison
     public let neutralSuggestion: String
 
@@ -59,7 +62,10 @@ public struct WeeklySleepReview: Equatable, Sendable {
             calendar.date(byAdding: .day, value: -back, to: previousEnd)
         }
 
-        let deduped = deduplicate(nights)
+        // Filter before aggregating: the history may contain 90 full 16-hour reports.
+        let firstDay = previousDates.first ?? previousEnd
+        let dayAfter = calendar.date(byAdding: .day, value: 1, to: currentEnd) ?? currentEnd
+        let deduped = deduplicate(nights.filter { $0.end >= firstDay && $0.end < dayAfter })
         let currentByDay = mapByWakeDay(deduped, calendar: calendar)
 
         let entries = currentDates.map { day -> WeeklyDayEntry in
@@ -91,16 +97,15 @@ public struct WeeklySleepReview: Equatable, Sendable {
                 previousNights: validPrevious.count
             )
         } else if validCurrent.isEmpty {
-            comparison = .limitedData(reason: "No valid tracked nights this week yet.")
+            comparison = .limitedData(reason: "No nights with enough readings this week.")
         } else if validCurrent.count < minimumNightsForComparison {
-            comparison = .limitedData(reason: "Need at least 3 valid nights this week for a reliable comparison.")
+            comparison = .limitedData(reason: "At least 3 qualifying nights are needed in each week.")
         } else {
-            comparison = .limitedData(reason: "Need at least 3 valid nights in the preceding week to compare.")
+            comparison = .limitedData(reason: "The previous week had fewer than 3 qualifying nights.")
         }
 
         let suggestion = makeSuggestion(
             validNights: validCurrent,
-            average: average,
             consistencyMinutes: consistency,
             comparison: comparison
         )
@@ -141,8 +146,9 @@ public struct WeeklySleepReview: Equatable, Sendable {
         for night in nights {
             let key = WakeDateRule.dayKey(for: night.end, calendar: calendar)
             if let existing = result[key] {
-                if night.observedQuietTime > existing.observedQuietTime
-                    || (night.observedQuietTime == existing.observedQuietTime && night.observedSlotCount > existing.observedSlotCount) {
+                // Do not cherry-pick the quietest session on a day with multiple reports.
+                if night.observedDuration > existing.observedDuration
+                    || (night.observedDuration == existing.observedDuration && night.end > existing.end) {
                     result[key] = night
                 }
             } else {
@@ -154,12 +160,11 @@ public struct WeeklySleepReview: Equatable, Sendable {
 
     private static func makeSuggestion(
         validNights: [SleepNight],
-        average: TimeInterval?,
         consistencyMinutes: Int?,
         comparison: WeekComparison
     ) -> String {
         if validNights.isEmpty {
-            return "Start a tracked night on NOCTIS to build your weekly summary."
+            return "Keep NOCTIS powered and track a full session to build your weekly summary."
         }
         if validNights.count < minimumNightsForComparison {
             return "Track a few more nights this week to unlock a fuller weekly comparison."
@@ -168,15 +173,9 @@ public struct WeeklySleepReview: Equatable, Sendable {
             return "Your start times varied by about \(consistencyMinutes) min across valid nights. A steadier start window makes week-to-week averages clearer."
         }
         if case .compared(let delta, _, _) = comparison, delta <= -30 * 60 {
-            return "Observed quiet time averaged \(sleepDuration(-delta)) less than last week. Check your bedtime and next alarm window on Tonight."
+            return "Shorter sessions or gaps can reduce recorded quiet time. Compare coverage before drawing conclusions."
         }
-        let avgDisturbances = validNights.reduce(0) { $0 + $1.disturbanceCount } / max(1, validNights.count)
-        if avgDisturbances >= 25 {
-            return "NOCTIS noted frequent short sound bursts across recent nights. Checking room noise sources may make overnight readings clearer."
-        }
-        if let average, average >= 6.5 * 3600 {
-            return "Your observed quiet time and start times stayed fairly steady across this week’s valid nights."
-        }
+        // Duration alone says nothing about consistency, sleep quality or awakenings.
         return "Keep tracking nights with NOCTIS in the same spot so weekly patterns stay comparable."
     }
 }

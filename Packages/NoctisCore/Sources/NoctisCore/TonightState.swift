@@ -203,8 +203,8 @@ public struct TonightPresentation: Equatable, Sendable {
 
         if isMorning {
             let nightLine: String
-            if let latestNight, latestNight.hasSleep {
-                nightLine = "Latest night: \(sleepDuration(latestNight.observedQuietTime)) observed quiet"
+            if let latestNight, latestNight.hasObservedData {
+                nightLine = "Room quiet: \(sleepDuration(latestNight.observedQuietTime)) · \(latestNight.coveragePercent)% coverage"
             } else {
                 nightLine = "Good morning. Next scheduled wake is confirmed."
             }

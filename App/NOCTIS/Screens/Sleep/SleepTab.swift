@@ -47,7 +47,7 @@ struct SleepTab: View {
                     .padding(.top, 8)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Your first night shows here").noctis(.hero, .night).fixedSize(horizontal: false, vertical: true)
-                    Text("Start sleep on NOCTIS tonight, and your room-sound estimate arrives here in the morning.")
+                    Text("Start sleep on NOCTIS tonight, and your room-sound report arrives here in the morning.")
                         .noctis(.body, .nightSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -87,10 +87,9 @@ private struct NightRow: View {
     let title: String
 
     private var summaryLine: String {
-        if night.hasSleep {
-            return sleepDuration(night.observedQuietTime) + " quiet"
-        }
-        return night.hasObservedData ? "Too little quiet time to estimate" : "No usable readings"
+        guard night.observedSlotCount > 0 else { return "No readings" }
+        guard night.hasObservedData else { return "\(roomTime(night.observedDuration)) with readings" }
+        return "\(roomTime(night.observedQuietTime)) quiet · \(night.coveragePercent)% coverage"
     }
 
     var body: some View {
@@ -157,16 +156,16 @@ private struct HowItWorks: View {
             DropdownRow(glyph: .info, title: "How it works", open: $open) {
                 VStack(spacing: 0) {
                     RowItem(glyph: .moon, title: "NOCTIS measures room sound",
-                            detail: "Quiet stretches and short bursts estimate rest. Missing slices are never counted as quiet.")
+                            detail: "A quiet interval has no bursts and stays under 10 dB above the room baseline. Missing readings never count as quiet.")
                     Hairline().padding(.leading, Metric.rowInset)
-                    RowItem(glyph: .shield, title: "Nothing is recorded",
-                            detail: "Every 30 seconds NOCTIS keeps a sound level and a count of bursts. Your phone gets those numbers in the morning.")
+                    RowItem(glyph: .shield, title: "No sleep audio saved",
+                            detail: "For sleep tracking, NOCTIS keeps numbers, not audio. Coverage is the share of 30-second intervals with a usable reading, not a sleep score.")
                     Hairline().padding(.leading, Metric.rowInset)
                     RowItem(glyph: .device, title: "NOCTIS wakes you gently",
-                            detail: "A wake window lets NOCTIS ring early when it hears stirring.")
+                            detail: "A wake window can let the alarm ring early based on room activity. It cannot tell who made a sound.")
                     Hairline().padding(.leading, Metric.rowInset)
-                    RowItem(glyph: .info, title: "Estimates, not measurements",
-                            detail: "NOCTIS is not a medical device and doesn’t diagnose or treat any sleep condition. It does not measure brain sleep stages.")
+                    RowItem(glyph: .info, title: "Room sound is not sleep",
+                            detail: "A fan, traffic or someone else can change the readings. Room sound doesn’t tell NOCTIS whether you woke up or what sleep stage you were in.")
                 }
             }
         }
