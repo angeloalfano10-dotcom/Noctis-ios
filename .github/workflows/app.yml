@@ -35,7 +35,7 @@ concurrency:
 jobs:
   typecheck:
     name: App code against the iOS SDK
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -78,7 +78,7 @@ jobs:
   build:
     name: Build, test and screenshots
     if: github.event_name == 'workflow_dispatch' && inputs.full
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 75
     permissions:
       contents: write          # to publish the screenshots to the ci-screenshots branch
