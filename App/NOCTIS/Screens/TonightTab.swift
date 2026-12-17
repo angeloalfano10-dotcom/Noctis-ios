@@ -4,7 +4,6 @@ import NoctisCore
 struct TonightTab: View {
     @Environment(AppModel.self) private var model
     @Environment(SleepSession.self) private var sleep
-    @Environment(StageState.self) private var stage
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.noctisActions) private var actions
     @Environment(\.activePage) private var active
@@ -19,7 +18,7 @@ struct TonightTab: View {
             StagePage(title: "Tonight", mood: mood(state, now: now), active: active) {
                 VStack(alignment: .leading, spacing: 10) {
                     if let next = model.nextDisplayedAlarm(at: now) {
-                        Text("Next alarm · " + StageWords.day(of: next.at, from: now))
+                        Text("Next alarm · " + (state.nextWakeDateText ?? StageWords.day(of: next.at, from: now)))
                             .font(.headline).foregroundStyle(Brand.dawn)
                         ViewThatFits(in: .horizontal) {
                             HStack { alarmTime(next.at); Spacer(); edit(next.alarm, state) }
@@ -49,7 +48,7 @@ struct TonightTab: View {
                         }
                     }
                 }
-                if let last = sleep.book.latest { lastNight(last, now: now) }
+                if state.primaryAction != .reviewLastNight, let last = sleep.book.latest { lastNight(last, now: now) }
             }
         }
     }
@@ -61,16 +60,19 @@ struct TonightTab: View {
 
     @ViewBuilder private func edit(_ alarm: DeviceAlarm, _ state: TonightPresentation) -> some View {
         if state.canEditAlarm && model.alarms != nil && model.reach == .online {
-            Button("Edit") { actions.editAlarm(alarm) }
-                .frame(minWidth: 54, minHeight: 44).accessibilityLabel("Edit alarm")
+            Button { actions.editAlarm(alarm) } label: {
+                Text("Edit").font(.headline).frame(minWidth: 54, minHeight: 44)
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            .accessibilityLabel("Edit alarm")
         }
     }
 
     private func status(_ state: TonightPresentation) -> String {
-        if preview.isOn { return "Preview · Sample alarm" }
+        if preview.isOn { return "Preview · Sample data" }
         if model.isSavingAlarms { return "Waiting for NOCTIS" }
         if state.kind == .disconnected { return "Offline · " + (state.lastConfirmedText ?? "No confirmation yet") }
-        if state.kind == .stale { return state.lastConfirmedText ?? "Waiting for the clock to confirm" }
+        if state.kind == .stale { return state.lastConfirmedText.map { "Out of date · " + $0 } ?? "Waiting for the clock to confirm" }
         return model.alarmsConfirmedAt == nil ? "Awaiting confirmation" : "Confirmed on NOCTIS"
     }
 
@@ -151,13 +153,21 @@ struct TonightTab: View {
                 if !sleep.isTracking { sleep.receiveBoardNight(model.remote) }
             }
         case .setAlarm:
-            StageButton(title: title) { actions.editAlarm(nil) }
+            if (model.alarms?.count ?? 0) >= DeviceAlarm.limit {
+                StageButton(title: "Manage alarms") { actions.tab(.device) }
+            } else {
+                StageButton(title: title) { actions.editAlarm(nil) }
+            }
         case .refreshDevice:
             StageButton(title: title, busy: model.isRefreshing) { model.refresh(force: true) }
         case .linkDevice:
             StageButton(title: title) { actions.tab(.device) }
         case .reviewLastNight:
-            StageButton(title: title) { actions.tab(.sleep) }
+            StageButton(title: "Review last night") { actions.tab(.sleep) }
+            if model.remote?.bedside == true {
+                Button("Start sleep") { Task { await sleep.start() } }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
         }
     }
 
@@ -245,23 +255,6 @@ private struct MorningRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct QuoteCard: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Glyph(name: .quote, size: 18, color: Ink.accent)
-            Text(text).noctis(.label).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(18)
-        .frame(width: 236, alignment: .topLeading)
-        .frame(minHeight: 136, alignment: .topLeading)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

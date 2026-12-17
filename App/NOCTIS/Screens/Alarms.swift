@@ -55,7 +55,7 @@ struct AlarmsSection: View {
                     if list.count >= DeviceAlarm.limit {
                         Footnote("All alarm slots are in use. Edit or delete one to add another.")
                     }
-                    if model.isSavingAlarms {
+                    if model.isSavingAlarms || draft != nil {
                         HStack(spacing: 10) {
                             EyesLoader(width: 34)
                             Text("Saving on NOCTIS").noctis(.small, .secondary)
@@ -93,6 +93,7 @@ struct AlarmsSection: View {
         Binding(
             get: { alarm.on },
             set: { on in
+                let confirmed = model.alarms
                 var next = list
                 guard let i = next.firstIndex(where: { $0.id == alarm.id }) else { return }
                 next[i].on = on
@@ -102,6 +103,11 @@ struct AlarmsSection: View {
                 saveTask = Task {
                     try? await Task.sleep(for: .milliseconds(600))
                     guard !Task.isCancelled else { return }
+                    guard model.alarms == confirmed else {
+                        draft = nil
+                        inlineFeedback = "The alarm list changed. Check it before trying again."
+                        return
+                    }
                     _ = await send(next)
                 }
             })
@@ -252,6 +258,7 @@ struct AlarmSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.noctisNow) private var adjustNow
 
+    @State private var original: DeviceAlarm
     @State private var alarm: DeviceAlarm
     @State private var time: Date
     @State private var scheduleMode: ScheduleMode
@@ -282,6 +289,7 @@ struct AlarmSheet: View {
         self.initialConflictMessage = initialConflictMessage
         self.commit = commit
         self.latestAlarmVersion = latestAlarmVersion
+        _original = State(initialValue: alarm)
         _alarm = State(initialValue: alarm)
         _canKeepClockTone = State(initialValue: !isNew && alarm.tone == nil)
         let cal = alarm.resolvedCalendar(.current)
@@ -310,26 +318,6 @@ struct AlarmSheet: View {
             if let conflictState {
                 conflictBanner(conflictState)
             }
-            if let saveError {
-                Notice(text: staleWarning ? "\(saveError) Keep your edits open and retry when NOCTIS answers." : saveError, kind: .error)
-            }
-
-            // The wake time in the same thin numbers as the sky behind Tonight; the wheel under it sets it.
-            VStack(spacing: 0) {
-                Text(Numerals.time(time))
-                    .font(.sora(88, .thin, relativeTo: .largeTitle))
-                    .monospacedDigit()
-                    .foregroundStyle(Ink.primary)
-                    .contentTransition(.numericText())
-                    .animation(.smooth(duration: 0.25), value: time)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text("\(StageWords.day(of: timeline.latestRing, from: now)), \(StageWords.until(timeline.latestRing.timeIntervalSince(now)))")
-                    .noctis(.small, .secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
-
             DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
@@ -341,9 +329,9 @@ struct AlarmSheet: View {
                     syncOneOffDateKeyIfNeeded()
                 }
 
-            LabeledSection("Morning timeline") {
+            DisclosureGroup("Morning timeline") {
                 AlarmTimelineView(timeline: timeline)
-            }
+            }.frame(minHeight: 44)
 
             LabeledSection("Schedule", trailing: alarm.daysText) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -390,7 +378,7 @@ struct AlarmSheet: View {
                               title: "Wake window")
                     Footnote(alarm.window == 0
                              ? "NOCTIS rings at the exact alarm time."
-                             : "During a tracked night, NOCTIS may ring up to \(alarm.window) minutes early if it hears stirring.")
+                             : "During a tracked night, NOCTIS may ring up to \(alarm.window) minutes early based on room sound.")
                 }
             }
 
@@ -466,7 +454,13 @@ struct AlarmSheet: View {
             }
         } bar: {
             SheetBar {
-                PillButton(title: conflictState != nil ? "Retry save on NOCTIS" : (isNew ? "Set on NOCTIS" : "Save on NOCTIS"), busy: busy) {
+                if let saveError {
+                    Text(staleWarning ? "\(saveError) Retry when NOCTIS answers." : saveError)
+                        .font(.footnote).foregroundStyle(Ink.red)
+                } else if conflictState != nil {
+                    Text("Review the clock’s changes above before retrying.").font(.footnote)
+                }
+                StageButton(title: conflictState != nil ? "Retry save on NOCTIS" : (isNew ? "Set on NOCTIS" : "Save on NOCTIS"), busy: busy) {
                     Task { await run(.save(alarm)) }
                 }
             }
@@ -494,6 +488,7 @@ struct AlarmSheet: View {
                     }
                     if let latest = latestAlarmVersion(alarm.id) {
                         SmallPill(title: "Use NOCTIS version") {
+                            original = latest
                             alarm = latest
                             canKeepClockTone = latest.tone == nil
                             let cal = latest.resolvedCalendar(.current)
@@ -521,6 +516,12 @@ struct AlarmSheet: View {
     }
 
     private func run(_ result: Result) async {
+        guard !busy else { return }
+        if !isNew, conflictState == nil, latestAlarmVersion(original.id) != original {
+            conflictState = ConflictBanner(message: "This alarm changed while you were editing.", revision: nil,
+                                           serverSummary: "Review the clock’s version or retry with your edits.")
+            return
+        }
         busy = true
         saveError = nil
         staleWarning = false
@@ -643,7 +644,7 @@ private struct DayPicker: View {
     @Binding var days: [Int]
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 8) {
             ForEach(1...7, id: \.self) { d in
                 let on = days.contains(d)
                 Button {

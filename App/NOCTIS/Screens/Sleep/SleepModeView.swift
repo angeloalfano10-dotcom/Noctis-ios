@@ -23,6 +23,7 @@ struct SleepModeView: View {
 
 private struct NightView: View {
     @Environment(SleepSession.self) private var sleep
+    @Environment(AppModel.self) private var model
     @Environment(\.noctisNow) private var adjustNow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The screen fades to almost nothing after a little while, so it doesn't light the room. A touch brings it back.
@@ -36,42 +37,42 @@ private struct NightView: View {
             Color.black.opacity(0.35).ignoresSafeArea()
             GeometryReader { geometry in
                 ScrollView {
-            VStack(spacing: 0) {
-                SampleBanner()
-                listeningPill.padding(.top, 12)
-                Spacer(minLength: 12)
-                clock
-                DeviceView(mood: .sleep5)
-                    .frame(width: 150)
-                    .padding(.top, 28)
-                if let error = sleep.syncError {
-                    Text(error).noctis(.small, .night).multilineTextAlignment(.center).padding()
-                    Button("Leave without report") { sleep.leaveReport() }
-                        .foregroundStyle(Ink.lamp)
-                    Text("NOCTIS stops automatically after 16 hours.").noctis(.footnote, .nightSecondary)
-                }
-                Spacer(minLength: 12)
-                wakeLine
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 20)
-                Group {
-                    if sleep.syncing {
-                        ProgressView("Bringing your night home").tint(Ink.lamp)
-                    } else {
-                        HoldButton(title: sleep.syncError == nil ? "I’m up" : "Retry report",
-                                   done: sleep.syncError == nil ? "I’m up" : "Retry report",
-                                   retry: sleep.syncError != nil) { sleep.wakeUp() }
+                    VStack(spacing: 0) {
+                        SampleBanner()
+                        listeningPill.padding(.top, 12)
+                        Spacer(minLength: 12)
+                        clock
+                        DeviceView(mood: .sleep, interactive: false)
+                            .frame(width: 150)
+                            .padding(.top, 28)
+                        if let error = sleep.syncError {
+                            Text(error).noctis(.small, .night).multilineTextAlignment(.center).padding()
+                            Button("Leave without report") { sleep.leaveReport() }
+                                .foregroundStyle(Ink.lamp)
+                            Text("NOCTIS stops automatically after 16 hours.").noctis(.footnote, .nightSecondary)
+                        }
+                        Spacer(minLength: 12)
+                        wakeLine
+                            .padding(.horizontal, 32)
+                            .padding(.bottom, 20)
+                        Group {
+                            if sleep.syncing {
+                                ProgressView("Bringing your night home").tint(Ink.lamp)
+                            } else {
+                                HoldButton(title: sleep.syncError == nil ? "I’m up" : "Retry report",
+                                           done: sleep.syncError == nil ? "I’m up" : "Retry report",
+                                           retry: sleep.syncError != nil) { sleep.wakeUp() }
+                            }
+                        }
+                            .padding(.horizontal, 32)
+                            .padding(.bottom, 12)
+                        Text("You can lock your phone. NOCTIS keeps the numbers for up to 16 hours.")
+                            .noctis(.footnote, .nightSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 40)
+                            .padding(.bottom, 8)
                     }
-                }
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 12)
-                Text("You can lock your phone. NOCTIS keeps the numbers for up to 16 hours.")
-                    .noctis(.footnote, .nightSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, 8)
-            }
-            .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }.scrollBounceBehavior(.basedOnSize)
             }
             .opacity(awake ? 1 : 0.18)
@@ -136,9 +137,11 @@ private struct NightView: View {
     @ViewBuilder private var wakeLine: some View {
         if let next = sleep.nextAlarm {
             let at = next.at.formatted(date: .omitted, time: .shortened)
-            let line = next.alarm.window > 0
+            let schedule = next.alarm.window > 0
                 ? "Room sound may trigger the alarm between \(next.at.addingTimeInterval(-Double(next.alarm.window) * 60).formatted(date: .omitted, time: .shortened)) and \(at)."
                 : "NOCTIS rings at \(at)."
+            let stale = model.reach != .online || model.remote?.boardOffline == true
+            let line = stale ? "Last known alarm · \(at). Check the clock." : schedule
             Label {
                 Text(line).noctis(.small, .night).fixedSize(horizontal: false, vertical: true)
             } icon: {
@@ -238,6 +241,7 @@ private struct MorningView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                SampleBanner()
                 header
                 if let night = sleep.finished {
                     if sleep.finishedTooShort {
