@@ -47,7 +47,7 @@ jobs:
       - name: Check the app's Swift files
         run: |
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          FILES=$(find App/NOCTIS -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
+          FILES=$(find App/NOCTIS App/Shared -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
           set +e
           swiftc -typecheck -wmo -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -D DEBUG \
             -module-name NOCTIS -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck.log
@@ -57,7 +57,7 @@ jobs:
       - name: Check them again as a release build sees them (no debug demo code)
         run: |
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          FILES=$(find App/NOCTIS -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
+          FILES=$(find App/NOCTIS App/Shared -name '*.swift' ! -name NoctisApp.swift ! -name FirebaseAccountService.swift | sort)
           set +e
           swiftc -typecheck -wmo -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 \
             -module-name NOCTIS -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck-release.log
