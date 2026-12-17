@@ -9,25 +9,31 @@ final class AlarmCelebration {
     struct Moment: Equatable, Identifiable {
         let id = UUID()
         let alarm: DeviceAlarm
-        let at: Date?
     }
     private(set) var moment: Moment?
 
     /// After the editor has slid away.
-    func show(_ alarm: DeviceAlarm, now: Date = Date()) {
+    func show(_ alarm: DeviceAlarm) {
         guard alarm.on else { return }
-        let at = alarm.next(after: now, calendar: alarm.resolvedCalendar())
         Task {
             try? await Task.sleep(for: .milliseconds(380))
-            moment = Moment(alarm: alarm, at: at)
+            moment = Moment(alarm: alarm)
         }
     }
+
+    #if DEBUG
+    /// `-NOCTIS_ALARMSET`: the demo shows the moment for a 6:00 weekday alarm and keeps it up, for pictures.
+    static let demoHolds = ProcessInfo.processInfo.arguments.contains("-NOCTIS_ALARMSET")
+    #endif
 
     func dismiss() { moment = nil }
 }
 
 struct AlarmSetOverlay: View {
     @State private var celebration = AlarmCelebration.shared
+    #if DEBUG
+    @State private var demoShown = false
+    #endif
 
     var body: some View {
         ZStack {
@@ -38,6 +44,14 @@ struct AlarmSetOverlay: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: celebration.moment)
+        #if DEBUG
+        .task {
+            guard AlarmCelebration.demoHolds, !demoShown else { return }
+            demoShown = true
+            try? await Task.sleep(for: .seconds(1))
+            celebration.show(DeviceAlarm(id: "demo", hour: 6, minute: 0, days: [1, 2, 3, 4, 5], window: 30, on: true))
+        }
+        #endif
     }
 }
 
@@ -45,6 +59,7 @@ private struct AlarmSetCard: View {
     let moment: AlarmCelebration.Moment
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.noctisNow) private var adjustNow
     @State private var numerals = false
     @State private var tick: CGFloat = 0
     @State private var ring = false
@@ -60,17 +75,18 @@ private struct AlarmSetCard: View {
         return bits.count == 2 ? (bits[0], bits[1]) : (text, nil)
     }
 
+    private var at: Date? { moment.alarm.next(after: adjustNow(Date()), calendar: moment.alarm.resolvedCalendar()) }
+    private var left: TimeInterval { (at ?? Date()).timeIntervalSince(adjustNow(Date())) }
+
     private var when: String {
-        guard let at = moment.at else { return moment.alarm.daysText }
-        let left = at.timeIntervalSinceNow
+        guard at != nil else { return moment.alarm.daysText }
         let days = moment.alarm.days.isEmpty ? "" : " · \(moment.alarm.daysText)"
         return "Rings in \(sleepDuration(max(60, left)))\(days)"
     }
 
     /// A line with some personality, from how long there is until it rings.
     private var line: String {
-        guard let at = moment.at else { return "Locked in on NOCTIS." }
-        let left = at.timeIntervalSinceNow
+        guard at != nil else { return "Locked in on NOCTIS." }
         switch left {
         case ..<(4 * 3600): return "Power nap or early start? Either way, NOCTIS has you."
         case ..<(6.5 * 3600): return "That’s a short night. Lights out soon?"
@@ -147,6 +163,9 @@ private struct AlarmSetCard: View {
                 withAnimation(.spring(duration: 0.5, bounce: 0.2)) { words = true }
             }
             try? await Task.sleep(for: .seconds(2.4))
+            #if DEBUG
+            if AlarmCelebration.demoHolds { return }
+            #endif
             close()
         }
     }
