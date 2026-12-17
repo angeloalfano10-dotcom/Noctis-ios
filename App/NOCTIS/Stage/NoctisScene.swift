@@ -99,21 +99,26 @@ final class NoctisScene {
     func frame(_ f: Framing, animated: Bool = true) {
         guard f.screenHeight > 100, f.pointsPerCentimetre > 1, f != framing else { return }
         framing = f
-        let d = Self.cameraDistance, pitch = Self.cameraPitch
-        let visible = Float(f.screenHeight / f.pointsPerCentimetre)
-        // Slide the camera (not turn it) so the middle of NOCTIS lands on `centre` instead of the view's middle.
-        let up = Float((f.screenHeight / 2 - f.centre.y) / f.pointsPerCentimetre)
-        let right = Float((f.width / 2 - f.centre.x) / f.pointsPerCentimetre)
-        let t = Self.middle
+        let aim = Self.aim(f)
         SCNTransaction.begin()
         SCNTransaction.animationDuration = animated ? 0.45 : 0
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        camera.camera?.fieldOfView = CGFloat(2 * atan(visible / 2 / d) * 180 / .pi)
-        camera.eulerAngles = SCNVector3(-pitch, 0, 0)
-        camera.position = SCNVector3(t.x + right,
-                                     t.y + d * sin(pitch) - up * cos(pitch),
-                                     t.z + d * cos(pitch) + up * sin(pitch))
+        camera.camera?.fieldOfView = aim.fov
+        camera.eulerAngles = aim.angles
+        camera.position = aim.position
         SCNTransaction.commit()
+    }
+
+    /// The camera for framing `f`: its field of view (the view's height holds `screenHeight / pointsPerCentimetre` cm at
+    /// NOCTIS's distance), its tilt, and where it stands: slid, not turned, so NOCTIS's middle lands on `centre`.
+    static func aim(_ f: Framing) -> (fov: CGFloat, angles: SCNVector3, position: SCNVector3) {
+        let d = cameraDistance, pitch = cameraPitch
+        let visible = Float(f.screenHeight / f.pointsPerCentimetre)
+        let up = Float((f.screenHeight / 2 - f.centre.y) / f.pointsPerCentimetre)
+        let right = Float((f.width / 2 - f.centre.x) / f.pointsPerCentimetre)
+        let t = middle
+        return (CGFloat(2 * atan(visible / 2 / d) * 180 / .pi), SCNVector3(-pitch, 0, 0),
+                SCNVector3(t.x + right, t.y + d * sin(pitch) - up * cos(pitch), t.z + d * cos(pitch) + up * sin(pitch)))
     }
 
     /// Where a point of the scene lands in the view, in points, for framing `f`: the same pinhole sum the camera does. The
@@ -138,32 +143,33 @@ final class NoctisScene {
         (project(SCNVector3(0, 0, -9), f).y, project(SCNVector3(0, 0, 10), f).y)
     }
 
-    /// A camera for one widget picture: the same height and tilt as the page's, aimed so NOCTIS's middle lands at `centre`
-    /// (fractions of the picture from its top left) and NOCTIS fills `height` of the picture's height.
-    func pictureCamera(aspect: Double, centre: (x: Double, y: Double), height: Double) -> SCNNode {
+    /// A camera for one widget picture: the page's own camera for a window onto the page (see `WidgetArt.Layout.window`),
+    /// so NOCTIS, its sill and its shadow come out exactly as on the first screen, only smaller.
+    func pictureCamera(_ f: Framing) -> SCNNode {
         pictureEye?.removeFromParentNode()
-        let distance = Self.cameraDistance
-        let pitch = Self.cameraPitch
-        let target = Self.middle
-        let visibleHeight = Float(Self.H) / Float(max(height, 0.05))
-        let visibleWidth = visibleHeight * Float(aspect)
-        let dx = Float(0.5 - centre.x) * visibleWidth
-        let dy = Float(centre.y - 0.5) * visibleHeight
+        let aim = Self.aim(f)
         let cam = SCNCamera()
-        cam.fieldOfView = CGFloat(2 * atan(visibleHeight / 2 / distance) * 180 / .pi)
+        cam.fieldOfView = aim.fov
         cam.projectionDirection = .vertical
         cam.zNear = 5
-        cam.zFar = 800
+        cam.zFar = 900
         let node = SCNNode()
         node.camera = cam
-        node.eulerAngles = SCNVector3(-pitch, 0, 0)
-        node.position = SCNVector3(target.x + dx,
-                                   target.y + distance * sin(pitch) + dy * cos(pitch),
-                                   target.z + distance * cos(pitch) - dy * sin(pitch))
+        node.eulerAngles = aim.angles
+        node.position = aim.position
         scene.rootNode.addChildNode(node)
         pictureEye = node
         return node
     }
+
+    /// The framing of a widget's window onto the page: the page's NOCTIS middle (226.7, 377.4) and 24.85 points to the
+    /// centimetre, moved and shrunk as the window is.
+    static func widgetFraming(_ layout: WidgetArt.Layout) -> Framing {
+        let size = layout.size, k = layout.window.scale
+        let c = layout.onWidget(226.7, 377.4)
+        return Framing(screenHeight: size.height, centre: (c.x, c.y), pointsPerCentimetre: 24.85 * k, width: size.width)
+    }
+
     private var pictureEye: SCNNode?
 
     // MARK: - The device

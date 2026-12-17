@@ -20,10 +20,6 @@ enum Brand {
     static let hairline = Color.white.opacity(0.12)
 }
 
-extension SkyColor {
-    var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: 1) }
-    var uiColor: UIColor { UIColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: 1) }
-}
 
 // MARK: - Sora, for the big numbers
 

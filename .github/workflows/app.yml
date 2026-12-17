@@ -64,6 +64,16 @@ jobs:
           status=${PIPESTATUS[0]}
           echo "swiftc exit status: $status"
           exit $status
+      - name: Check the widgets' Swift files
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          FILES=$(find App/Widgets App/Shared -name '*.swift' | sort)
+          set +e
+          swiftc -typecheck -wmo -parse-as-library -sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 \
+            -module-name NoctisWidgets -I build/Build/Products/Debug-iphonesimulator $FILES 2>&1 | tee typecheck-widgets.log
+          status=${PIPESTATUS[0]}
+          echo "swiftc exit status: $status"
+          exit $status
 
   build:
     name: Build, test and screenshots
