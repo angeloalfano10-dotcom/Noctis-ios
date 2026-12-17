@@ -96,6 +96,9 @@ jobs:
             CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" \
             -quiet
 
+      - name: Verify the archived NOCTIS shell
+        run: cmp App/NOCTIS/Resources/Enclosure.bin build/NOCTIS.xcarchive/Products/Applications/*.app/Enclosure.bin
+
       - name: Send it to TestFlight
         if: inputs.upload
         env:
